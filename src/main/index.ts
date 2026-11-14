@@ -14,6 +14,11 @@ const createWindow = (): void => {
   });
 
   mainWindow.loadURL(MAIN_WINDOW_WEBPACK_ENTRY);
+
+  // Open DevTools by default during development (not in packaged builds)
+  if (!app.isPackaged) {
+    mainWindow.webContents.openDevTools();
+  }
 };
 
 ipcMain.on('get-preload-path', (e) => {

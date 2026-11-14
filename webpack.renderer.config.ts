@@ -7,4 +7,6 @@ export const rendererConfig: Configuration = {
   resolve: {
     extensions: ['.js', '.ts', '.json'],
   },
+  mode: 'development',
+  devtool: 'cheap-module-source-map',
 };
