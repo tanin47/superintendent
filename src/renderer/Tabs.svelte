@@ -1,4 +1,7 @@
 <script lang="ts">
+  import ChatTab from './tabs/ChatTab.svelte';
+  import QueryTab from './tabs/QueryTab.svelte';
+
   type TabKind = 'chat' | 'query';
   type Tab = { id: number; kind: TabKind; title: string };
 
@@ -32,21 +35,18 @@
       activeId = tabs[Math.min(index, tabs.length - 1)].id;
     }
   }
-
-  const activeTab = $derived(tabs.find((tab) => tab.id === activeId));
 </script>
 
 <div class="flex h-full flex-col [--tab-surface:color-mix(in_oklch,var(--color-base-100),var(--color-base-content)_6%)]">
   <div class="flex h-8 shrink-0 items-end bg-base-300">
-    <div class="flex min-w-0 items-end overflow-x-auto">
-      <div role="tablist" class="tabs tabs-lift tabs-sm flex-nowrap">
+    <div class="flex min-w-0 items-end">
+      <div role="tablist" class="tabs tabs-sm flex-nowrap pr-2 gap-2">
         {#each tabs as tab (tab.id)}
           <div
             role="tab"
             tabindex="0"
-            class="tab gap-1 whitespace-nowrap pl-3 pr-1 [--tab-bg:var(--tab-surface)]"
+            class="tab gap-1 whitespace-nowrap border-0 py-0 [--tab-radius-limit:0] {tab.id === activeId ? 'bg-(--tab-surface)' : ''}"
             class:tab-active={tab.id === activeId}
-            aria-selected={tab.id === activeId}
             onclick={() => (activeId = tab.id)}
             onkeydown={(event) => event.key === 'Enter' && (activeId = tab.id)}
             onauxclick={(event) => event.button === 1 && closeTab(tab.id)}
@@ -75,10 +75,17 @@
     </div>
   </div>
 
-  <div class="min-h-0 flex-1 overflow-auto bg-(--tab-surface) p-4">
-    {#if activeTab}
-      {activeTab.kind === 'chat' ? 'Claude chat' : 'Query editor'}: {activeTab.title}
-    {:else}
+  <div class="min-h-0 flex-1 overflow-hidden bg-(--tab-surface)">
+    {#each tabs as tab (tab.id)}
+      <div class="h-full w-full" class:hidden={tab.id !== activeId}>
+        {#if tab.kind === 'query'}
+          <QueryTab />
+        {:else}
+          <ChatTab />
+        {/if}
+      </div>
+    {/each}
+    {#if tabs.length === 0}
       <div class="flex h-full items-center justify-center gap-2">
         <button class="btn btn-primary" onclick={() => createTab('chat')}>New Claude chat</button>
         <button class="btn" onclick={() => createTab('query')}>New query</button>
