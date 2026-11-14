@@ -30,7 +30,24 @@ export const rendererConfig: Configuration = {
         },
       },
       {
+        test: /assets[\\/]phosphor[\\/].*\.css$/,
+        use: [
+          'style-loader',
+          {
+            loader: 'css-loader',
+            // Only the woff2 font is bundled (inlined, see the woff2 rule below). The other
+            // formats are fallbacks the browser never fetches, so leave their URLs untouched.
+            options: { url: { filter: (url: string) => url.endsWith('.woff2') } },
+          },
+        ],
+      },
+      {
+        test: /\.woff2$/,
+        type: 'asset/inline',
+      },
+      {
         test: /\.css$/,
+        exclude: /assets[\\/]phosphor[\\/]/,
         use: [
           'style-loader',
           'css-loader',
