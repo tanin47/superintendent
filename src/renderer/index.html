@@ -1,21 +1,19 @@
 <!DOCTYPE html>
-<html>
+<html data-theme="sunset">
 <head>
   <meta charset="UTF-8">
   <!-- https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP -->
   <meta
     http-equiv="Content-Security-Policy"
-    content="default-src 'self'; script-src 'self'"
+    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
   >
   <meta
     http-equiv="X-Content-Security-Policy"
-    content="default-src 'self'; script-src 'self'"
+    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
   >
   <title>Superintendent</title>
 </head>
 <body>
-<h1>Hello from Electron renderer!</h1>
-<p>👋</p>
-<p id="info"></p>
+<div id="app"></div>
 </body>
 </html>
