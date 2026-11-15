@@ -20,3 +20,11 @@
   -ms-user-select: none !important;
   user-select: none !important;
 }
+
+:is(input, select, textarea, .input, .select, .textarea):is(:focus, :focus-visible, :focus-within) {
+  outline: none;
+}
+
+.select {
+  outline: none;
+}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CsvImportDialog from './CsvImportDialog.svelte';
   import { bottomTabs, topTabs } from './tabStore.svelte';
 
   type Database = { name: string; tables: string[] };
@@ -9,7 +10,8 @@
     { name: 'staging', tables: ['imports', 'raw_orders'] },
   ]);
 
-  let csvFiles = $state<string[]>(['customers.csv', 'orders.csv', 'products.csv']);
+  let csvFiles = $state<string[]>(['customers', 'orders', 'products']);
+  let filesToImport = $state<File[]>([]);
   let queries = $state<string[]>(['Top customers', 'Monthly revenue']);
 
   let fileInput: HTMLInputElement;
@@ -21,10 +23,14 @@
 
   function addCsvFiles(event: Event): void {
     const input = event.currentTarget as HTMLInputElement;
-    for (const file of input.files ?? []) {
-      if (!csvFiles.includes(file.name)) csvFiles.push(file.name);
-    }
+    filesToImport = Array.from(input.files ?? []);
     input.value = '';
+  }
+
+  function addImportedCsv(tableName: string): void {
+    if (!csvFiles.includes(tableName)) {
+      csvFiles.push(tableName);
+    }
   }
 </script>
 
@@ -72,6 +78,14 @@
         <i class="ph ph-plus text-base"></i>
       </button>
       <input bind:this={fileInput} type="file" accept=".csv,text/csv" multiple hidden onchange={addCsvFiles} />
+      {#if filesToImport.length > 0}
+        <CsvImportDialog
+          files={filesToImport}
+          existingTables={csvFiles}
+          onimported={addImportedCsv}
+          onclose={() => (filesToImport = [])}
+        />
+      {/if}
     </div>
     <ul class="menu menu-sm w-full py-0">
       {#each csvFiles as file (file)}

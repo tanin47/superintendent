@@ -1,5 +1,6 @@
 import {app, BrowserWindow, ipcMain} from 'electron';
 import {DatabaseApi} from "./databaseApi";
+import type {CsvImportOptions} from "../common/csv";
 
 // Injected by @electron-forge/plugin-webpack, named after the "main_window" entry point
 declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
@@ -36,6 +37,7 @@ async function initializeDatabaseApi(): Promise<void> {
 
 app.whenReady().then(() => {
   ipcMain.handle('ping', () => 'pong');
+  ipcMain.handle('import-csv', (_event, options: CsvImportOptions) => databaseApi.importCsv(options));
   createWindow();
 
   app.on('activate', () => {

@@ -1,14 +1,24 @@
 import {MessageEvent, MessagePortMain} from 'electron';
-import {DuckDBConnection, DuckDBInstance} from "@duckdb/node-api";
+import {DuckDBConnection, DuckDBInstance, DuckDBTypeId} from "@duckdb/node-api";
+import type {CsvImportOptions} from "../common/csv";
+import * as fs from "node:fs";
+import {Parser} from "csv-parse";
+import {getRandomName} from "./randomName";
+import {ColumnType, QueryColumn, QueryResult} from "../shared/types";
 
 console.log('The database process is starting...')
+
+interface ColumnDetectionResult {
+  columns: QueryColumn[]
+  dateFormat: string
+  timestampFormat: string
+}
 
 let instance: DuckDBInstance | null = null
 let connection: DuckDBConnection | null = null
 let port: MessagePortMain | null = null
 
 process.parentPort.on('message', (e) => {
-  console.log('Received', e)
   void handleMethodCall(e)
 })
 
@@ -18,19 +28,29 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
   switch (data.method) {
     case 'initialize':
       await initialize(e.ports)
+      console.log('post the message back')
       port!.postMessage({id: data.id, result: null})
       break
     case 'query':
-      const result = await query(data.params)
-      console.log('Replied', result)
-      port!.postMessage({id: data.id, result})
+      await reply(data.id, () => query(data.params))
       break
+    case 'importCsv':
+      await reply(data.id, () => importCsv(data.params))
+      break
+  }
+}
+
+async function reply(id: number, fn: () => Promise<unknown>): Promise<void> {
+  try {
+    port!.postMessage({id, result: await fn()})
+  } catch (error) {
+    port!.postMessage({id, error: error instanceof Error ? error.message : String(error)})
   }
 }
 
 async function initialize(ports: readonly MessagePortMain[]): Promise<void> {
   port = ports[0]
-  console.log('Received a port from the main process')
+  console.log('Received a port from the main process', port)
 
   instance = await DuckDBInstance.create(':memory:');
   connection = await instance.connect();
@@ -40,4 +60,256 @@ async function initialize(ports: readonly MessagePortMain[]): Promise<void> {
 async function query({sql}: {sql: string}): Promise<string> {
   const reader = await connection!.runAndReadAll(sql)
   return JSON.stringify(reader.getRowsJson())
+}
+
+function quoteIdentifier(name: string): string {
+  return `"${name.replaceAll('"', '""')}"`
+}
+
+function quoteString(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`
+}
+
+async function importCsv(options: CsvImportOptions): Promise<null> {
+  const tableName = options.replace ? options.tableName : await getUniqueTableName(sanitizeName(options.tableName))
+
+  const detectionResult = await detectColumns(options.path, options.withHeader, options.delimiter, options.autoDetectTypes)
+  const columnsParam = `{${detectionResult.columns.map((c) => `'${c.name}': '${c.tpe}'`).join(', ')}}`
+
+  const readCsvOptions = [
+    quoteString(options.path),
+    `delim = '${options.delimiter}'`,
+    `header = ${options.withHeader}`,
+    `columns = ${columnsParam}`,
+    'escape = \'"\'',
+    // We already do sniff_csv. We don't need to do auto detection again.
+    'auto_detect = false',
+    'null_padding = true',
+    // Avoid the error: The parallel scanner does not support null_padding in conjunction with quoted new lines. Please disable the parallel csv reader with parallel=false
+    // This is not testable.
+    'parallel = false',
+    'strict_mode=false'
+    // TODO: Ignoring error doesn't work well with multiline rows. No idea why. We should make it work some day.
+    // 'ignore_errors = true'
+    // `rejects_table = '${rejectsTable}'`
+  ]
+  if (detectionResult.dateFormat) {
+    readCsvOptions.push(`dateformat = '${detectionResult.dateFormat}'`)
+  }
+  if (detectionResult.timestampFormat) {
+    readCsvOptions.push(`timestampformat = '${detectionResult.timestampFormat}'`)
+  }
+
+  const create = options.replace ? 'CREATE OR REPLACE TABLE' : 'CREATE TABLE'
+  const sql = `${create} ${quoteIdentifier(tableName)} AS SELECT * FROM read_csv(${readCsvOptions.join(', ')})`
+  await connection!.run(sql)
+  await removeLastNullLine(tableName, detectionResult.columns)
+  await detectAndChangeMoreColumns(tableName)
+
+  return null
+}
+
+const MAX_ROW_INITIAL_LOAD = 1000
+const MAX_ROW_LOAD_MORE = 10000
+
+async function queryAllFromTable(table: string, sql: string): Promise<QueryResult> {
+  const numOfRowsResult = await connection!.runAndReadAll(`SELECT COUNT(*) AS number_of_rows FROM ${quoteIdentifier(table)}`)
+  const numOfRows = numOfRowsResult.currentRowCount === 0 ? 0 : Number(numOfRowsResult.getRowObjectsJS()[0].number_of_rows)
+
+  const result = await connection!.runAndReadAll(`SELECT * FROM ${quoteIdentifier(table)} LIMIT ${MAX_ROW_INITIAL_LOAD}`)
+
+  // if (await this.maybeFixColumnTypes(table, result)) {
+  //   return await this.queryAllFromTable(table, sql)
+  // }
+
+  const columnTypes = result.columnTypes()
+  const columnNames = result.columnNames()
+  const sampleSql = `SELECT * FROM "${table}" USING SAMPLE 100`
+  const lengthClauses = columnTypes.map((colType, index) => {
+    if (colType.typeId === DuckDBTypeId.TIMESTAMP) {
+      // Example: Mon Mar 18 2024 10:59:00 GMT-0700 (Pacific Daylight Time)
+      return `25 as "${columnNames[index]}"`
+    } else {
+      return `MAX(COALESCE(NULLIF(INSTR(CAST("${columnNames[index]}" AS text), x'0a'), 0), LENGTH(CAST("${columnNames[index]}" AS text)))) AS "${columnNames[index]}"`
+    }
+  })
+  const metadataSql = `SELECT ${lengthClauses.join(',')} FROM (${sampleSql})`
+  const metadataResult = await connection!.runAndReadAll(metadataSql)
+
+  const columns: QueryColumn[] = columnTypes.map((colType, index) => {
+    const userFacingType = convertTypeIdToSupportedUserFacingColumnType(colType.typeId)
+    if (userFacingType === null) {
+      throw new Error(`The column ${columnNames[index]} of the table ${table} has an unsupported column type: ${colType.typeId}`)
+    }
+
+    return {
+      name: columnNames[index],
+      maxCharWidthCount: 0,
+      tpe: userFacingType
+    }
+  })
+
+  const allRows = await this.sanitizeTable(result)
+
+  if (metadataResult.rowCount > 0) {
+    const columnMap = {}
+    for (const col of columns) {
+      columnMap[col.name] = col
+    }
+
+    const row = (await metadataResult.getRowObjectsJS())[0]
+    for (const key in row) {
+      if (row[key] && Object.prototype.hasOwnProperty.call(columnMap, key)) {
+        columnMap[key].maxCharWidthCount = Number(row[key])
+      }
+    }
+  }
+
+  return {
+    name: table,
+    sql,
+    columns,
+    rows: allRows,
+    count: numOfRows
+  }
+}
+
+const OTHER_DATE_FORMATS = [
+  '%Y-%m-%d %H:%M',
+  '%d-%b-%y',
+  '%d %b %y',
+  '%b %d, %y'
+]
+
+async function detectAndChangeMoreColumns (table: string): Promise<void> {
+  const reader = await connection!.runAndReadAll(`SELECT * FROM "${table}" LIMIT 1`)
+  const columnTypes = reader.columnTypes()
+  const columnNames = reader.columnNames()
+
+  for await (const [index, col] of columnTypes.entries()) {
+    if (col.typeId !== DuckDBTypeId.VARCHAR) { continue }
+
+    for (const df of OTHER_DATE_FORMATS) {
+      try {
+        await execChangeColumnType(table, columnNames[index], 'timestamp', df)
+        break
+      } catch (_unknown) {
+        // Ignore error
+      }
+    }
+  }
+}
+
+async function execChangeColumnType (
+  tableName: string,
+  columnName: string,
+  newColumnType: ColumnType,
+  timestampFormat: string | null = null
+): Promise<void> {
+  let usingClause = ''
+
+  if (newColumnType === 'timestamp') {
+    usingClause = `USING strptime(${quoteIdentifier(columnName)}, '${timestampFormat}')`
+  }
+
+  await connection!.run(`ALTER TABLE ${quoteIdentifier(tableName)} ALTER COLUMN ${quoteIdentifier(columnName)} SET DATA TYPE ${newColumnType} ${usingClause}`)
+}
+
+// We need this because null_padding = true and parallel = false adds an all-null line as the last line.
+async function removeLastNullLine (table: string, columns: QueryColumn[]): Promise<void> {
+  const result = await connection!.run(`SELECT MAX(rowid) as rowid FROM "${table}"`)
+
+  if (result.rowCount === 0) { return }
+
+  const lastRowId = Number((await result.getRowObjectsJS())[0].rowid)
+
+  await connection!.run(`DELETE FROM "${table}" where "rowid" = ${lastRowId} AND ${columns.map((c) => `"${c.name}" IS NULL`).join(' AND ')}`)
+}
+
+async function getUniqueTableName(base: string, num: number | null = null): Promise<string> {
+  const candidate = base + (num ? `_${num}` : '')
+  const sanitizedCandidate = candidate.toLowerCase()
+  const reader = await connection!.runAndReadAll(
+    'SELECT 1 FROM information_schema.tables WHERE lower(table_name) = $1',
+    [sanitizedCandidate],
+  )
+  if (reader.currentRowCount > 0) {
+    return getUniqueTableName(base, (num ?? 0) + 1)
+  }
+  return sanitizedCandidate
+}
+
+async function detectColumns(filePath: string, withHeader: boolean, separator: string, autoDetect: boolean): Promise<ColumnDetectionResult> {
+  const stream = fs
+    .createReadStream(filePath)
+    .pipe(new Parser({
+      bom: true,
+      trim: true,
+      delimiter: separator,
+      skipEmptyLines: true,
+      relaxQuotes: true,
+      relaxColumnCount: true,
+      toLine: 1
+    }))
+
+  const columnNames: string[] = []
+
+  const sanitizedColumnNames = new Set<string>()
+  const getColumnName = (base: string, num: number | null = null): string => {
+    const candidate = num !== null ? `${base}_$num` : base
+    if (sanitizedColumnNames.has(candidate.toLowerCase()) || candidate.toLocaleLowerCase() === 'rowid') {
+      return getColumnName(base, (num ?? 0) + 1)
+    } else {
+      return candidate
+    }
+  }
+
+  for await (const row of stream) {
+    row.forEach((candidate: string) => {
+      if (!withHeader) {
+        candidate = getRandomName()
+      }
+
+      const newName = getColumnName(sanitizeName(candidate))
+
+      columnNames.push(newName)
+      sanitizedColumnNames.add(newName.toLowerCase())
+    })
+    break
+  }
+
+  let types: string[]
+  let dateFormat = ''
+  let timestampFormat = ''
+
+  if (autoDetect) {
+    // sample_size = -1 would scan the whole file and makes auto detection robust. It seems to add 10% of the run time of a 800MB file.
+    const reader = await connection!.runAndReadAll(`SELECT Columns, DateFormat, TimestampFormat FROM sniff_csv('${filePath}', sample_size = -1)`)
+    const sniffedRows = reader.getRowObjectsJS()
+    types = (sniffedRows[0].Columns as any[]).map((c) => c.type)
+    dateFormat = (sniffedRows[0].DateFormat as string | null) ?? ''
+    timestampFormat = (sniffedRows[0].TimestampFormat as string | null) ?? ''
+  } else {
+    types = columnNames.map(() => 'varchar')
+  }
+
+  return {
+    columns: columnNames.map((name, index) => {
+      return {
+        name,
+        maxCharWidthCount: 0,
+        tpe: types[index] || 'varchar'
+      }
+    }),
+    dateFormat,
+    timestampFormat
+  }
+}
+
+function sanitizeName(name: string): string {
+  let sanitized = name.replace(/[^a-zA-Z0-9_]+/g, '_').replace(/^_+/g, '').replace(/_+$/g, '')
+
+  if (sanitized === '') { sanitized = 'empty' }
+
+  return sanitized
 }
