@@ -322,7 +322,7 @@ function handleResize(event: MouseEvent) {
   >
     <div slot="header" class="flex items-stretch text-xs font-semibold" style:width="{totalWidth}px">
       <div
-        class="border-r border-b border-(--grid-line) bg-(--tab-bar) px-2 py-1.5 whitespace-pre sticky left-0 z-10"
+        class="border-r border-b border-(--grid-line) bg-(--tab-bar) px-1 py-1.5 whitespace-pre sticky left-0 z-10"
         onmousedown={selectAll}
         style:width="{numberColumnWidth}px"
         style:min-width="{numberColumnWidth}px"
@@ -362,7 +362,7 @@ function handleResize(event: MouseEvent) {
     </div>
     <div class="group flex h-full items-stretch text-xs" style:width="{totalWidth}px">
       <div
-        class="sticky left-0 z-10 flex items-center justify-end truncate border-r border-b border-(--grid-line) px-2 whitespace-pre tabular-nums {isRowSelected(selection, index)
+        class="sticky left-0 z-10 flex items-center justify-end truncate border-r border-b border-(--grid-line) px-1 whitespace-pre tabular-nums {isRowSelected(selection, index)
           ? 'bg-[color-mix(in_oklch,var(--color-primary)_18%,var(--tab-bar))]'
           : 'bg-(--tab-bar)'}"
         onmousedown={(event) => startRowSelection(event, index)}
