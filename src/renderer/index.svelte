@@ -15,6 +15,7 @@
 <script lang="ts">
   import LeftPanel from './LeftPanel.svelte';
   import Tabs from './Tabs.svelte';
+  import { bottomTabs, topTabs } from './tabStore.svelte';
 
   const MIN_LEFT_WIDTH = 150;
   const MIN_MAIN_WIDTH = 200;
@@ -25,12 +26,12 @@
   let bottomHeight = $state(Math.round(window.innerHeight / 2));
   let resizing = $state<'left' | 'bottom' | null>(null);
 
-  function startResize(event: PointerEvent, target: 'left' | 'bottom'): void {
+  function startResize(event: MouseEvent, target: 'left' | 'bottom'): void {
     resizing = target;
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    document.body.classList.add('resizing');
   }
 
-  function resize(event: PointerEvent): void {
+  function resize(event: MouseEvent): void {
     if (resizing === 'left') {
       const max = window.innerWidth - MIN_MAIN_WIDTH;
       leftWidth = Math.max(MIN_LEFT_WIDTH, Math.min(event.clientX, max));
@@ -42,8 +43,16 @@
 
   function stopResize(): void {
     resizing = null;
+    document.body.classList.remove('resizing');
+  }
+
+  function createTabFromMenu(kind: 'chat' | 'query'): void {
+    topTabs.create(kind);
+    (document.activeElement as HTMLElement | null)?.blur();
   }
 </script>
+
+<svelte:window onmousemove={resize} onmouseup={stopResize}/>
 
 <div
   class="flex h-screen w-screen overflow-hidden"
@@ -58,30 +67,44 @@
   <div
     class="w-1 shrink-0 cursor-col-resize bg-base-300"
     role="separator"
-    aria-orientation="vertical"
-    aria-valuenow={leftWidth}
-    onpointerdown={(event) => startResize(event, 'left')}
-    onpointermove={resize}
-    onpointerup={stopResize}
-    onpointercancel={stopResize}
+    onmousedown={(event) => startResize(event, 'left')}
   ></div>
 
   <div class="flex min-w-0 flex-1 flex-col">
-    <main class="min-h-0 flex-1 overflow-hidden">
-      <Tabs />
+    <main class="pane-top flex-1 overflow-hidden" style:min-height="{MIN_TOP_HEIGHT}px">
+      <Tabs store={topTabs}>
+        {#snippet actions()}
+          <div class="dropdown ml-1 shrink-0 self-center">
+            <div tabindex="0" role="button" class="btn btn-ghost btn-xs btn-square">
+              <i class="ph ph-plus text-sm"></i>
+            </div>
+            <ul tabindex="-1" class="dropdown-content menu menu-sm z-10 mt-1 w-48 rounded-box bg-base-200 p-1 shadow">
+              <li><button onclick={() => createTabFromMenu('chat')}>New Claude chat</button></li>
+              <li><button onclick={() => createTabFromMenu('query')}>New query</button></li>
+            </ul>
+          </div>
+        {/snippet}
+        {#snippet empty()}
+          <div class="flex h-full items-center justify-center gap-2">
+            <button class="btn btn-primary" onclick={() => topTabs.create('chat')}>New Claude chat</button>
+            <button class="btn" onclick={() => topTabs.create('query')}>New query</button>
+          </div>
+        {/snippet}
+      </Tabs>
     </main>
 
     <div
       class="h-1 shrink-0 cursor-row-resize bg-base-300"
       role="separator"
-      aria-orientation="horizontal"
-      aria-valuenow={bottomHeight}
-      onpointerdown={(event) => startResize(event, 'bottom')}
-      onpointermove={resize}
-      onpointerup={stopResize}
-      onpointercancel={stopResize}
+      onmousedown={(event) => startResize(event, 'bottom')}
     ></div>
 
-    <section class="shrink-0 overflow-auto bg-base-200" style:height="{bottomHeight}px"></section>
+    <section
+      class="pane-bottom overflow-hidden"
+      style:height="{bottomHeight}px"
+      style:min-height="{MIN_BOTTOM_HEIGHT}px"
+    >
+      <Tabs store={bottomTabs} placement="bottom" />
+    </section>
   </div>
 </div>

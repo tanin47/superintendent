@@ -2,3 +2,21 @@
 @plugin "daisyui" {
   themes: sunset;
 }
+
+.pane-top {
+  --tab-bar: var(--color-base-300);
+  --tab-surface: color-mix(in oklch, var(--color-base-100), var(--color-base-content) 6%);
+}
+
+.pane-bottom {
+  --tab-bar: oklch(19.5% 0.022 305);
+  --tab-surface: oklch(24% 0.026 305);
+  color: oklch(88% 0.02 305);
+}
+
+.resizing {
+  -khtml-user-select: none !important;
+  -webkit-user-select: none !important;
+  -ms-user-select: none !important;
+  user-select: none !important;
+}

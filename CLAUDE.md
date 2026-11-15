@@ -3,6 +3,7 @@
 ## Code style
 
 - Don't add comments. Only comment something truly extraordinary: a hack, a workaround, or complex logic that can't be understood without an explanation.
+- Don't add aria attributes.
 
 ## Dependencies
 
