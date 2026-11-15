@@ -14,7 +14,9 @@ import { preloadConfig } from './webpack.preload.config';
 
 const config: ForgeConfig = {
   packagerConfig: {
-    asar: true,
+    asar: {
+      unpack: '**/.webpack/main/native_modules/**',
+    },
   },
   rebuildConfig: {},
   makers: [
