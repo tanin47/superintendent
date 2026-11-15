@@ -14,6 +14,15 @@ export const rendererConfig: Configuration = {
               dev: true,
             },
             emitCss: false,
+            onwarn: (warning: { code: any; }, handler: any) => {
+              const {code} = warning
+              if (code.startsWith('a11y')) return
+              if (code === 'css-unused-selector') return
+              if (code === 'export_let_unused') return
+
+              // Throw exception on warning. This is because unrecognized variable is also a warning.
+              throw warning
+            }
           },
         },
       },
