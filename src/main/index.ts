@@ -1,8 +1,11 @@
-import { app, BrowserWindow, ipcMain } from 'electron';
+import {app, BrowserWindow, ipcMain} from 'electron';
+import {DatabaseApi} from "./databaseApi";
 
 // Injected by @electron-forge/plugin-webpack, named after the "main_window" entry point
 declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
 declare const MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY: string;
+
+const databaseApi = new DatabaseApi()
 
 const createWindow = (): void => {
   const mainWindow = new BrowserWindow({
@@ -25,6 +28,12 @@ ipcMain.on('get-preload-path', (e) => {
   e.returnValue = MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY;
 });
 
+async function initializeDatabaseApi(): Promise<void> {
+  await databaseApi.initialize()
+  const result = await databaseApi.query("select 1")
+  console.log(result)
+}
+
 app.whenReady().then(() => {
   ipcMain.handle('ping', () => 'pong');
   createWindow();
@@ -32,6 +41,8 @@ app.whenReady().then(() => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
+
+  void initializeDatabaseApi()
 });
 
 app.on('window-all-closed', () => {
