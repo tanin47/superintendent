@@ -1,5 +1,6 @@
 <script lang="ts">
   import CsvImportDialog from './CsvImportDialog.svelte';
+  import type { QueryResult } from '../common/types';
   import { bottomTabs, topTabs } from './tabStore.svelte';
 
   type Database = { name: string; tables: string[] };
@@ -10,7 +11,8 @@
     { name: 'staging', tables: ['imports', 'raw_orders'] },
   ]);
 
-  let csvFiles = $state<string[]>(['customers', 'orders', 'products']);
+  let csvFiles = $state<string[]>([]);
+  const csvResults = new Map<string, QueryResult>();
   let filesToImport = $state<File[]>([]);
   let queries = $state<string[]>(['Top customers', 'Monthly revenue']);
 
@@ -27,10 +29,12 @@
     input.value = '';
   }
 
-  function addImportedCsv(tableName: string): void {
-    if (!csvFiles.includes(tableName)) {
-      csvFiles.push(tableName);
+  function addImportedCsv(result: QueryResult): void {
+    csvResults.set(result.name, result);
+    if (!csvFiles.includes(result.name)) {
+      csvFiles.push(result.name);
     }
+    bottomTabs.open('result', result.name, result);
   }
 </script>
 
@@ -90,7 +94,7 @@
     <ul class="menu menu-sm w-full py-0">
       {#each csvFiles as file (file)}
         <li>
-          <button class="min-w-0" onclick={() => bottomTabs.open('csv', file)}>
+          <button class="min-w-0" onclick={() => bottomTabs.open('result', file, csvResults.get(file))}>
             <i class="ph ph-file-csv shrink-0 text-base text-success"></i>
             <span class="truncate">{file}</span>
           </button>

@@ -31,8 +31,6 @@ ipcMain.on('get-preload-path', (e) => {
 
 async function initializeDatabaseApi(): Promise<void> {
   await databaseApi.initialize()
-  const result = await databaseApi.query("select 1")
-  console.log(result)
 }
 
 app.whenReady().then(() => {

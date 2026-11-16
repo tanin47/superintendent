@@ -1,5 +1,7 @@
+import type { QueryResult } from '../common/types';
+
 export type TabKind = 'chat' | 'query' | 'csv' | 'result';
-export type Tab = { id: number; kind: TabKind; title: string };
+export type Tab = { id: number; kind: TabKind; title: string; result?: QueryResult };
 
 type NumberedKind = 'chat' | 'query';
 
@@ -17,12 +19,13 @@ export class TabStore {
     this.add(kind, `${KIND_LABELS[kind]} ${kindCounts[kind]}`);
   }
 
-  open(kind: TabKind, title: string): void {
+  open(kind: TabKind, title: string, result?: QueryResult): void {
     const existing = this.tabs.find((tab) => tab.kind === kind && tab.title === title);
     if (existing) {
+      if (result) existing.result = result;
       this.activeId = existing.id;
     } else {
-      this.add(kind, title);
+      this.add(kind, title, result);
     }
   }
 
@@ -34,8 +37,8 @@ export class TabStore {
     }
   }
 
-  private add(kind: TabKind, title: string): void {
-    const tab = { id: nextId++, kind, title };
+  private add(kind: TabKind, title: string, result?: QueryResult): void {
+    const tab: Tab = { id: nextId++, kind, title, result };
     this.tabs.push(tab);
     this.activeId = tab.id;
   }

@@ -1,10 +1,11 @@
 import {MessageEvent, MessagePortMain} from 'electron';
-import {DuckDBConnection, DuckDBInstance, DuckDBTypeId} from "@duckdb/node-api";
+import {DuckDBArrayType, DuckDBConnection, DuckDBInstance, DuckDBResultReader, DuckDBTypeId} from "@duckdb/node-api";
 import type {CsvImportOptions} from "../common/csv";
 import * as fs from "node:fs";
 import {Parser} from "csv-parse";
 import {getRandomName} from "./randomName";
-import {ColumnType, QueryColumn, QueryResult} from "../shared/types";
+import {ColumnType, QueryColumn, QueryResult} from "../common/types";
+import * as path from "node:path";
 
 console.log('The database process is starting...')
 
@@ -70,8 +71,8 @@ function quoteString(value: string): string {
   return `'${value.replaceAll("'", "''")}'`
 }
 
-async function importCsv(options: CsvImportOptions): Promise<null> {
-  const tableName = options.replace ? options.tableName : await getUniqueTableName(sanitizeName(options.tableName))
+async function importCsv(options: CsvImportOptions): Promise<QueryResult> {
+  const tableName = options.replaceTableName ?? await getUniqueTableName(sanitizeName(path.parse(options.path).name))
 
   const detectionResult = await detectColumns(options.path, options.withHeader, options.delimiter, options.autoDetectTypes)
   const columnsParam = `{${detectionResult.columns.map((c) => `'${c.name}': '${c.tpe}'`).join(', ')}}`
@@ -100,13 +101,13 @@ async function importCsv(options: CsvImportOptions): Promise<null> {
     readCsvOptions.push(`timestampformat = '${detectionResult.timestampFormat}'`)
   }
 
-  const create = options.replace ? 'CREATE OR REPLACE TABLE' : 'CREATE TABLE'
+  const create = options.replaceTableName !== null ? 'CREATE OR REPLACE TABLE' : 'CREATE TABLE'
   const sql = `${create} ${quoteIdentifier(tableName)} AS SELECT * FROM read_csv(${readCsvOptions.join(', ')})`
   await connection!.run(sql)
   await removeLastNullLine(tableName, detectionResult.columns)
   await detectAndChangeMoreColumns(tableName)
 
-  return null
+  return await queryAllFromTable(tableName, `SELECT * FROM ${quoteIdentifier(tableName)}`)
 }
 
 const MAX_ROW_INITIAL_LOAD = 1000
@@ -118,9 +119,9 @@ async function queryAllFromTable(table: string, sql: string): Promise<QueryResul
 
   const result = await connection!.runAndReadAll(`SELECT * FROM ${quoteIdentifier(table)} LIMIT ${MAX_ROW_INITIAL_LOAD}`)
 
-  // if (await this.maybeFixColumnTypes(table, result)) {
-  //   return await this.queryAllFromTable(table, sql)
-  // }
+  if (await maybeFixColumnTypes(table, result)) {
+    return await queryAllFromTable(table, sql)
+  }
 
   const columnTypes = result.columnTypes()
   const columnNames = result.columnNames()
@@ -130,7 +131,7 @@ async function queryAllFromTable(table: string, sql: string): Promise<QueryResul
       // Example: Mon Mar 18 2024 10:59:00 GMT-0700 (Pacific Daylight Time)
       return `25 as "${columnNames[index]}"`
     } else {
-      return `MAX(COALESCE(NULLIF(INSTR(CAST("${columnNames[index]}" AS text), x'0a'), 0), LENGTH(CAST("${columnNames[index]}" AS text)))) AS "${columnNames[index]}"`
+      return `MAX(COALESCE(NULLIF(INSTR(CAST("${columnNames[index]}" AS text), chr(10)), 0), LENGTH(CAST("${columnNames[index]}" AS text)))) AS "${columnNames[index]}"`
     }
   })
   const metadataSql = `SELECT ${lengthClauses.join(',')} FROM (${sampleSql})`
@@ -149,10 +150,10 @@ async function queryAllFromTable(table: string, sql: string): Promise<QueryResul
     }
   })
 
-  const allRows = await this.sanitizeTable(result)
+  const allRows = sanitizeTable(result)
 
-  if (metadataResult.rowCount > 0) {
-    const columnMap = {}
+  if (metadataResult.currentRowCount > 0) {
+    const columnMap: {[name: string]: QueryColumn} = {}
     for (const col of columns) {
       columnMap[col.name] = col
     }
@@ -171,6 +172,68 @@ async function queryAllFromTable(table: string, sql: string): Promise<QueryResul
     columns,
     rows: allRows,
     count: numOfRows
+  }
+}
+
+async function maybeFixColumnTypes (table: string, result: DuckDBResultReader): Promise<boolean> {
+  const columnTypes = result.columnTypes()
+  const columnNames = result.columnNames()
+
+  let fix = false
+
+  const intTypes = new Set([DuckDBTypeId.SMALLINT, DuckDBTypeId.INTEGER])
+  const doubleTypes = new Set([DuckDBTypeId.DECIMAL, DuckDBTypeId.FLOAT])
+  const timestampTypes = new Set([DuckDBTypeId.TIME, DuckDBTypeId.DATE])
+
+  for await (const [index, columnType] of columnTypes.entries()) {
+    const tpe = convertTypeIdToSupportedUserFacingColumnType(columnType.typeId)
+    if (tpe !== null) {continue}
+
+    if (intTypes.has(columnType.typeId)) {
+      await execChangeColumnType(table, columnNames[index], 'BIGINT')
+    } else if (doubleTypes.has(columnType.typeId)) {
+      await execChangeColumnType(table, columnNames[index], 'DOUBLE')
+    } else if (timestampTypes.has(columnType.typeId)) {
+      await execChangeColumnType(table, columnNames[index], 'TIMESTAMP')
+    } else if (columnType.typeId === DuckDBTypeId.ARRAY) {
+      const arrayType = columnType as DuckDBArrayType
+      await execChangeColumnType(table, columnNames[index], `${arrayType.valueType.toString()}[]`)
+    } else {
+      throw new Error(`Unable to normalize the data type: ${tpe} of the column ${columnNames[index]} in the table ${table}`)
+    }
+
+    fix = true
+  }
+  return fix
+}
+
+function sanitizeTable (result: DuckDBResultReader): any[][] {
+  const values = result.getRowObjectsJS()
+  const columnNames = result.columnNames()
+
+  return values.map((r) => {
+    return columnNames.map((columnName) => {
+      return r[columnName]
+    })
+  })
+}
+
+function convertTypeIdToSupportedUserFacingColumnType(typeId: DuckDBTypeId): string | null {
+  switch (typeId) {
+    case DuckDBTypeId.BIGINT:
+      return 'bigint'
+    case DuckDBTypeId.DOUBLE:
+      return 'double'
+    case DuckDBTypeId.BOOLEAN:
+      return 'boolean'
+    case DuckDBTypeId.VARCHAR:
+      return 'varchar'
+    case DuckDBTypeId.TIMESTAMP:
+      return 'timestamp'
+    case DuckDBTypeId.LIST:
+      return 'list'
+    default:
+      return null
   }
 }
 

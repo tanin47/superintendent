@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import type {QueryResult} from "../common/types";
 
   type Status = 'Not imported' | 'In progress' | 'Imported' | 'Failed';
   type Entry = { file: File; status: Status; error: string | null; replacing: string | null };
@@ -12,7 +13,7 @@
   }: {
     files: File[];
     existingTables: string[];
-    onimported: (tableName: string) => void;
+    onimported: (result: QueryResult) => void;
     onclose: () => void;
   } = $props();
 
@@ -40,36 +41,23 @@
 
   onMount(() => dialog.showModal());
 
-  function tableNameFor(entry: Entry, taken: Set<string>): string {
-    if (entry.replacing) return entry.replacing;
-    const base = entry.file.name.replace(/\.csv$/i, '');
-    if (!taken.has(base)) return base;
-    let suffix = 2;
-    while (taken.has(`${base}_${suffix}`)) suffix++;
-    return `${base}_${suffix}`;
-  }
-
   async function importFiles(): Promise<void> {
     importing = true;
-    const taken = new Set(existingTables);
     for (const entry of remaining) {
       entry.status = 'In progress';
       entry.error = null;
-      const tableName = tableNameFor(entry, taken);
       const minimumDuration = new Promise((resolve) => setTimeout(resolve, MIN_IN_PROGRESS_MS));
       try {
-        await window.electron.importCsv({
+        const result = await window.electron.importCsv({
           path: window.electron.getPathForFile(entry.file),
-          tableName,
           withHeader,
           autoDetectTypes,
           delimiter,
-          replace: entry.replacing !== null,
+          replaceTableName: entry.replacing,
         });
-        taken.add(tableName);
         await minimumDuration;
         entry.status = 'Imported';
-        onimported(tableName);
+        onimported(result);
       } catch (error) {
         await minimumDuration;
         entry.status = 'Failed';
@@ -78,6 +66,7 @@
     }
     importing = false;
     imported = true;
+    if (remaining.length === 0) close();
   }
 
   function close(): void {
@@ -174,14 +163,8 @@
     </fieldset>
 
     <div class="modal-action mt-0">
-      {#if imported && remaining.length === 0}
-        <button class="btn btn-sm btn-info" onclick={close}>Close</button>
-      {:else}
-        <button class="btn btn-sm" onclick={close} disabled={importing}>{imported ? 'Close' : 'Cancel'}</button>
-        <button class="btn btn-sm btn-info" onclick={importFiles} disabled={importing}>
-          Import
-        </button>
-      {/if}
+      <button class="btn btn-sm" onclick={close} disabled={importing}>{imported ? 'Close' : 'Cancel'}</button>
+      <button class="btn btn-sm btn-info" onclick={importFiles} disabled={importing}>Import</button>
     </div>
   </div>
 </dialog>

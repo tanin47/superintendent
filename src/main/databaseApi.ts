@@ -1,6 +1,7 @@
 import {MessageChannelMain, MessagePortMain, utilityProcess, UtilityProcess} from 'electron';
 import * as path from 'node:path';
 import type {CsvImportOptions} from '../common/csv';
+import {QueryResult} from "../common/types";
 
 type Pending = { resolve: (value: any) => void; reject: (reason: Error) => void }
 
@@ -43,7 +44,7 @@ export class DatabaseApi {
     return this.makeRequest('query', {sql})
   }
 
-  async importCsv(options: CsvImportOptions): Promise<void> {
-    await this.makeRequest('importCsv', options)
+  async importCsv(options: CsvImportOptions): Promise<QueryResult> {
+    return await this.makeRequest('importCsv', options)
   }
 }
