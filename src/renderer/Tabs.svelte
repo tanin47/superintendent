@@ -56,7 +56,7 @@
         {:else if tab.kind === 'chat'}
           <ChatTab />
         {:else if tab.result}
-          <ResultTab result={tab.result} />
+          <ResultTab result={tab.result} onchange={(result) => (tab.result = result)} />
         {:else}
           <div class="flex h-full items-center justify-center text-xs opacity-60">No result</div>
         {/if}

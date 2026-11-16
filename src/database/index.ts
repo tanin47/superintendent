@@ -4,7 +4,7 @@ import type {CsvImportOptions} from "../common/csv";
 import * as fs from "node:fs";
 import {Parser} from "csv-parse";
 import {getRandomName} from "./randomName";
-import {ColumnType, QueryColumn, QueryResult} from "../common/types";
+import {ColumnType, Filter, FilterOp, QueryColumn, QueryResult, QueryResultType, Sort} from "../common/types";
 import * as path from "node:path";
 
 console.log('The database process is starting...')
@@ -38,6 +38,9 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
     case 'importCsv':
       await reply(data.id, () => importCsv(data.params))
       break
+    case 'queryTable':
+      await reply(data.id, () => queryTable(data.params))
+      break
   }
 }
 
@@ -45,6 +48,7 @@ async function reply(id: number, fn: () => Promise<unknown>): Promise<void> {
   try {
     port!.postMessage({id, result: await fn()})
   } catch (error) {
+    console.error(error)
     port!.postMessage({id, error: error instanceof Error ? error.message : String(error)})
   }
 }
@@ -107,20 +111,55 @@ async function importCsv(options: CsvImportOptions): Promise<QueryResult> {
   await removeLastNullLine(tableName, detectionResult.columns)
   await detectAndChangeMoreColumns(tableName)
 
-  return await queryAllFromTable(tableName, `SELECT * FROM ${quoteIdentifier(tableName)}`)
+  return await queryAllFromTable(tableName, `SELECT * FROM ${quoteIdentifier(tableName)}`, 'csv', [], [])
 }
 
 const MAX_ROW_INITIAL_LOAD = 1000
 const MAX_ROW_LOAD_MORE = 10000
 
-async function queryAllFromTable(table: string, sql: string): Promise<QueryResult> {
-  const numOfRowsResult = await connection!.runAndReadAll(`SELECT COUNT(*) AS number_of_rows FROM ${quoteIdentifier(table)}`)
+async function queryTable({table, type, filters, sorts}: {table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]}): Promise<QueryResult> {
+  return await queryAllFromTable(table, `SELECT * FROM ${quoteIdentifier(table)}`, type, filters, sorts)
+}
+
+const FILTER_OPERATORS: Record<FilterOp, string> = {
+  is_null: 'IS NULL',
+  is_not_null: 'IS NOT NULL',
+  eq: '=',
+  gt: '>',
+  lt: '<',
+  gte: '>=',
+  lte: '<=',
+}
+
+function buildWhereClause(filters: Filter[]): {clause: string, values: string[]} {
+  const values: string[] = []
+  const conditions = filters.map((filter) => {
+    const column = quoteIdentifier(filter.name)
+    if (filter.op === 'is_null' || filter.op === 'is_not_null') {
+      return `${column} ${FILTER_OPERATORS[filter.op]}`
+    }
+    values.push(filter.value ?? '')
+    return `${column} ${FILTER_OPERATORS[filter.op]} $${values.length}`
+  })
+  return {clause: conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : '', values}
+}
+
+function buildOrderByClause(sorts: Sort[]): string {
+  if (sorts.length === 0) return ''
+  return ` ORDER BY ${sorts.map((sort) => `${quoteIdentifier(sort.name)} ${sort.direction === 'asc' ? 'ASC' : 'DESC'}`).join(', ')}`
+}
+
+async function queryAllFromTable(table: string, sql: string, type: QueryResultType, filters: Filter[], sorts: Sort[]): Promise<QueryResult> {
+  const where = buildWhereClause(filters)
+  const filteredSql = `SELECT * FROM (${sql})${where.clause}`
+
+  const numOfRowsResult = await connection!.runAndReadAll(`SELECT COUNT(*) AS number_of_rows FROM (${filteredSql})`, where.values)
   const numOfRows = numOfRowsResult.currentRowCount === 0 ? 0 : Number(numOfRowsResult.getRowObjectsJS()[0].number_of_rows)
 
-  const result = await connection!.runAndReadAll(`SELECT * FROM ${quoteIdentifier(table)} LIMIT ${MAX_ROW_INITIAL_LOAD}`)
+  const result = await connection!.runAndReadAll(`${filteredSql}${buildOrderByClause(sorts)} LIMIT ${MAX_ROW_INITIAL_LOAD}`, where.values)
 
   if (await maybeFixColumnTypes(table, result)) {
-    return await queryAllFromTable(table, sql)
+    return await queryAllFromTable(table, sql, type, filters, sorts)
   }
 
   const columnTypes = result.columnTypes()
@@ -171,7 +210,10 @@ async function queryAllFromTable(table: string, sql: string): Promise<QueryResul
     sql,
     columns,
     rows: allRows,
-    count: numOfRows
+    count: numOfRows,
+    type,
+    filters,
+    sorts,
   }
 }
 

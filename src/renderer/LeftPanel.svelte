@@ -12,15 +12,14 @@
   ]);
 
   let csvFiles = $state<string[]>([]);
-  const csvResults = new Map<string, QueryResult>();
   let filesToImport = $state<File[]>([]);
   let queries = $state<string[]>(['Top customers', 'Monthly revenue']);
 
   let fileInput: HTMLInputElement;
 
   function openQuery(query: string): void {
-    topTabs.open('query', query);
-    bottomTabs.open('result', query);
+    topTabs.open('query', query, null);
+    bottomTabs.open('result', query, null);
   }
 
   function addCsvFiles(event: Event): void {
@@ -30,11 +29,19 @@
   }
 
   function addImportedCsv(result: QueryResult): void {
-    csvResults.set(result.name, result);
     if (!csvFiles.includes(result.name)) {
       csvFiles.push(result.name);
     }
     bottomTabs.open('result', result.name, result);
+  }
+
+  async function openCsv(name: string): Promise<void> {
+    if (bottomTabs.has('result', name)) {
+      bottomTabs.open('result', name, null);
+      return;
+    }
+    const result = await window.electron.queryTable(name, 'csv', [], []);
+    bottomTabs.open('result', name, result);
   }
 </script>
 
@@ -94,7 +101,7 @@
     <ul class="menu menu-sm w-full py-0">
       {#each csvFiles as file (file)}
         <li>
-          <button class="min-w-0" onclick={() => bottomTabs.open('result', file, csvResults.get(file))}>
+          <button class="min-w-0" onclick={() => openCsv(file)}>
             <i class="ph ph-file-csv shrink-0 text-base text-success"></i>
             <span class="truncate">{file}</span>
           </button>
