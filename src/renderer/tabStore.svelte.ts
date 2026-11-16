@@ -1,7 +1,18 @@
 import type { QueryResult } from '../common/types';
 
 export type TabKind = 'chat' | 'query' | 'csv' | 'result';
-export type Tab = { id: number; kind: TabKind; title: string; result?: QueryResult };
+export class Tab {
+  result = $state.raw<QueryResult | undefined>();
+
+  constructor(
+    readonly id: number,
+    readonly kind: TabKind,
+    readonly title: string,
+    result?: QueryResult,
+  ) {
+    this.result = result;
+  }
+}
 
 type NumberedKind = 'chat' | 'query';
 
@@ -19,12 +30,16 @@ export class TabStore {
     this.add(kind, `${KIND_LABELS[kind]} ${kindCounts[kind]}`);
   }
 
-  open(kind: TabKind, title: string, result?: QueryResult): void {
+  has(kind: TabKind, title: string): boolean {
+    return this.tabs.some((tab) => tab.kind === kind && tab.title === title);
+  }
+
+  open(kind: TabKind, title: string, result: QueryResult | null): void {
     const existing = this.tabs.find((tab) => tab.kind === kind && tab.title === title);
     if (existing) {
       if (result) existing.result = result;
       this.activeId = existing.id;
-    } else {
+    } else if (result) {
       this.add(kind, title, result);
     }
   }
@@ -38,7 +53,7 @@ export class TabStore {
   }
 
   private add(kind: TabKind, title: string, result?: QueryResult): void {
-    const tab: Tab = { id: nextId++, kind, title, result };
+    const tab = new Tab(nextId++, kind, title, result);
     this.tabs.push(tab);
     this.activeId = tab.id;
   }

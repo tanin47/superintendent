@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { CsvImportOptions } from './common/csv';
-import {QueryResult} from "./common/types";
+import type {Filter, QueryResult, QueryResultType, Sort} from "./common/types";
 
 const versions = {
   node: (): string => process.versions.node,
@@ -14,6 +14,8 @@ const electron = {
   getPreloadPath: (): string => ipcRenderer.sendSync('get-preload-path'),
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   importCsv: (options: CsvImportOptions): Promise<QueryResult> => ipcRenderer.invoke('import-csv', options),
+  queryTable: (table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]): Promise<QueryResult> =>
+    ipcRenderer.invoke('query-table', table, type, filters, sorts),
 };
 
 contextBridge.exposeInMainWorld('versions', versions);

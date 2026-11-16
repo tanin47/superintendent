@@ -59,6 +59,7 @@
         entry.status = 'Imported';
         onimported(result);
       } catch (error) {
+        console.error(error);
         await minimumDuration;
         entry.status = 'Failed';
         entry.error = error instanceof Error ? error.message : String(error);

@@ -2,9 +2,11 @@
 import VirtualTable, {type Item} from "svelte-virtual-table-by-tanin";
 import {onDestroy} from "svelte";
 import {fade} from "svelte/transition";
-import type {QueryResult} from "../../common/types";
+import type {Filter, QueryResult, Sort, SortDirection} from "../../common/types";
+import ColumnFilterDialog from "../ColumnFilterDialog.svelte";
 
 export let result: QueryResult
+export let onchange: (result: QueryResult) => void
 
 interface SelectionRange {
   start: number
@@ -17,6 +19,63 @@ interface Selection {
 }
 
 let selection: Selection | null = null
+
+let loading = false
+let errorMessage: string | null = null
+
+async function requery(filters: Filter[], sorts: Sort[]) {
+  loading = true
+  errorMessage = null
+  try {
+    onchange(await window.electron.queryTable(
+      result.name,
+      result.type,
+      filters.map(({name, op, value}) => ({name, op, value})),
+      sorts.map(({name, direction}) => ({name, direction})),
+    ))
+  } catch (error) {
+    console.error(error)
+    errorMessage = error instanceof Error ? error.message : String(error)
+  } finally {
+    loading = false
+  }
+}
+
+function sortDirectionOf(sorts: Sort[], name: string): SortDirection | null {
+  return sorts.find((sort) => sort.name === name)?.direction ?? null
+}
+
+function cycleSort(col: number) {
+  if (loading) return
+  const name = result.columns[col].name
+  const direction = sortDirectionOf(result.sorts, name)
+  let sorts: Sort[]
+  if (direction === null) {
+    sorts = [...result.sorts, {name, direction: 'asc'}]
+  } else if (direction === 'asc') {
+    sorts = result.sorts.map((sort) => sort.name === name ? {name, direction: 'desc'} : sort)
+  } else {
+    sorts = result.sorts.filter((sort) => sort.name !== name)
+  }
+  void requery(result.filters, sorts)
+}
+
+let filteringCol: number | null = null
+
+function filterOf(filters: Filter[], name: string): Filter | null {
+  return filters.find((filter) => filter.name === name) ?? null
+}
+
+function setFilter(filter: Filter | null, name: string) {
+  const filters = result.filters.filter((f) => f.name !== name)
+  void requery(filter === null ? filters : [...filters, filter], result.sorts)
+}
+
+const SORT_ICONS: Record<SortDirection | 'none', string> = {
+  none: 'ph-arrows-down-up opacity-40 hover:opacity-100',
+  asc: 'ph-sort-ascending text-primary',
+  desc: 'ph-sort-descending text-primary',
+}
 
 type SelectionAnchor =
   | {kind: 'rows', row: number}
@@ -226,7 +285,14 @@ let MIN_NUMBER_COLUMN_WIDTH = 24; // 2 characters
 const MAX_COLUMN_CHAR_WIDTH = 50
 let numberColumnWidth: number = MIN_NUMBER_COLUMN_WIDTH;
 let columnWidths: number[] = []
-$: columnWidths = result.columns.map((c) => getColumnWidth(Math.min(Math.max(c.name.length, c.maxCharWidthCount), MAX_COLUMN_CHAR_WIDTH)))
+let columnWidthsKey: string | null = null
+$: {
+  const key = result.columns.map((c) => c.name).join('\u0000')
+  if (key !== columnWidthsKey) {
+    columnWidthsKey = key
+    columnWidths = result.columns.map((c) => getColumnWidth(Math.min(Math.max(c.name.length, c.maxCharWidthCount), MAX_COLUMN_CHAR_WIDTH)))
+  }
+}
 let totalWidth = 0
 $: totalWidth = columnWidths.reduce((sum, width) => sum + width, numberColumnWidth)
 
@@ -286,6 +352,18 @@ function handleResize(event: MouseEvent) {
     <span class="tabular-nums opacity-70">
       {pluralize(result.count, 'row')}
     </span>
+    {#if result.filters.length > 0}
+      <span class="flex min-w-0 items-center gap-1 text-primary">
+        <i class="ph ph-funnel shrink-0 text-sm"></i>
+        <span class="truncate">Filtered by {result.filters.map((filter) => filter.name).join(', ')}</span>
+      </span>
+    {/if}
+    {#if loading}
+      <span class="loading loading-bars loading-xs opacity-70"></span>
+    {/if}
+    {#if errorMessage}
+      <span class="min-w-0 truncate text-error" title={errorMessage}>{errorMessage}</span>
+    {/if}
     <button class="btn btn-ghost btn-xs ml-auto -mr-2">
       <i class="ph ph-download-simple text-sm"></i>Export
     </button>
@@ -325,7 +403,7 @@ function handleResize(event: MouseEvent) {
       </div>
       {#each result.columns as column, colIndex (colIndex)}
         <div
-          class="relative border-r border-b border-(--grid-line) px-2 py-1.5 {isColSelected(selection, colIndex)
+          class="relative flex items-center gap-1 border-r border-b border-(--grid-line) px-2 py-1.5 {isColSelected(selection, colIndex)
             ? 'bg-[color-mix(in_oklch,var(--color-primary)_18%,var(--tab-bar))]'
             : 'bg-(--tab-bar)'}
             {isTextSelectCell(textSelectCell, HEADER_ROW, colIndex) ? 'select-text cursor-text outline -outline-offset-1 outline-primary' : 'select-none'}"
@@ -337,7 +415,23 @@ function handleResize(event: MouseEvent) {
           style:min-width="{columnWidths[colIndex]}px"
           style:max-width="{columnWidths[colIndex]}px"
         >
-          <div class="truncate whitespace-pre w-full">{column.name}</div>
+          <div class="min-w-0 flex-1 truncate whitespace-pre">{column.name}</div>
+          <button
+            class="flex shrink-0 cursor-pointer items-center"
+            onmousedown={(event) => event.stopPropagation()}
+            ondblclick={(event) => event.stopPropagation()}
+            onclick={() => (filteringCol = colIndex)}
+          >
+            <i class="ph ph-funnel text-sm {filterOf(result.filters, column.name) ? 'text-primary' : 'opacity-40 hover:opacity-100'}"></i>
+          </button>
+          <button
+            class="flex shrink-0 cursor-pointer items-center"
+            onmousedown={(event) => event.stopPropagation()}
+            ondblclick={(event) => event.stopPropagation()}
+            onclick={() => cycleSort(colIndex)}
+          >
+            <i class="ph {SORT_ICONS[sortDirectionOf(result.sorts, column.name) ?? 'none']} text-sm"></i>
+          </button>
           <div
             class="absolute top-0 bottom-0 -right-0.75 w-1.5 cursor-col-resize z-50"
             onmousedown={(event) => {
@@ -385,6 +479,14 @@ function handleResize(event: MouseEvent) {
       {/each}
     </div>
   </VirtualTable>
+  {#if filteringCol !== null}
+    <ColumnFilterDialog
+      column={result.columns[filteringCol]}
+      filter={filterOf(result.filters, result.columns[filteringCol].name)}
+      onapply={(filter) => setFilter(filter, result.columns[filteringCol!].name)}
+      onclose={() => (filteringCol = null)}
+    />
+  {/if}
   {#if copyMessage}
     <div
       transition:fade={{duration: 150}}

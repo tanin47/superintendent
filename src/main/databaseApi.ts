@@ -1,7 +1,7 @@
 import {MessageChannelMain, MessagePortMain, utilityProcess, UtilityProcess} from 'electron';
 import * as path from 'node:path';
 import type {CsvImportOptions} from '../common/csv';
-import {QueryResult} from "../common/types";
+import type {Filter, QueryResult, QueryResultType, Sort} from "../common/types";
 
 type Pending = { resolve: (value: any) => void; reject: (reason: Error) => void }
 
@@ -46,5 +46,9 @@ export class DatabaseApi {
 
   async importCsv(options: CsvImportOptions): Promise<QueryResult> {
     return await this.makeRequest('importCsv', options)
+  }
+
+  async queryTable(table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]): Promise<QueryResult> {
+    return await this.makeRequest('queryTable', {table, type, filters, sorts})
   }
 }
