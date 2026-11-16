@@ -4,7 +4,7 @@ import type {CsvImportOptions} from "../common/csv";
 import * as fs from "node:fs";
 import {Parser} from "csv-parse";
 import {getRandomName} from "./randomName";
-import {ColumnType, Filter, FilterOp, QueryColumn, QueryResult, QueryResultType, Sort} from "../common/types";
+import {ColumnType, Filter, FilterOp, QueryColumn, QueryResult, QueryResultType, QueryRow, Sort} from "../common/types";
 import * as path from "node:path";
 
 console.log('The database process is starting...')
@@ -43,6 +43,9 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
       break
     case 'runQuery':
       await reply(data.id, () => runQuery(data.params))
+      break
+    case 'updateCell':
+      await reply(data.id, () => updateCell(data.params))
       break
   }
 }
@@ -114,22 +117,30 @@ async function importCsv(options: CsvImportOptions): Promise<QueryResult> {
   await removeLastNullLine(tableName, detectionResult.columns)
   await detectAndChangeMoreColumns(tableName)
 
-  return await queryAllFromTable(tableName, `SELECT * FROM ${quoteIdentifier(tableName)}`, 'csv', [], [])
+  return await queryAllFromTable(tableName, 'csv', [], [])
 }
 
 const MAX_ROW_INITIAL_LOAD = 1000
 const MAX_ROW_LOAD_MORE = 10000
+
+async function updateCell({table, column, rowId, value}: {table: string, column: string, rowId: string, value: string | null}): Promise<null> {
+  await connection!.run(
+    `UPDATE ${quoteIdentifier(table)} SET ${quoteIdentifier(column)} = $1 WHERE rowid = $2`,
+    [value, rowId],
+  )
+  return null
+}
 
 async function runQuery({sql, replaceTableName}: {sql: string, replaceTableName: string | null}): Promise<QueryResult> {
   const tableName = replaceTableName ?? await getUniqueTableName(getRandomName())
   const create = replaceTableName !== null ? 'CREATE OR REPLACE TABLE' : 'CREATE TABLE'
   const statement = sql.trim().replace(/;+$/, '')
   await connection!.run(`${create} ${quoteIdentifier(tableName)} AS ${statement}`)
-  return await queryAllFromTable(tableName, `SELECT * FROM ${quoteIdentifier(tableName)}`, 'query', [], [])
+  return await queryAllFromTable(tableName, 'query', [], [])
 }
 
 async function queryTable({table, type, filters, sorts}: {table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]}): Promise<QueryResult> {
-  return await queryAllFromTable(table, `SELECT * FROM ${quoteIdentifier(table)}`, type, filters, sorts)
+  return await queryAllFromTable(table, type, filters, sorts)
 }
 
 const FILTER_OPERATORS: Record<FilterOp, string> = {
@@ -160,9 +171,14 @@ function buildOrderByClause(sorts: Sort[]): string {
   return ` ORDER BY ${sorts.map((sort) => `${quoteIdentifier(sort.name)} ${sort.direction === 'asc' ? 'ASC' : 'DESC'}`).join(', ')}`
 }
 
-async function queryAllFromTable(table: string, sql: string, type: QueryResultType, filters: Filter[], sorts: Sort[]): Promise<QueryResult> {
+const ROW_ID_COLUMN = '__super_row_id'
+
+async function queryAllFromTable(table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]): Promise<QueryResult> {
+  const sql = `SELECT * FROM ${quoteIdentifier(table)}`
+  // DuckDB's rowid is only visible on the base table, not through a subquery, so it is selected under an alias first.
+  const sqlWithRowId = `SELECT rowid AS ${quoteIdentifier(ROW_ID_COLUMN)}, * FROM ${quoteIdentifier(table)}`
   const where = buildWhereClause(filters)
-  const filteredSql = `SELECT * FROM (${sql})${where.clause}`
+  const filteredSql = `SELECT * FROM (${sqlWithRowId})${where.clause}`
 
   const numOfRowsResult = await connection!.runAndReadAll(`SELECT COUNT(*) AS number_of_rows FROM (${filteredSql})`, where.values)
   const numOfRows = numOfRowsResult.currentRowCount === 0 ? 0 : Number(numOfRowsResult.getRowObjectsJS()[0].number_of_rows)
@@ -170,11 +186,12 @@ async function queryAllFromTable(table: string, sql: string, type: QueryResultTy
   const result = await connection!.runAndReadAll(`${filteredSql}${buildOrderByClause(sorts)} LIMIT ${MAX_ROW_INITIAL_LOAD}`, where.values)
 
   if (await maybeFixColumnTypes(table, result)) {
-    return await queryAllFromTable(table, sql, type, filters, sorts)
+    return await queryAllFromTable(table, type, filters, sorts)
   }
 
-  const columnTypes = result.columnTypes()
-  const columnNames = result.columnNames()
+  const dataColumnIndices = result.columnNames().flatMap((name, index) => name === ROW_ID_COLUMN ? [] : [index])
+  const columnTypes = dataColumnIndices.map((index) => result.columnTypes()[index])
+  const columnNames = dataColumnIndices.map((index) => result.columnNames()[index])
   const sampleSql = `SELECT * FROM "${table}" USING SAMPLE 100`
   const lengthClauses = columnTypes.map((colType, index) => {
     if (colType.typeId === DuckDBTypeId.TIMESTAMP) {
@@ -200,7 +217,10 @@ async function queryAllFromTable(table: string, sql: string, type: QueryResultTy
     }
   })
 
-  const allRows = sanitizeTable(result)
+  const allRows: QueryRow[] = result.getRowObjectsJS().map((row) => ({
+    rowId: String(row[ROW_ID_COLUMN]),
+    values: columnNames.map((name) => row[name] as QueryRow['values'][number]),
+  }))
 
   if (metadataResult.currentRowCount > 0) {
     const columnMap: {[name: string]: QueryColumn} = {}
@@ -260,16 +280,6 @@ async function maybeFixColumnTypes (table: string, result: DuckDBResultReader): 
   return fix
 }
 
-function sanitizeTable (result: DuckDBResultReader): any[][] {
-  const values = result.getRowObjectsJS()
-  const columnNames = result.columnNames()
-
-  return values.map((r) => {
-    return columnNames.map((columnName) => {
-      return r[columnName]
-    })
-  })
-}
 
 function convertTypeIdToSupportedUserFacingColumnType(typeId: DuckDBTypeId): string | null {
   switch (typeId) {
@@ -372,8 +382,8 @@ async function detectColumns(filePath: string, withHeader: boolean, separator: s
 
   const sanitizedColumnNames = new Set<string>()
   const getColumnName = (base: string, num: number | null = null): string => {
-    const candidate = num !== null ? `${base}_$num` : base
-    if (sanitizedColumnNames.has(candidate.toLowerCase()) || candidate.toLocaleLowerCase() === 'rowid') {
+    const candidate = num !== null ? `${base}_${num}` : base
+    if (sanitizedColumnNames.has(candidate.toLowerCase()) || candidate.toLocaleLowerCase() === 'rowid') { // rowid is an internal duckdb column that we are using.
       return getColumnName(base, (num ?? 0) + 1)
     } else {
       return candidate

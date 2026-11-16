@@ -94,13 +94,16 @@
   </section>
 
   <section>
-    <div class="flex items-center justify-between pl-4 pr-2">
-      <h2 class="text-xs font-semibold uppercase tracking-wide opacity-60">CSV files</h2>
+    <div class="flex h-6 items-center pl-4 pr-2">
+      <h2 class="text-xs font-semibold uppercase tracking-wide opacity-60">Tables</h2>
+    </div>
+    <div class="pl-4 pr-2">
       <button
-        class="flex size-6 cursor-pointer items-center justify-center opacity-60 hover:opacity-100"
+        class="flex h-6 cursor-pointer items-center gap-1 text-xs text-success opacity-80 hover:opacity-100"
         onclick={() => fileInput.click()}
       >
-        <i class="ph ph-plus text-base"></i>
+        <i class="ph ph-plus text-xs"></i>
+        Import CSV
       </button>
       <input bind:this={fileInput} type="file" accept=".csv,text/csv" multiple hidden onchange={addCsvFiles} />
       {#if filesToImport.length > 0}
@@ -116,12 +119,12 @@
       {#each csvFiles as file (file)}
         <li>
           <button class="min-w-0" onclick={() => openCsv(file)}>
-            <i class="ph ph-file-csv shrink-0 text-base text-success"></i>
+            <i class="ph ph-table shrink-0 text-base text-success"></i>
             <span class="truncate">{file}</span>
           </button>
         </li>
       {:else}
-        <li class="menu-disabled"><span>No CSV files</span></li>
+        <li class="menu-disabled"><span>No tables</span></li>
       {/each}
     </ul>
   </section>
