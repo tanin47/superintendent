@@ -1,42 +1,50 @@
 import {MessageChannelMain, MessagePortMain, utilityProcess, UtilityProcess} from 'electron';
 import * as path from 'node:path';
+import type {CsvImportOptions} from '../common/csv';
+import {QueryResult} from "../common/types";
+
+type Pending = { resolve: (value: any) => void; reject: (reason: Error) => void }
 
 export class DatabaseApi {
-  private port: MessagePortMain | null = null
+  private channel: MessageChannelMain | null = null
   private databaseProcess: UtilityProcess | null = null
   private requestId: number = 0
-  private waitResult: Map<number, (value: any | PromiseLike<any>) => void> = new Map()
+  private waitResult: Map<number, Pending> = new Map()
 
-  async initialize(): Promise<void> {
-    const { port1, port2 } = new MessageChannelMain();
-    this.databaseProcess = utilityProcess.fork(path.join(__dirname, 'database.cjs'));
-
-    this.port = port2;
-    this.port.start();
-    this.port.on('message', (e) => {
-      if (this.waitResult.has(e.data.id)) {
-        const resolve = this.waitResult.get(e.data.id)
-        if (resolve) { resolve(e.data.result) }
-      }
-    });
-
+  async makeRequest<T>(method: string, params: object | null = null, port: MessagePortMain | null = null): Promise<T> {
     const id = this.requestId++
-    const promise = new Promise<void>((resolve, reject) => {
-      this.waitResult.set(id, resolve)
+    const promise = new Promise<T>((resolve, reject) => {
+      this.waitResult.set(id, {resolve, reject})
     })
-    console.log('Invoke initialize', id)
-    this.databaseProcess.postMessage({id: id, method: 'initialize'}, [port1]);
+    console.log(`Invoke method:${method}, id:${id}`, params)
+    this.databaseProcess!.postMessage({id, method, params}, port ? [port] : undefined)
     return promise
   }
 
-  async query(sql: string): Promise<string> {
-    const id = this.requestId++
-    const promise = new Promise<string>((resolve, reject) => {
-      this.waitResult.set(id, resolve)
-    })
-    console.log('Invoke query', id, sql)
-    this.databaseProcess!.postMessage({id, method: 'query', params: {sql}})
+  async initialize(): Promise<void> {
+    this.channel = new MessageChannelMain();
+    this.databaseProcess = utilityProcess.fork(path.join(__dirname, 'database.cjs'));
 
-    return promise
+    this.channel.port2.start();
+    this.channel.port2.on('message', (e) => {
+      const pending = this.waitResult.get(e.data.id)
+      if (!pending) { return }
+      this.waitResult.delete(e.data.id)
+      if (e.data.error) {
+        pending.reject(new Error(e.data.error))
+      } else {
+        pending.resolve(e.data.result)
+      }
+    });
+
+    await this.makeRequest('initialize', null, this.channel.port1)
+  }
+
+  async query(sql: string): Promise<string> {
+    return this.makeRequest('query', {sql})
+  }
+
+  async importCsv(options: CsvImportOptions): Promise<QueryResult> {
+    return await this.makeRequest('importCsv', options)
   }
 }

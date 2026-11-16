@@ -2,12 +2,9 @@
 import VirtualTable, {type Item} from "svelte-virtual-table-by-tanin";
 import {onDestroy} from "svelte";
 import {fade} from "svelte/transition";
+import type {QueryResult} from "../../common/types";
 
-let count: number = 6000
-
-interface Column {
-  name: string;
-}
+export let result: QueryResult
 
 interface SelectionRange {
   start: number
@@ -63,7 +60,7 @@ function startRowSelection(event: MouseEvent, row: number) {
 }
 
 function startColSelection(event: MouseEvent, col: number) {
-  if (event.button !== 0) return
+  if (event.button !== 0 || isTextSelectCell(textSelectCell, HEADER_ROW, col)) return
   event.preventDefault()
   selectionAnchor = {kind: 'cols', col}
   selection = {selectedRowRange: null, selectedColRange: toRange(col, col)}
@@ -102,6 +99,8 @@ function extendToCell(row: number, col: number) {
 function endSelection() {
   selectionAnchor = null
 }
+
+const HEADER_ROW = -1
 
 let textSelectCell: {row: number, col: number} | null = null
 
@@ -143,7 +142,7 @@ function rangeSize(range: SelectionRange): number {
 function describeCopy(selection: Selection): string {
   const {selectedRowRange, selectedColRange} = selection
   if (selectedRowRange === null && selectedColRange === null) {
-    return `Copied all ${pluralize(items.length, 'row')}`
+    return `Copied all ${pluralize(result.count, 'row')}`
   } else if (selectedColRange === null) {
     return `Copied ${pluralize(rangeSize(selectedRowRange!), 'row')}`
   } else if (selectedRowRange === null) {
@@ -175,22 +174,16 @@ onDestroy(() => clearTimeout(copyMessageTimer))
 let scrollLeft: number = 0;
 let scrollTop: number = 0;
 
-const columns: Column[] = [
-  {name: 'Username'},
-  {name: 'Address'},
-  {name: 'Email'},
-  {name: 'Random number'}
-]
+const ROW_HEIGHT = 28
 
-const items: Item[] = Array.from({length: count}, (_, i) => ({
-  rowHeight: getRowHeight(i),
-  values: [
-    `User ${i + 1}`,
-    `Address ${i + 1}, Street ${i + 1}, City ${i + 1}`,
-    `user${i + 1}@email.com`,
-    `${i + 13284098324}`.padStart(10, '0')
-  ]
-}));
+function formatValue(value: unknown): string {
+  if (value === null || value === undefined) return 'NULL'
+  if (value instanceof Date) return value.toISOString()
+  return String(value)
+}
+
+let items: Item[] = []
+$: items = result.rows.map((row) => ({rowHeight: ROW_HEIGHT, values: row.map(formatValue)}))
 
 function getCssStyle(element: HTMLElement, prop: string): string {
   return window.getComputedStyle(element, null).getPropertyValue(prop);
@@ -229,18 +222,11 @@ function getColumnWidth(textLength: number) {
 let startIndex: number = 0;
 let endIndex: number = 0;
 
-function getRowHeight(rowIndex: number) {
-  // Simulate variable heights
-  if ((rowIndex % 10) === 0) {
-    return 28 * 2;
-  } else {
-    return 28;
-  }
-}
-
 let MIN_NUMBER_COLUMN_WIDTH = 24; // 2 characters
+const MAX_COLUMN_CHAR_WIDTH = 50
 let numberColumnWidth: number = MIN_NUMBER_COLUMN_WIDTH;
-let columnWidths: number[] = columns.map((c) => getColumnWidth(c.name.length))
+let columnWidths: number[] = []
+$: columnWidths = result.columns.map((c) => getColumnWidth(Math.min(Math.max(c.name.length, c.maxCharWidthCount), MAX_COLUMN_CHAR_WIDTH)))
 let totalWidth = 0
 $: totalWidth = columnWidths.reduce((sum, width) => sum + width, numberColumnWidth)
 
@@ -298,7 +284,7 @@ function handleResize(event: MouseEvent) {
   <div class="flex h-7 shrink-0 items-center gap-2 border-b border-(--grid-line) px-3 text-xs">
     <i class="ph ph-rows text-sm opacity-60"></i>
     <span class="tabular-nums opacity-70">
-      {items.length.toLocaleString()} rows
+      {pluralize(result.count, 'row')}
     </span>
     <button class="btn btn-ghost btn-xs ml-auto -mr-2">
       <i class="ph ph-download-simple text-sm"></i>Export
@@ -337,13 +323,15 @@ function handleResize(event: MouseEvent) {
           }}
         ></div>
       </div>
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      {#each columns as column, colIndex (colIndex)}
+      {#each result.columns as column, colIndex (colIndex)}
         <div
           class="relative border-r border-b border-(--grid-line) px-2 py-1.5 {isColSelected(selection, colIndex)
             ? 'bg-[color-mix(in_oklch,var(--color-primary)_18%,var(--tab-bar))]'
-            : 'bg-(--tab-bar)'}"
+            : 'bg-(--tab-bar)'}
+            {isTextSelectCell(textSelectCell, HEADER_ROW, colIndex) ? 'select-text cursor-text outline -outline-offset-1 outline-primary' : 'select-none'}"
+          data-text-select={isTextSelectCell(textSelectCell, HEADER_ROW, colIndex) ? '' : undefined}
           onmousedown={(event) => startColSelection(event, colIndex)}
+          ondblclick={(event) => startTextSelect(event, HEADER_ROW, colIndex)}
           onmouseenter={() => extendToCol(colIndex)}
           style:width="{columnWidths[colIndex]}px"
           style:min-width="{columnWidths[colIndex]}px"
@@ -375,7 +363,7 @@ function handleResize(event: MouseEvent) {
           {index + 1}
         </span>
       </div>
-      {#each columns as column, colIndex (colIndex)}
+      {#each result.columns as column, colIndex (colIndex)}
         <div
           class="
             flex items-center border-r border-b border-(--grid-line) px-2 tabular-nums
