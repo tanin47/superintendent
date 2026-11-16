@@ -52,7 +52,7 @@
     {#each store.tabs as tab (tab.id)}
       <div class="h-full w-full" class:hidden={tab.id !== store.activeId}>
         {#if tab.kind === 'query'}
-          <QueryTab />
+          <QueryTab {tab} />
         {:else if tab.kind === 'chat'}
           <ChatTab />
         {:else if tab.result}

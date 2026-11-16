@@ -37,6 +37,7 @@ async function initializeDatabaseApi(): Promise<void> {
 app.whenReady().then(() => {
   ipcMain.handle('ping', () => 'pong');
   ipcMain.handle('import-csv', (_event, options: CsvImportOptions) => databaseApi.importCsv(options));
+  ipcMain.handle('run-query', (_event, sql: string, replaceTableName: string | null) => databaseApi.runQuery(sql, replaceTableName));
   ipcMain.handle('query-table', (_event, table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]) => databaseApi.queryTable(table, type, filters, sorts));
   createWindow();
 

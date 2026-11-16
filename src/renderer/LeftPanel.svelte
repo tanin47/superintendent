@@ -2,6 +2,7 @@
   import CsvImportDialog from './CsvImportDialog.svelte';
   import type { QueryResult } from '../common/types';
   import { bottomTabs, topTabs } from './tabStore.svelte';
+  import { queries, type SavedQuery } from './queryStore.svelte';
 
   type Database = { name: string; tables: string[] };
 
@@ -13,13 +14,26 @@
 
   let csvFiles = $state<string[]>([]);
   let filesToImport = $state<File[]>([]);
-  let queries = $state<string[]>(['Top customers', 'Monthly revenue']);
 
   let fileInput: HTMLInputElement;
 
-  function openQuery(query: string): void {
-    topTabs.open('query', query, null);
-    bottomTabs.open('result', query, null);
+  async function openQuery(query: SavedQuery): Promise<void> {
+    const queryTab = topTabs.find('query', query.name);
+    if (queryTab) {
+      topTabs.activeId = queryTab.id;
+    } else {
+      topTabs.add('query', query.name, { sql: query.sql, queryName: query.name });
+    }
+
+    if (bottomTabs.has('result', query.name)) {
+      bottomTabs.open('result', query.name, null);
+      return;
+    }
+    try {
+      bottomTabs.open('result', query.name, await window.electron.queryTable(query.name, 'query', [], []));
+    } catch (error) {
+      console.error(error);
+    }
   }
 
   function addCsvFiles(event: Event): void {
@@ -117,11 +131,11 @@
       <h2 class="text-xs font-semibold uppercase tracking-wide opacity-60">Queries</h2>
     </div>
     <ul class="menu menu-sm w-full py-0">
-      {#each queries as query (query)}
+      {#each queries as query (query.name)}
         <li>
           <button class="min-w-0" onclick={() => openQuery(query)}>
             <i class="ph ph-file-sql shrink-0 text-base text-info"></i>
-            <span class="truncate">{query}</span>
+            <span class="truncate">{query.name}</span>
           </button>
         </li>
       {:else}
