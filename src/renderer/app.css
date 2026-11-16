@@ -14,6 +14,13 @@
   color: oklch(88% 0.02 305);
 }
 
+.result-editing {
+  --tab-bar: oklch(21% 0.035 65);
+  --tab-surface: oklch(26% 0.04 65);
+  --color-primary: var(--color-warning);
+  background-color: var(--tab-surface);
+}
+
 .resizing {
   -khtml-user-select: none !important;
   -webkit-user-select: none !important;

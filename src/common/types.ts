@@ -8,7 +8,10 @@ export interface QueryColumn {
   tpe: ColumnType
 }
 
-export type QueryRow = Array<string | number | Date>
+export interface QueryRow {
+  rowId: string
+  values: Array<string | number | Date>
+}
 
 export type QueryResultType = 'csv' | 'query'
 

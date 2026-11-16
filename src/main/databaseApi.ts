@@ -48,6 +48,10 @@ export class DatabaseApi {
     return await this.makeRequest('importCsv', options)
   }
 
+  async updateCell(table: string, column: string, rowId: string, value: string | null): Promise<void> {
+    await this.makeRequest('updateCell', {table, column, rowId, value})
+  }
+
   async runQuery(sql: string, replaceTableName: string | null): Promise<QueryResult> {
     return await this.makeRequest('runQuery', {sql, replaceTableName})
   }

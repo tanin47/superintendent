@@ -4,6 +4,7 @@ import {onDestroy} from "svelte";
 import {fade} from "svelte/transition";
 import type {Filter, QueryResult, Sort, SortDirection} from "../../common/types";
 import ColumnFilterDialog from "../ColumnFilterDialog.svelte";
+import CellEditDialog from "../CellEditDialog.svelte";
 
 export let result: QueryResult
 export let onchange: (result: QueryResult) => void
@@ -21,6 +22,16 @@ interface Selection {
 let selection: Selection | null = null
 
 let loading = false
+let editing = false
+
+$: if (result.type !== 'csv') editing = false
+
+let editingCell: {row: number, col: number} | null = null
+
+async function updateCell(row: number, col: number, value: string | null) {
+  await window.electron.updateCell(result.name, result.columns[col].name, result.rows[row].rowId, value)
+  await requery(result.filters, result.sorts)
+}
 let errorMessage: string | null = null
 
 async function requery(filters: Filter[], sorts: Sort[]) {
@@ -127,6 +138,11 @@ function startColSelection(event: MouseEvent, col: number) {
 
 function startCellSelection(event: MouseEvent, row: number, col: number) {
   if (event.button !== 0 || isTextSelectCell(textSelectCell, row, col)) return
+  if (editing) {
+    event.preventDefault()
+    editingCell = {row, col}
+    return
+  }
   event.preventDefault()
   selectionAnchor = {kind: 'cells', row, col}
   selection = {selectedRowRange: toRange(row, row), selectedColRange: toRange(col, col)}
@@ -168,6 +184,7 @@ function isTextSelectCell(cell: {row: number, col: number} | null, row: number, 
 }
 
 function startTextSelect(event: MouseEvent, row: number, col: number) {
+  if (editing) return
   textSelectCell = {row, col}
   const range = document.createRange()
   range.selectNodeContents(event.currentTarget as HTMLElement)
@@ -242,7 +259,7 @@ function formatValue(value: unknown): string {
 }
 
 let items: Item[] = []
-$: items = result.rows.map((row) => ({rowHeight: ROW_HEIGHT, values: row.map(formatValue)}))
+$: items = result.rows.map((row) => ({rowHeight: ROW_HEIGHT, values: row.values.map(formatValue)}))
 
 function getCssStyle(element: HTMLElement, prop: string): string {
   return window.getComputedStyle(element, null).getPropertyValue(prop);
@@ -346,7 +363,7 @@ function handleResize(event: MouseEvent) {
 
 <div class="font-mono text-xs hidden" bind:this={dummyElem}></div>
 
-<div bind:this={root} class="relative flex h-full w-full flex-col [--grid-line:color-mix(in_oklch,currentColor_10%,transparent)]">
+<div bind:this={root} class="relative flex h-full w-full flex-col [--grid-line:color-mix(in_oklch,currentColor_10%,transparent)]" class:result-editing={editing}>
   <div class="flex h-7 shrink-0 items-center gap-2 border-b border-(--grid-line) px-3 text-xs">
     <i class="ph ph-rows text-sm opacity-60"></i>
     <span class="tabular-nums opacity-70">
@@ -364,9 +381,19 @@ function handleResize(event: MouseEvent) {
     {#if errorMessage}
       <span class="min-w-0 truncate text-error" title={errorMessage}>{errorMessage}</span>
     {/if}
-    <button class="btn btn-ghost btn-xs ml-auto -mr-2">
-      <i class="ph ph-download-simple text-sm"></i>Export
-    </button>
+    <div class="ml-auto -mr-2 flex items-center gap-1">
+      {#if result.type === 'csv'}
+        <button
+          class="btn btn-xs {editing ? 'btn-warning' : 'btn-ghost'}"
+          onclick={() => (editing = !editing)}
+        >
+          <i class="ph {editing ? 'ph-check' : 'ph-pencil-simple'} text-sm"></i>{editing ? 'Done editing' : 'Edit'}
+        </button>
+      {/if}
+      <button class="btn btn-ghost btn-xs">
+        <i class="ph ph-download-simple text-sm"></i>Export
+      </button>
+    </div>
   </div>
   <VirtualTable
     let:item
@@ -485,6 +512,15 @@ function handleResize(event: MouseEvent) {
       filter={filterOf(result.filters, result.columns[filteringCol].name)}
       onapply={(filter) => setFilter(filter, result.columns[filteringCol!].name)}
       onclose={() => (filteringCol = null)}
+    />
+  {/if}
+  {#if editingCell !== null}
+    {@const cell = editingCell}
+    <CellEditDialog
+      column={result.columns[cell.col]}
+      value={result.rows[cell.row].values[cell.col]}
+      onupdate={(value) => updateCell(cell.row, cell.col, value)}
+      onclose={() => (editingCell = null)}
     />
   {/if}
   {#if copyMessage}
