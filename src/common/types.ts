@@ -10,7 +10,7 @@ export interface QueryColumn {
 
 export type QueryRow = Array<string | number | Date>
 
-export type QueryResultType = 'csv'
+export type QueryResultType = 'csv' | 'query'
 
 export type SortDirection = 'asc' | 'desc'
 

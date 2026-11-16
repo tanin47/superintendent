@@ -1,46 +1,53 @@
 import type { QueryResult } from '../common/types';
 
 export type TabKind = 'chat' | 'query' | 'csv' | 'result';
+type TabInit = { result?: QueryResult; sql?: string; queryName?: string };
+
 export class Tab {
+  title = $state('');
   result = $state.raw<QueryResult | undefined>();
+  sql: string;
+  queryName: string | null;
 
   constructor(
     readonly id: number,
     readonly kind: TabKind,
-    readonly title: string,
-    result?: QueryResult,
+    title: string,
+    init: TabInit = {},
   ) {
-    this.result = result;
+    this.title = title;
+    this.result = init.result;
+    this.sql = init.sql ?? '';
+    this.queryName = init.queryName ?? null;
   }
 }
 
-type NumberedKind = 'chat' | 'query';
-
-const KIND_LABELS: Record<NumberedKind, string> = { chat: 'Chat', query: 'Query' };
-
 let nextId = 1;
-const kindCounts: Record<NumberedKind, number> = { chat: 0, query: 0 };
+let chatCount = 0;
 
 export class TabStore {
   tabs = $state<Tab[]>([]);
   activeId = $state<number | null>(null);
 
-  create(kind: NumberedKind): void {
-    kindCounts[kind] += 1;
-    this.add(kind, `${KIND_LABELS[kind]} ${kindCounts[kind]}`);
+  create(kind: 'chat' | 'query'): void {
+    this.add(kind, kind === 'query' ? 'New query' : `Chat ${++chatCount}`);
   }
 
   has(kind: TabKind, title: string): boolean {
-    return this.tabs.some((tab) => tab.kind === kind && tab.title === title);
+    return this.find(kind, title) !== undefined;
+  }
+
+  find(kind: TabKind, title: string): Tab | undefined {
+    return this.tabs.find((tab) => tab.kind === kind && tab.title === title);
   }
 
   open(kind: TabKind, title: string, result: QueryResult | null): void {
-    const existing = this.tabs.find((tab) => tab.kind === kind && tab.title === title);
+    const existing = this.find(kind, title);
     if (existing) {
       if (result) existing.result = result;
       this.activeId = existing.id;
     } else if (result) {
-      this.add(kind, title, result);
+      this.add(kind, title, { result });
     }
   }
 
@@ -52,10 +59,11 @@ export class TabStore {
     }
   }
 
-  private add(kind: TabKind, title: string, result?: QueryResult): void {
-    const tab = new Tab(nextId++, kind, title, result);
+  add(kind: TabKind, title: string, init: TabInit = {}): Tab {
+    const tab = new Tab(nextId++, kind, title, init);
     this.tabs.push(tab);
     this.activeId = tab.id;
+    return tab;
   }
 }
 

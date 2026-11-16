@@ -41,6 +41,9 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
     case 'queryTable':
       await reply(data.id, () => queryTable(data.params))
       break
+    case 'runQuery':
+      await reply(data.id, () => runQuery(data.params))
+      break
   }
 }
 
@@ -116,6 +119,14 @@ async function importCsv(options: CsvImportOptions): Promise<QueryResult> {
 
 const MAX_ROW_INITIAL_LOAD = 1000
 const MAX_ROW_LOAD_MORE = 10000
+
+async function runQuery({sql, replaceTableName}: {sql: string, replaceTableName: string | null}): Promise<QueryResult> {
+  const tableName = replaceTableName ?? await getUniqueTableName(getRandomName())
+  const create = replaceTableName !== null ? 'CREATE OR REPLACE TABLE' : 'CREATE TABLE'
+  const statement = sql.trim().replace(/;+$/, '')
+  await connection!.run(`${create} ${quoteIdentifier(tableName)} AS ${statement}`)
+  return await queryAllFromTable(tableName, `SELECT * FROM ${quoteIdentifier(tableName)}`, 'query', [], [])
+}
 
 async function queryTable({table, type, filters, sorts}: {table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]}): Promise<QueryResult> {
   return await queryAllFromTable(table, `SELECT * FROM ${quoteIdentifier(table)}`, type, filters, sorts)

@@ -14,6 +14,8 @@ const electron = {
   getPreloadPath: (): string => ipcRenderer.sendSync('get-preload-path'),
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   importCsv: (options: CsvImportOptions): Promise<QueryResult> => ipcRenderer.invoke('import-csv', options),
+  runQuery: (sql: string, replaceTableName: string | null): Promise<QueryResult> =>
+    ipcRenderer.invoke('run-query', sql, replaceTableName),
   queryTable: (table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]): Promise<QueryResult> =>
     ipcRenderer.invoke('query-table', table, type, filters, sorts),
 };
