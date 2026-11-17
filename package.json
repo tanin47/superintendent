@@ -45,6 +45,7 @@
     "events": "3.3.0",
     "postcss": "8.5.33",
     "postcss-loader": "8.2.1",
+    "sql-formatter": "^15.9.0",
     "style-loader": "4.0.0",
     "svelte": "5.57.3",
     "svelte-loader": "3.2.4",

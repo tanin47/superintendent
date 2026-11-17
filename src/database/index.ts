@@ -32,9 +32,6 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
       console.log('post the message back')
       port!.postMessage({id: data.id, result: null})
       break
-    case 'query':
-      await reply(data.id, () => query(data.params))
-      break
     case 'importCsv':
       await reply(data.id, () => importCsv(data.params))
       break
@@ -46,6 +43,17 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
       break
     case 'updateCell':
       await reply(data.id, () => updateCell(data.params))
+      break
+    case 'renameTable':
+      await reply(data.id, () => renameTable(data.params))
+      break
+    case 'deleteTable':
+      await reply(data.id, () => deleteTable(data.params))
+      break
+    default:
+      await reply(data.id, async () => {
+        throw new Error(`Unknown method: ${data.method}`)
+      })
       break
   }
 }
@@ -66,11 +74,6 @@ async function initialize(ports: readonly MessagePortMain[]): Promise<void> {
   instance = await DuckDBInstance.create(':memory:');
   connection = await instance.connect();
   console.log('The database is initialized')
-}
-
-async function query({sql}: {sql: string}): Promise<string> {
-  const reader = await connection!.runAndReadAll(sql)
-  return JSON.stringify(reader.getRowsJson())
 }
 
 function quoteIdentifier(name: string): string {
@@ -122,6 +125,16 @@ async function importCsv(options: CsvImportOptions): Promise<QueryResult> {
 
 const MAX_ROW_INITIAL_LOAD = 1000
 const MAX_ROW_LOAD_MORE = 10000
+
+async function deleteTable({name}: {name: string}): Promise<null> {
+  await connection!.run(`DROP TABLE ${quoteIdentifier(name)}`)
+  return null
+}
+
+async function renameTable({from, to}: {from: string, to: string}): Promise<null> {
+  await connection!.run(`ALTER TABLE ${quoteIdentifier(from)} RENAME TO ${quoteIdentifier(to)}`)
+  return null
+}
 
 async function updateCell({table, column, rowId, value}: {table: string, column: string, rowId: string, value: string | null}): Promise<null> {
   await connection!.run(
