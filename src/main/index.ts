@@ -37,6 +37,8 @@ async function initializeDatabaseApi(): Promise<void> {
 app.whenReady().then(() => {
   ipcMain.handle('ping', () => 'pong');
   ipcMain.handle('import-csv', (_event, options: CsvImportOptions) => databaseApi.importCsv(options));
+  ipcMain.handle('delete-table', (_event, name: string) => databaseApi.deleteTable(name));
+  ipcMain.handle('rename-table', (_event, from: string, to: string) => databaseApi.renameTable(from, to));
   ipcMain.handle('update-cell', (_event, table: string, column: string, rowId: string, value: string | null) =>
     databaseApi.updateCell(table, column, rowId, value));
   ipcMain.handle('run-query', (_event, sql: string, replaceTableName: string | null) => databaseApi.runQuery(sql, replaceTableName));

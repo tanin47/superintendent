@@ -3,6 +3,7 @@
   import { basicSetup } from 'codemirror';
   import { EditorView, keymap } from '@codemirror/view';
   import { Prec } from '@codemirror/state';
+  import { format } from 'sql-formatter';
   import { bottomTabs, type Tab } from '../tabStore.svelte';
   import { saveQuery } from '../queryStore.svelte';
 
@@ -47,6 +48,22 @@
     }
   }
 
+  function formatSql(): void {
+    const sql = view.state.doc.toString();
+    if (sql.trim() === '') return;
+    try {
+      const formatted = format(sql, { language: 'duckdb' });
+      errorMessage = null;
+      if (formatted !== sql) {
+        view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: formatted } });
+      }
+    } catch (error) {
+      console.error(error);
+      errorMessage = error instanceof Error ? error.message : String(error);
+    }
+    view.focus();
+  }
+
   onMount(() => {
     const runKeymap = Prec.highest(
       keymap.of([
@@ -74,7 +91,7 @@
       {/if}
       Run
     </button>
-    <button class="btn btn-ghost btn-xs"><i class="ph ph-magic-wand text-sm"></i>Format</button>
+    <button class="btn btn-ghost btn-xs" onclick={formatSql}><i class="ph ph-magic-wand text-sm"></i>Format</button>
   </div>
   {#if errorMessage}
     <pre class="max-h-24 shrink-0 overflow-auto border-b border-base-300 px-2 py-1 font-mono text-xs whitespace-pre text-error select-text">{errorMessage}</pre>

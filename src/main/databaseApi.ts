@@ -40,12 +40,16 @@ export class DatabaseApi {
     await this.makeRequest('initialize', null, this.channel.port1)
   }
 
-  async query(sql: string): Promise<string> {
-    return this.makeRequest('query', {sql})
-  }
-
   async importCsv(options: CsvImportOptions): Promise<QueryResult> {
     return await this.makeRequest('importCsv', options)
+  }
+
+  async deleteTable(name: string): Promise<void> {
+    await this.makeRequest('deleteTable', {name})
+  }
+
+  async renameTable(from: string, to: string): Promise<void> {
+    await this.makeRequest('renameTable', {from, to})
   }
 
   async updateCell(table: string, column: string, rowId: string, value: string | null): Promise<void> {
