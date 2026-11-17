@@ -1,4 +1,4 @@
-export type SavedQuery = { name: string; sql: string };
+export type SavedQuery = { name: string; sql: string; columns: string[] };
 
 export const queries = $state<SavedQuery[]>([]);
 
@@ -12,11 +12,12 @@ export function renameQuery(from: string, to: string): void {
   if (query) query.name = to;
 }
 
-export function saveQuery(name: string, sql: string): void {
+export function saveQuery(name: string, sql: string, columns: string[]): void {
   const existing = queries.find((query) => query.name === name);
   if (existing) {
     existing.sql = sql;
+    existing.columns = columns;
   } else {
-    queries.push({ name, sql });
+    queries.push({ name, sql, columns });
   }
 }
