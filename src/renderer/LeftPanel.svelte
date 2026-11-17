@@ -4,6 +4,7 @@
   import type { QueryResult } from '../common/types';
   import { bottomTabs, topTabs } from './tabStore.svelte';
   import { deleteQuery, queries, renameQuery, type SavedQuery } from './queryStore.svelte';
+  import { csvTables, deleteCsvTable, renameCsvTable, saveCsvTable } from './tableStore.svelte';
 
   type Database = { name: string; tables: string[] };
 
@@ -13,7 +14,7 @@
     { name: 'staging', tables: ['imports', 'raw_orders'] },
   ]);
 
-  let csvFiles = $state<string[]>([]);
+  const csvFiles = $derived(csvTables.map((table) => table.name));
   let filesToImport = $state<File[]>([]);
 
   let fileInput: HTMLInputElement;
@@ -64,8 +65,7 @@
     await window.electron.renameTable(from, to);
 
     if (kind === 'table') {
-      const index = csvFiles.indexOf(from);
-      if (index !== -1) csvFiles[index] = to;
+      renameCsvTable(from, to);
     } else {
       renameQuery(from, to);
     }
@@ -113,8 +113,7 @@
       await window.electron.deleteTable(name);
 
       if (kind === 'table') {
-        const index = csvFiles.indexOf(name);
-        if (index !== -1) csvFiles.splice(index, 1);
+        deleteCsvTable(name);
       } else {
         deleteQuery(name);
       }
@@ -158,9 +157,7 @@
   }
 
   function addImportedCsv(result: QueryResult): void {
-    if (!csvFiles.includes(result.name)) {
-      csvFiles.push(result.name);
-    }
+    saveCsvTable(result.name, result.columns.map((column) => column.name));
     bottomTabs.open('result', result.name, result);
   }
 

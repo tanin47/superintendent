@@ -3,9 +3,14 @@
   import { basicSetup } from 'codemirror';
   import { EditorView, keymap } from '@codemirror/view';
   import { Prec } from '@codemirror/state';
+  import { PostgreSQL, schemaCompletionSource, sql, SQLDialect } from '@codemirror/lang-sql';
+  import type { Completion, CompletionSource } from '@codemirror/autocomplete';
+  import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language';
+  import { tags } from '@lezer/highlight';
   import { format } from 'sql-formatter';
   import { bottomTabs, type Tab } from '../tabStore.svelte';
-  import { saveQuery } from '../queryStore.svelte';
+  import { queries, saveQuery } from '../queryStore.svelte';
+  import { csvTables } from '../tableStore.svelte';
 
   let { tab }: { tab: Tab } = $props();
 
@@ -21,6 +26,63 @@
     },
     { dark: true },
   );
+
+  const DuckDB = SQLDialect.define({
+    ...PostgreSQL.spec,
+    keywords: `${PostgreSQL.spec.keywords} qualify pivot unpivot pivot_wider pivot_longer summarize describe attach detach install load positional asof anti semi macro`,
+    types: `${PostgreSQL.spec.types} tinyint utinyint usmallint uinteger ubigint hugeint uhugeint varint blob uuid json struct map list union`,
+  });
+
+  function currentSchema(): Record<string, string[]> {
+    const schema: Record<string, string[]> = {};
+    for (const table of [...csvTables, ...queries]) {
+      schema[table.name] = [...table.columns];
+    }
+    return schema;
+  }
+
+  const schemaCompletion: CompletionSource = (context) =>
+    schemaCompletionSource({ dialect: DuckDB, schema: currentSchema() })(context);
+
+  const NON_CODE_NODES = new Set(['String', 'QuotedIdentifier', 'LineComment', 'BlockComment']);
+
+  function quoteIfNeeded(name: string): string {
+    return /^[a-z_][a-z0-9_]*$/.test(name) ? name : `"${name.replaceAll('"', '""')}"`;
+  }
+
+  const columnCompletion: CompletionSource = (context) => {
+    const word = context.matchBefore(/\w*/);
+    if (word === null || (word.from === word.to && !context.explicit)) return null;
+    if (context.state.sliceDoc(word.from - 1, word.from) === '.') return null;
+    if (NON_CODE_NODES.has(syntaxTree(context.state).resolveInner(context.pos, -1).name)) return null;
+
+    const tablesByColumn = new Map<string, string[]>();
+    for (const [table, columns] of Object.entries(currentSchema())) {
+      for (const column of columns) {
+        tablesByColumn.set(column, [...(tablesByColumn.get(column) ?? []), table]);
+      }
+    }
+    const options: Completion[] = [...tablesByColumn].map(([column, tables]) => ({
+      label: column,
+      apply: quoteIfNeeded(column),
+      type: 'property',
+      detail: tables.join(', '),
+    }));
+    return { from: word.from, options, validFor: /^\w*$/ };
+  };
+
+  const muted = (percent: number): string => `color-mix(in oklch, var(--color-base-content) ${percent}%, transparent)`;
+
+  const highlightStyle = HighlightStyle.define([
+    { tag: tags.keyword, color: 'var(--color-primary)' },
+    { tag: [tags.typeName, tags.standard(tags.name)], color: 'var(--color-accent)' },
+    { tag: tags.string, color: 'var(--color-success)' },
+    { tag: tags.special(tags.string), color: 'var(--color-info)' },
+    { tag: [tags.number, tags.bool, tags.null], color: 'var(--color-warning)' },
+    { tag: [tags.lineComment, tags.blockComment], color: muted(45), fontStyle: 'italic' },
+    { tag: [tags.operator, tags.punctuation, tags.paren, tags.squareBracket, tags.brace], color: muted(70) },
+    { tag: tags.special(tags.name), color: 'var(--color-secondary)' },
+  ]);
 
   let container: HTMLDivElement;
   let view: EditorView;
@@ -38,7 +100,7 @@
       tab.queryName = result.name;
       tab.title = result.name;
       tab.sql = sql;
-      saveQuery(result.name, sql);
+      saveQuery(result.name, sql, result.columns.map((column) => column.name));
       bottomTabs.open('result', result.name, result);
     } catch (error) {
       console.error(error);
@@ -76,7 +138,7 @@
         },
       ]),
     );
-    view = new EditorView({ parent: container, doc: tab.sql, extensions: [runKeymap, basicSetup, theme] });
+    view = new EditorView({ parent: container, doc: tab.sql, extensions: [runKeymap, basicSetup, sql({ dialect: DuckDB }), DuckDB.language.data.of({ autocomplete: schemaCompletion }), DuckDB.language.data.of({ autocomplete: columnCompletion }), syntaxHighlighting(highlightStyle), theme] });
     return () => view.destroy();
   });
 </script>

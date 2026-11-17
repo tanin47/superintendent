@@ -252,8 +252,8 @@ let scrollTop: number = 0;
 
 const ROW_HEIGHT = 28
 
-function formatValue(value: unknown): string {
-  if (value === null || value === undefined) return 'NULL'
+function formatValue(value: unknown): string | null {
+  if (value === null || value === undefined) return null
   if (value instanceof Date) return value.toISOString()
   return String(value)
 }
@@ -411,7 +411,7 @@ function handleResize(event: MouseEvent) {
       scrollTop = scrollTop_;
     }}
   >
-    <div slot="header" class="flex items-stretch text-xs font-semibold" style:width="{totalWidth}px">
+    <div slot="header" class="flex items-stretch font-mono text-xs font-semibold" style:width="{totalWidth}px">
       <div
         class="border-r border-b border-(--grid-line) bg-(--tab-bar) px-1 py-1.5 whitespace-pre sticky left-0 z-10"
         onmousedown={selectAll}
@@ -469,7 +469,7 @@ function handleResize(event: MouseEvent) {
         </div>
       {/each}
     </div>
-    <div class="group flex h-full items-stretch text-xs" style:width="{totalWidth}px">
+    <div class="group flex h-full items-stretch font-mono text-xs" style:width="{totalWidth}px">
       <div
         class="sticky left-0 z-10 flex items-center justify-end truncate border-r border-b border-(--grid-line) px-1 whitespace-pre tabular-nums {isRowSelected(selection, index)
           ? 'bg-[color-mix(in_oklch,var(--color-primary)_18%,var(--tab-bar))]'
@@ -500,7 +500,11 @@ function handleResize(event: MouseEvent) {
           style:max-width="{columnWidths[colIndex]}px"
         >
           <div class="truncate whitespace-pre w-full">
-            {item.values[colIndex]}
+            {#if item.values[colIndex] === null}
+              <span class="italic opacity-40">NULL</span>
+            {:else}
+              {item.values[colIndex]}
+            {/if}
           </div>
         </div>
       {/each}
