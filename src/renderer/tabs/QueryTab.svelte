@@ -11,6 +11,8 @@
   import { bottomTabs, type Tab } from '../tabStore.svelte';
   import { queries, saveQuery } from '../queryStore.svelte';
   import { csvTables } from '../tableStore.svelte';
+  import { crossSourceHint, databases, findDatabase, runDatabaseQuery } from '../databaseStore.svelte';
+  import SourceChip from '../SourceChip.svelte';
 
   let { tab }: { tab: Tab } = $props();
 
@@ -35,6 +37,12 @@
 
   function currentSchema(): Record<string, string[]> {
     const schema: Record<string, string[]> = {};
+    if (tab.database !== null) {
+      for (const table of findDatabase(tab.database)?.tables ?? []) {
+        schema[table.name] = table.columns.map((column) => column.name);
+      }
+      return schema;
+    }
     for (const table of [...csvTables, ...queries]) {
       schema[table.name] = [...table.columns];
     }
@@ -88,6 +96,9 @@
   let view: EditorView;
   let running = $state(false);
   let errorMessage = $state<string | null>(null);
+  let controller: AbortController | null = null;
+  let startedAt = $state(0);
+  let now = $state(0);
 
   async function run(): Promise<void> {
     const sql = view.state.doc.toString();
@@ -95,18 +106,45 @@
 
     running = true;
     errorMessage = null;
+    startedAt = now = Date.now();
+    const timer = setInterval(() => (now = Date.now()), 100);
+    const database = tab.database;
+    controller = new AbortController();
+    const signal = controller.signal;
     try {
-      const result = await window.electron.runQuery(sql, tab.queryName);
+      const result = database === null
+        ? await window.electron.runQuery(sql, tab.queryName)
+        : await runDatabaseQuery(database, sql, tab.queryName, signal);
       tab.queryName = result.name;
       tab.title = result.name;
       tab.sql = sql;
-      saveQuery(result.name, sql, result.columns.map((column) => column.name));
-      bottomTabs.open('result', result.name, result);
+      if (database === null) saveQuery(result.name, sql, result.columns.map((column) => column.name));
+      bottomTabs.open('result', result.name, result, database);
     } catch (error) {
       console.error(error);
-      errorMessage = error instanceof Error ? error.message : String(error);
+      if (signal.aborted) {
+        errorMessage = 'Query canceled.';
+      } else {
+        const message = error instanceof Error ? error.message : String(error);
+        const hint = database === null ? crossSourceHint(sql, null) : null;
+        errorMessage = hint ? `${message}\n\n${hint}` : message;
+      }
     } finally {
+      clearInterval(timer);
       running = false;
+      controller = null;
+    }
+  }
+
+  function switchSource(database: string | null): void {
+    (document.activeElement as HTMLElement | null)?.blur();
+    if (database === tab.database) return;
+    tab.sql = view.state.doc.toString();
+    tab.database = database;
+    errorMessage = null;
+    if (tab.queryName !== null) {
+      tab.queryName = null;
+      tab.title = 'New query';
     }
   }
 
@@ -114,7 +152,7 @@
     const sql = view.state.doc.toString();
     if (sql.trim() === '') return;
     try {
-      const formatted = format(sql, { language: 'duckdb' });
+      const formatted = format(sql, { language: findDatabase(tab.database)?.engine ?? 'duckdb' });
       errorMessage = null;
       if (formatted !== sql) {
         view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: formatted } });
@@ -145,14 +183,48 @@
 
 <div class="flex h-full w-full flex-col">
   <div class="flex shrink-0 items-center gap-1 border-b border-base-300 px-2 py-1">
-    <button class="btn btn-ghost btn-xs" onclick={run} disabled={running}>
-      {#if running}
+    <div class="dropdown shrink-0">
+      <div tabindex="0" role="button" class="btn btn-ghost btn-xs gap-1 font-normal" title="Where this query runs">
+        <SourceChip database={tab.database} />
+        <i class="ph ph-caret-down text-xs opacity-60"></i>
+      </div>
+      <ul tabindex="-1" class="dropdown-content menu menu-sm z-10 mt-1 w-56 rounded-box bg-base-200 p-1 shadow">
+        <li class="menu-title text-xs">Run on</li>
+        <li>
+          <button class:menu-active={tab.database === null} onclick={() => switchSource(null)}>
+            <SourceChip database={null} />
+          </button>
+        </li>
+        {#each databases as database (database.name)}
+          <li>
+            <button class:menu-active={tab.database === database.name} onclick={() => switchSource(database.name)}>
+              <SourceChip database={database.name} />
+              <span class="ml-auto text-xs opacity-50">{database.engine}</span>
+            </button>
+          </li>
+        {/each}
+        {#if tab.queryName !== null}
+          <li class="mt-1 px-3 pb-1 text-xs opacity-50">Switching runs a copy. "{tab.queryName}" stays where it is.</li>
+        {/if}
+      </ul>
+    </div>
+    <div class="mx-1 h-4 w-px bg-base-content/15"></div>
+    {#if running && tab.database !== null}
+      <button class="btn btn-ghost btn-xs" onclick={() => controller?.abort()}>
         <span class="loading loading-spinner loading-xs"></span>
-      {:else}
-        <i class="ph ph-play text-sm"></i>
-      {/if}
-      Run
-    </button>
+        Cancel
+      </button>
+      <span class="text-xs tabular-nums opacity-60">{((now - startedAt) / 1000).toFixed(1)}s</span>
+    {:else}
+      <button class="btn btn-ghost btn-xs" onclick={run} disabled={running}>
+        {#if running}
+          <span class="loading loading-spinner loading-xs"></span>
+        {:else}
+          <i class="ph ph-play text-sm"></i>
+        {/if}
+        Run
+      </button>
+    {/if}
     <button class="btn btn-ghost btn-xs" onclick={formatSql}><i class="ph ph-magic-wand text-sm"></i>Format</button>
   </div>
   {#if errorMessage}

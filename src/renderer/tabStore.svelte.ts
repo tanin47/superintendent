@@ -1,13 +1,14 @@
 import type { QueryResult } from '../common/types';
 
 export type TabKind = 'chat' | 'query' | 'csv' | 'result';
-type TabInit = { result?: QueryResult; sql?: string; queryName?: string };
+type TabInit = { result?: QueryResult; sql?: string; queryName?: string; database?: string | null };
 
 export class Tab {
   title = $state('');
   result = $state.raw<QueryResult | undefined>();
   sql: string;
   queryName: string | null;
+  database = $state<string | null>(null);
 
   constructor(
     readonly id: number,
@@ -19,6 +20,7 @@ export class Tab {
     this.result = init.result;
     this.sql = init.sql ?? '';
     this.queryName = init.queryName ?? null;
+    this.database = init.database ?? null;
   }
 }
 
@@ -33,21 +35,21 @@ export class TabStore {
     this.add(kind, kind === 'query' ? 'New query' : `Chat ${++chatCount}`);
   }
 
-  has(kind: TabKind, title: string): boolean {
-    return this.find(kind, title) !== undefined;
+  has(kind: TabKind, title: string, database: string | null = null): boolean {
+    return this.find(kind, title, database) !== undefined;
   }
 
-  find(kind: TabKind, title: string): Tab | undefined {
-    return this.tabs.find((tab) => tab.kind === kind && tab.title === title);
+  find(kind: TabKind, title: string, database: string | null = null): Tab | undefined {
+    return this.tabs.find((tab) => tab.kind === kind && tab.title === title && tab.database === database);
   }
 
-  open(kind: TabKind, title: string, result: QueryResult | null): void {
-    const existing = this.find(kind, title);
+  open(kind: TabKind, title: string, result: QueryResult | null, database: string | null = null): void {
+    const existing = this.find(kind, title, database);
     if (existing) {
       if (result) existing.result = result;
       this.activeId = existing.id;
     } else if (result) {
-      this.add(kind, title, { result });
+      this.add(kind, title, { result, database });
     }
   }
 
