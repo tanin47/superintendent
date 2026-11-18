@@ -1,13 +1,15 @@
-export type CsvTable = { name: string; columns: string[] };
+export type TableOrigin = { database: string; name: string; downloadedAt: Date };
+export type CsvTable = { name: string; columns: string[]; origin?: TableOrigin };
 
 export const csvTables = $state<CsvTable[]>([]);
 
-export function saveCsvTable(name: string, columns: string[]): void {
+export function saveCsvTable(name: string, columns: string[], origin?: TableOrigin): void {
   const existing = csvTables.find((table) => table.name === name);
   if (existing) {
     existing.columns = columns;
+    existing.origin = origin;
   } else {
-    csvTables.push({ name, columns });
+    csvTables.push({ name, columns, origin });
   }
 }
 

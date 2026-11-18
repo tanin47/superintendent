@@ -5,9 +5,15 @@ import {fade} from "svelte/transition";
 import type {Filter, QueryResult, Sort, SortDirection} from "../../common/types";
 import ColumnFilterDialog from "../ColumnFilterDialog.svelte";
 import CellEditDialog from "../CellEditDialog.svelte";
+import TransferDialog from "../TransferDialog.svelte";
+import SourceChip from "../SourceChip.svelte";
+import {isMockResult, requeryMockResult} from "../databaseStore.svelte";
 
 export let result: QueryResult
+export let database: string | null = null
 export let onchange: (result: QueryResult) => void
+
+let transferMode: 'export' | 'download' | null = null
 
 interface SelectionRange {
   start: number
@@ -38,11 +44,11 @@ async function requery(filters: Filter[], sorts: Sort[]) {
   loading = true
   errorMessage = null
   try {
-    onchange(await window.electron.queryTable(
-      result.name,
-      result.type,
-      filters.map(({name, op, value}) => ({name, op, value})),
-      sorts.map(({name, direction}) => ({name, direction})),
+    const plainFilters = filters.map(({name, op, value}) => ({name, op, value}))
+    const plainSorts = sorts.map(({name, direction}) => ({name, direction}))
+    onchange(await (
+      requeryMockResult(database, result.name, plainFilters, plainSorts) ??
+      window.electron.queryTable(result.name, result.type, plainFilters, plainSorts)
     ))
   } catch (error) {
     console.error(error)
@@ -365,6 +371,10 @@ function handleResize(event: MouseEvent) {
 
 <div bind:this={root} class="relative flex h-full w-full flex-col [--grid-line:color-mix(in_oklch,currentColor_10%,transparent)]" class:result-editing={editing}>
   <div class="flex h-7 shrink-0 items-center gap-2 border-b border-(--grid-line) px-3 text-xs">
+    {#if database !== null}
+      <SourceChip {database} />
+      <span class="opacity-30">|</span>
+    {/if}
     <i class="ph ph-rows text-sm opacity-60"></i>
     <span class="tabular-nums opacity-70">
       {pluralize(result.count, 'row')}
@@ -382,7 +392,7 @@ function handleResize(event: MouseEvent) {
       <span class="min-w-0 truncate text-error" title={errorMessage}>{errorMessage}</span>
     {/if}
     <div class="ml-auto -mr-2 flex items-center gap-1">
-      {#if result.type === 'csv'}
+      {#if result.type === 'csv' && !isMockResult(database, result.name)}
         <button
           class="btn btn-xs {editing ? 'btn-warning' : 'btn-ghost'}"
           onclick={() => (editing = !editing)}
@@ -390,8 +400,13 @@ function handleResize(event: MouseEvent) {
           <i class="ph {editing ? 'ph-check' : 'ph-pencil-simple'} text-sm"></i>{editing ? 'Done editing' : 'Edit'}
         </button>
       {/if}
-      <button class="btn btn-ghost btn-xs">
-        <i class="ph ph-download-simple text-sm"></i>Export
+      {#if database !== null}
+        <button class="btn btn-ghost btn-xs" onclick={() => (transferMode = 'download')}>
+          <i class="ph ph-cloud-arrow-down text-sm"></i>Download to Workspace
+        </button>
+      {/if}
+      <button class="btn btn-ghost btn-xs" onclick={() => (transferMode = 'export')}>
+        <i class="ph ph-download-simple text-sm"></i>Export CSV
       </button>
     </div>
   </div>
@@ -526,6 +541,9 @@ function handleResize(event: MouseEvent) {
       onupdate={(value) => updateCell(cell.row, cell.col, value)}
       onclose={() => (editingCell = null)}
     />
+  {/if}
+  {#if transferMode !== null}
+    <TransferDialog mode={transferMode} {result} {database} onclose={() => (transferMode = null)} />
   {/if}
   {#if copyMessage}
     <div

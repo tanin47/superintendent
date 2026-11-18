@@ -21,6 +21,60 @@
   background-color: var(--tab-surface);
 }
 
+.source-database {
+  --tab-bar: oklch(20% 0.035 var(--source-hue));
+  --tab-surface: oklch(25% 0.04 var(--source-hue));
+}
+
+.text-source {
+  color: oklch(74% 0.13 var(--source-hue));
+}
+
+.bg-source {
+  background-color: oklch(62% 0.14 var(--source-hue));
+}
+
+.tab-scroller {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+  --fade-left: 0px;
+  --fade-right: 0px;
+  mask-image: linear-gradient(to right, transparent, black var(--fade-left), black calc(100% - var(--fade-right)), transparent);
+}
+
+.tab-scroller-fade-left {
+  --fade-left: 24px;
+}
+
+.tab-scroller-fade-right {
+  --fade-right: 24px;
+}
+
+.tab-scroller::-webkit-scrollbar {
+  height: 4px;
+}
+
+.tab-scroller::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.tab-scroller::-webkit-scrollbar-thumb {
+  background: color-mix(in oklch, currentColor 25%, transparent);
+  border-radius: 9999px;
+}
+
+.tab-scroller::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklch, currentColor 45%, transparent);
+}
+
+/* Flipping the scroller and its tabs moves the scrollbar to the top edge, away from the tab content. */
+.tab-scroller-flipped,
+.tab-scroller-flipped > * {
+  transform: scaleY(-1);
+}
+
 .resizing {
   -khtml-user-select: none !important;
   -webkit-user-select: none !important;
