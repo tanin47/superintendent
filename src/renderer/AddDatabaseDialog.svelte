@@ -5,13 +5,16 @@
     DATABASE_HUES,
     databases,
     ENGINES,
+    findDatabase,
     nextDatabaseHue,
     testConnection,
+    toConnectionConfig,
+    updateDatabase,
     type ConnectionConfig,
     type DatabaseEngine,
   } from './databaseStore.svelte';
 
-  let { onclose }: { onclose: () => void } = $props();
+  let { onclose, editing = null }: { onclose: () => void; editing?: string | null } = $props();
 
   const ENGINE_ORDER: DatabaseEngine[] = ['postgresql', 'mysql', 'snowflake', 'clickhouse'];
 
@@ -22,8 +25,9 @@
     { label: 'Verify full', value: 'verify-full' },
   ];
 
-  let engine = $state<DatabaseEngine | null>(null);
-  let config = $state<ConnectionConfig>(emptyConfig('postgresql'));
+  const initial = initialConfig();
+  let engine = $state<DatabaseEngine | null>(initial ? initial.engine : null);
+  let config = $state<ConnectionConfig>(initial ?? emptyConfig('postgresql'));
   let url = $state('');
   let urlError = $state<string | null>(null);
   let showPassword = $state(false);
@@ -37,7 +41,7 @@
   let keyInput = $state<HTMLInputElement>();
 
   const engineInfo = $derived(engine === null ? null : ENGINES[engine]);
-  const nameTaken = $derived(databases.some((database) => database.name === config.name.trim()));
+  const nameTaken = $derived(databases.some((database) => database.name === config.name.trim() && database.name !== editing));
   const missingRequired = $derived(
     config.engine === 'snowflake'
       ? config.account.trim() === '' || config.user.trim() === '' || (config.auth === 'keypair' && config.privateKeyPath === '')
@@ -47,6 +51,11 @@
   const canAdd = $derived(!busy && config.name.trim() !== '' && !nameTaken && !missingRequired);
 
   onMount(() => dialog.showModal());
+
+  function initialConfig(): ConnectionConfig | null {
+    const db = editing === null ? undefined : findDatabase(editing);
+    return db?.connection ? toConnectionConfig(db) : null;
+  }
 
   function uniqueName(base: string): string {
     let name = base;
@@ -150,7 +159,12 @@
     testMessage = null;
     errorMessage = null;
     try {
-      await addDatabase({ ...$state.snapshot(config), name: config.name.trim() });
+      const snapshot = { ...$state.snapshot(config), name: config.name.trim() };
+      if (editing === null) {
+        await addDatabase(snapshot);
+      } else {
+        await updateDatabase(editing, snapshot);
+      }
       adding = false;
       close();
     } catch (error) {
@@ -247,17 +261,19 @@
       }}
     >
       <h3 class="flex items-center gap-2 text-lg font-semibold">
-        <button
-          type="button"
-          class="flex size-7 cursor-pointer items-center justify-center rounded opacity-60 hover:bg-base-content/10 hover:opacity-100"
-          title="Choose another database"
-          onclick={back}
-          disabled={busy}
-        >
-          <i class="ph ph-caret-left text-lg"></i>
-        </button>
+        {#if editing === null}
+          <button
+            type="button"
+            class="flex size-7 cursor-pointer items-center justify-center rounded opacity-60 hover:bg-base-content/10 hover:opacity-100"
+            title="Choose another database"
+            onclick={back}
+            disabled={busy}
+          >
+            <i class="ph ph-caret-left text-lg"></i>
+          </button>
+        {/if}
         <i class="ph {engineInfo.icon} text-xl text-info"></i>
-        Add {engineInfo.label}
+        {editing === null ? 'Add' : 'Edit'} {engineInfo.label}
       </h3>
 
       <div class="grid grid-cols-[1fr_auto] gap-3 text-xs">
@@ -447,7 +463,7 @@
           {#if adding}
             <span class="loading loading-spinner loading-xs"></span>
           {/if}
-          Add
+          {editing === null ? 'Add' : 'Save'}
         </button>
       </div>
     </form>

@@ -56,6 +56,15 @@ export interface PostgresConnectionConfig {
   ssl: PostgresSslMode
 }
 
+export type DatabaseEngine = 'postgresql' | 'mysql' | 'snowflake' | 'clickhouse'
+
+export interface SavedDatabase {
+  name: string
+  engine: DatabaseEngine
+  hue: number
+  connection: PostgresConnectionConfig
+}
+
 export interface PostgresTableRef {
   schema: string
   name: string

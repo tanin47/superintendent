@@ -1,9 +1,11 @@
-import type { ColumnType, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresSource, PostgresSslMode, PostgresTableRef, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort } from '../common/types';
+import type { ColumnType, DatabaseEngine, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresSource, SavedDatabase, PostgresSslMode, PostgresTableRef, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort } from '../common/types';
 import { getRandomName } from '../database/randomName';
 import { queries } from './queryStore.svelte';
 import { csvTables, saveCsvTable } from './tableStore.svelte';
+import { bottomTabs, topTabs } from './tabStore.svelte';
+import { markDirty } from './workspaceStore.svelte';
 
-export type DatabaseEngine = 'postgresql' | 'mysql' | 'snowflake' | 'clickhouse';
+export type { DatabaseEngine };
 
 export type EngineInfo = { label: string; icon: string; description: string; port: number | null; urlScheme: string | null; supported: boolean };
 
@@ -155,15 +157,123 @@ export async function addDatabase(config: ConnectionConfig): Promise<void> {
   const tables = toDatabaseTables(await loadPostgresTables(connection));
   if (findDatabase(config.name)) throw new Error(`A database named "${config.name}" already exists.`);
   databases.push({ name: config.name, engine: config.engine, hue: config.hue, tables, queries: [], connection });
+  persistDatabases();
+}
+
+export function toConnectionConfig(db: Database): ConnectionConfig {
+  const connection = db.connection!;
+  return {
+    engine: db.engine,
+    name: db.name,
+    hue: db.hue,
+    host: connection.host,
+    port: String(connection.port),
+    database: connection.database,
+    user: connection.user,
+    password: connection.password,
+    ssl: connection.ssl,
+    account: '',
+    warehouse: '',
+    schema: '',
+    role: '',
+    auth: 'password',
+    privateKeyPath: '',
+    passphrase: '',
+  };
+}
+
+export async function updateDatabase(name: string, config: ConnectionConfig): Promise<void> {
+  requireAvailableName(config.name, name);
+  requireSupportedEngine(config.engine);
+  const connection = toPostgresConnection(config);
+  const tables = toDatabaseTables(await loadPostgresTables(connection));
+  const db = findDatabase(name);
+  if (!db) throw new Error(`Not connected to ${name}`);
+  db.connection = connection;
+  db.hue = config.hue;
+  db.tables = tables;
+  if (config.name === name) {
+    persistDatabases();
+  } else {
+    renameDatabase(name, config.name);
+  }
+}
+
+function requireAvailableName(name: string, current: string | null): void {
+  if (name === '') throw new Error('The name can\'t be empty.');
+  if (name !== current && findDatabase(name)) throw new Error(`A database named "${name}" already exists.`);
+}
+
+function rekey<T>(map: Map<string, T>, from: string, to: string): void {
+  const prefix = mockKey(from, '');
+  for (const [key, value] of [...map]) {
+    if (!key.startsWith(prefix)) continue;
+    map.delete(key);
+    map.set(mockKey(to, key.slice(prefix.length)), value);
+  }
+}
+
+function renameDatabase(from: string, to: string): void {
+  if (from === to) return;
+  requireAvailableName(to, from);
+  const db = findDatabase(from);
+  if (!db) throw new Error(`Not connected to ${from}`);
+  db.name = to;
+  rekey(remoteSources, from, to);
+  rekey(mockData, from, to);
+  for (const tab of [...topTabs.tabs, ...bottomTabs.tabs]) {
+    if (tab.database === from) tab.database = to;
+  }
+  const downloaded = csvTables.filter((table) => table.origin?.database === from);
+  for (const table of downloaded) table.origin!.database = to;
+  if (downloaded.length > 0) markDirty();
+  persistDatabases();
 }
 
 export function disconnectDatabase(name: string): void {
   const index = databases.findIndex((database) => database.name === name);
-  if (index !== -1) databases.splice(index, 1);
+  if (index === -1) return;
+  databases.splice(index, 1);
+  persistDatabases();
 }
 
-export function refreshDatabase(): Promise<void> {
-  return delay(600);
+export function setDatabaseHue(name: string, hue: number): void {
+  const db = findDatabase(name);
+  if (!db) return;
+  db.hue = hue;
+  persistDatabases();
+}
+
+export async function refreshDatabase(name: string): Promise<void> {
+  const db = findDatabase(name);
+  if (!db?.connection) return delay(600);
+  db.tables = toDatabaseTables(await loadPostgresTables($state.snapshot(db.connection)));
+}
+
+let restoring: Promise<void> = Promise.resolve();
+
+export function restoreDatabases(): Promise<void> {
+  restoring = (async () => {
+    const saved = await window.electron.loadDatabases();
+    for (const { name, engine, hue, connection } of saved) {
+      if (findDatabase(name)) continue;
+      databases.push({ name, engine, hue, tables: [], queries: [], connection });
+      refreshDatabase(name).catch((error) => console.error(`Failed to load the tables of ${name}`, error));
+    }
+  })();
+  return restoring;
+}
+
+function persistDatabases(): void {
+  restoring
+    .catch(() => undefined)
+    .then(() => {
+      const saved: SavedDatabase[] = databases
+        .filter((database) => database.connection)
+        .map((database) => ({ name: database.name, engine: database.engine, hue: database.hue, connection: $state.snapshot(database.connection!) }));
+      return window.electron.saveDatabases(saved);
+    })
+    .catch((error) => console.error('Failed to save the databases', error));
 }
 
 function delay(ms: number, signal?: AbortSignal): Promise<void> {

@@ -20,6 +20,7 @@
     findDatabase,
     openDatabaseTable,
     refreshDatabase,
+    setDatabaseHue,
     renameDatabaseQuery,
     renameStoreResult,
     requeryStoreResult,
@@ -29,6 +30,7 @@
 
   const csvFiles = $derived(csvTables.map((table) => table.name));
   let addingDatabase = $state(false);
+  let editingDatabase = $state<string | null>(null);
   let filesToImport = $state<File[]>([]);
 
   let fileInput: HTMLInputElement;
@@ -39,7 +41,7 @@
   const ITEM_MENU_WIDTH = 184;
 
   function itemMenuHeight(kind: ItemKind): number {
-    return kind === 'database' ? 140 : 80;
+    return kind === 'database' ? 172 : 80;
   }
 
   let itemMenu = $state<ItemMenu | null>(null);
@@ -171,7 +173,12 @@
 
   function refreshItem(database: string): void {
     itemMenu = null;
-    void withBusy({ kind: 'database', name: database, database }, refreshDatabase);
+    void withBusy({ kind: 'database', name: database, database }, () => refreshDatabase(database));
+  }
+
+  function editItem(database: string): void {
+    itemMenu = null;
+    editingDatabase = database;
   }
 
   function disconnectItem(database: string): void {
@@ -180,11 +187,6 @@
       for (const tab of store.tabs.filter((tab) => tab.database === database)) store.close(tab.id);
     }
     disconnectDatabase(database);
-  }
-
-  function setHue(database: string, hue: number): void {
-    const db = findDatabase(database);
-    if (db) db.hue = hue;
   }
 
   async function openDbTable(database: string, table: string): Promise<void> {
@@ -375,6 +377,9 @@
       {#if addingDatabase}
         <AddDatabaseDialog onclose={() => (addingDatabase = false)} />
       {/if}
+      {#if editingDatabase !== null}
+        <AddDatabaseDialog editing={editingDatabase} onclose={() => (editingDatabase = null)} />
+      {/if}
     </div>
     <ul class="menu menu-sm w-full py-0">
       {#each databases as database (database.name)}
@@ -534,6 +539,14 @@
           Refresh schema
         </button>
       </li>
+      {#if findDatabase(name)?.connection}
+        <li>
+          <button onclick={() => editItem(name)}>
+            <i class="ph ph-pencil-simple text-base"></i>
+            Edit
+          </button>
+        </li>
+      {/if}
       <li class="menu-title pb-1 text-xs">Color</li>
       <li class="pointer-events-auto">
         <div class="flex gap-2 hover:bg-transparent">
@@ -541,15 +554,15 @@
             <button
               class="bg-source size-4 cursor-pointer rounded-full p-0 {findDatabase(name)?.hue === hue ? 'ring-2 ring-base-content ring-offset-2 ring-offset-base-300' : ''}"
               style:--source-hue={hue}
-              onclick={() => setHue(name, hue)}
+              onclick={() => setDatabaseHue(name, hue)}
             ></button>
           {/each}
         </div>
       </li>
       <li>
         <button class="text-error" onclick={() => disconnectItem(name)}>
-          <i class="ph ph-plugs text-base"></i>
-          Disconnect
+          <i class="ph ph-trash text-base"></i>
+          Remove
         </button>
       </li>
     {:else}

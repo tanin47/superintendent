@@ -15,6 +15,7 @@
 <script lang="ts">
   import LeftPanel from './LeftPanel.svelte';
   import Tabs from './Tabs.svelte';
+  import { restoreDatabases } from './databaseStore.svelte';
   import { bottomTabs, topTabs } from './tabStore.svelte';
 
   const MIN_LEFT_WIDTH = 150;
@@ -25,6 +26,8 @@
   let leftWidth = $state(250);
   let bottomHeight = $state(Math.round(window.innerHeight / 2));
   let resizing = $state<'left' | 'bottom' | null>(null);
+
+  restoreDatabases().catch((error) => console.error('Failed to load the saved databases', error));
 
   function startResize(event: MouseEvent, target: 'left' | 'bottom'): void {
     resizing = target;
