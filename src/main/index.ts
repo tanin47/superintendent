@@ -1,7 +1,8 @@
-import {app, BrowserWindow, ipcMain} from 'electron';
+import {app, BrowserWindow, dialog, ipcMain, shell} from 'electron';
+import * as path from 'node:path';
 import {DatabaseApi} from "./databaseApi";
 import type {CsvImportOptions} from "../common/csv";
-import type {Filter, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResultType, QueryRowId, Sort} from "../common/types";
+import type {CsvExportSource, Filter, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResultType, QueryRowId, Sort} from "../common/types";
 
 // Injected by @electron-forge/plugin-webpack, named after the "main_window" entry point
 declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
@@ -52,9 +53,23 @@ app.whenReady().then(() => {
     databaseApi.postgresViewTable(connection, table, filters, sorts, offset));
   ipcMain.handle('postgres-download', (event, jobId: string, connection: PostgresConnectionConfig, source: PostgresSource, filters: Filter[], sorts: Sort[], table: string, replace: boolean) =>
     databaseApi.postgresDownload(jobId, connection, source, filters, sorts, table, replace, (done) => {
-      if (!event.sender.isDestroyed()) event.sender.send('download-progress', jobId, done)
+      if (!event.sender.isDestroyed()) event.sender.send('job-progress', jobId, done)
     }));
-  ipcMain.handle('cancel-download', (_event, jobId: string) => databaseApi.cancelDownload(jobId));
+  ipcMain.handle('choose-csv-path', async (event, name: string) => {
+    const window = BrowserWindow.fromWebContents(event.sender);
+    const options = {
+      defaultPath: path.join(app.getPath('downloads'), `${name}.csv`),
+      filters: [{name: 'CSV', extensions: ['csv']}],
+    };
+    const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
+    return result.canceled || !result.filePath ? null : result.filePath;
+  });
+  ipcMain.handle('export-csv', (event, jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], filePath: string) =>
+    databaseApi.exportCsv(jobId, source, filters, sorts, filePath, (done) => {
+      if (!event.sender.isDestroyed()) event.sender.send('job-progress', jobId, done)
+    }));
+  ipcMain.handle('show-item-in-folder', (_event, filePath: string) => shell.showItemInFolder(filePath));
+  ipcMain.handle('cancel-job', (_event, jobId: string) => databaseApi.cancelJob(jobId));
   ipcMain.handle('postgres-load-tables', (_event, connection: PostgresConnectionConfig) => databaseApi.postgresLoadTables(connection));
   ipcMain.handle('query-table', (_event, table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]) => databaseApi.queryTable(table, type, filters, sorts));
   createWindow();

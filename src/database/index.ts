@@ -4,7 +4,7 @@ import type {CsvImportOptions} from "../common/csv";
 import * as fs from "node:fs";
 import {Parser} from "csv-parse";
 import {getRandomName} from "./randomName";
-import {ColumnType, Filter, FilterOp, PostgresConnectionConfig, PostgresSource, QueryColumn, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort} from "../common/types";
+import {ColumnType, CsvExportResult, CsvExportSource, Filter, FilterOp, PostgresConnectionConfig, PostgresSource, QueryColumn, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort} from "../common/types";
 import * as path from "node:path";
 import * as postgres from "./postgres";
 
@@ -68,8 +68,11 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
     case 'postgres.download':
       await reply(data.id, () => downloadPostgres(data.id, data.params))
       break
-    case 'cancelDownload':
-      await reply(data.id, async () => { downloads.get(data.params.jobId)?.abort(); return null })
+    case 'exportCsv':
+      await reply(data.id, () => exportCsv(data.id, data.params))
+      break
+    case 'cancelJob':
+      await reply(data.id, async () => { jobs.get(data.params.jobId)?.abort(); return null })
       break
     default:
       await reply(data.id, async () => {
@@ -322,11 +325,15 @@ async function maybeFixColumnTypes (table: string, result: DuckDBResultReader): 
       await execChangeColumnType(table, columnNames[index], 'DOUBLE')
     } else if (timestampTypes.has(columnType.typeId)) {
       await execChangeColumnType(table, columnNames[index], 'TIMESTAMP')
+    } else if (columnType.typeId === DuckDBTypeId.TIMESTAMP_TZ) {
+      // A plain cast would convert to the session's local time zone. The grid shows timestamps in UTC.
+      const column = quoteIdentifier(columnNames[index])
+      await connection!.run(`ALTER TABLE ${quoteIdentifier(table)} ALTER COLUMN ${column} SET DATA TYPE TIMESTAMP USING timezone('UTC', ${column})`)
     } else if (columnType.typeId === DuckDBTypeId.ARRAY) {
       const arrayType = columnType as DuckDBArrayType
       await execChangeColumnType(table, columnNames[index], `${arrayType.valueType.toString()}[]`)
     } else {
-      throw new Error(`Unable to normalize the data type: ${tpe} of the column ${columnNames[index]} in the table ${table}`)
+      throw new Error(`Unable to normalize the data type: ${columnType.toString()} of the column ${columnNames[index]} in the table ${table}`)
     }
 
     fix = true
@@ -494,7 +501,7 @@ function sanitizeName(name: string): string {
   return sanitized
 }
 
-const downloads = new Map<string, AbortController>()
+const jobs = new Map<string, AbortController>()
 
 const DUCKDB_TYPES: Record<ColumnType, string> = {
   bigint: 'BIGINT',
@@ -566,7 +573,7 @@ async function downloadPostgres(requestId: number, {jobId, connection: postgresC
   replace: boolean
 }): Promise<QueryResult> {
   const controller = new AbortController()
-  downloads.set(jobId, controller)
+  jobs.set(jobId, controller)
   // A separate connection keeps the download's appends and transaction apart from queries run in the meantime.
   const downloadConnection = await instance!.connect()
   const stagingTable = `__super_download_${jobId.replace(/[^a-zA-Z0-9]/g, '_')}`
@@ -628,7 +635,7 @@ async function downloadPostgres(requestId: number, {jobId, connection: postgresC
     await downloadConnection.run(`DROP TABLE IF EXISTS ${quoteIdentifier(stagingTable)}`).catch((dropError) => console.error('Failed to drop the staging table', dropError))
     throw error
   } finally {
-    downloads.delete(jobId)
+    jobs.delete(jobId)
     downloadConnection.closeSync()
   }
 
@@ -638,4 +645,106 @@ async function downloadPostgres(requestId: number, {jobId, connection: postgresC
 async function tableExists(conn: DuckDBConnection, table: string): Promise<boolean> {
   const reader = await conn.runAndReadAll('SELECT 1 FROM information_schema.tables WHERE lower(table_name) = lower($1)', [table])
   return reader.currentRowCount > 0
+}
+
+function temporaryExportPath(target: string, jobId: string): string {
+  return path.join(path.dirname(target), `.${path.basename(target)}.${jobId.replace(/[^a-zA-Z0-9]/g, '_')}.part`)
+}
+
+async function exportCsv(requestId: number, {jobId, source, filters, sorts, path: target}: {
+  jobId: string
+  source: CsvExportSource
+  filters: Filter[]
+  sorts: Sort[]
+  path: string
+}): Promise<CsvExportResult> {
+  const controller = new AbortController()
+  jobs.set(jobId, controller)
+  const partPath = temporaryExportPath(target, jobId)
+  const onProgress = (done: number): void => port!.postMessage({id: requestId, progress: done})
+  try {
+    const rows = source.kind === 'workspace'
+      ? await exportWorkspaceCsv(source.table, filters, sorts, partPath, controller.signal, onProgress)
+      : await exportPostgresCsv(source, filters, sorts, partPath, controller.signal, onProgress)
+    await fs.promises.rename(partPath, target)
+    return {path: target, rows}
+  } catch (error) {
+    await fs.promises.rm(partPath, {force: true}).catch((removeError) => console.error('Failed to remove the partial export', removeError))
+    throw controller.signal.aborted ? new Error('Canceled') : error
+  } finally {
+    jobs.delete(jobId)
+  }
+}
+
+const EXPORT_PROGRESS_INTERVAL_MS = 200
+
+async function exportWorkspaceCsv(table: string, filters: Filter[], sorts: Sort[], partPath: string, signal: AbortSignal, onProgress: (done: number) => void): Promise<number> {
+  const exportConnection = await instance!.connect()
+  const interrupt = (): void => exportConnection.interrupt()
+  signal.addEventListener('abort', interrupt)
+  let timer: ReturnType<typeof setInterval> | undefined
+  try {
+    const filtered = buildFilteredSql(table, filters)
+    const countReader = await exportConnection.runAndReadAll(`SELECT COUNT(*) AS count FROM (${filtered.sql})`, filtered.values)
+    const total = Number(countReader.getRowObjectsJS()[0].count)
+
+    await exportConnection.run('SET enable_progress_bar = true')
+    await exportConnection.run('SET enable_progress_bar_print = false')
+    // DuckDB reports progress as a percentage of the whole query, so it is converted to an estimated row count.
+    timer = setInterval(() => {
+      const {percentage} = exportConnection.progress
+      if (percentage >= 0) onProgress(Math.min(total, Math.floor(total * percentage / 100)))
+    }, EXPORT_PROGRESS_INTERVAL_MS)
+
+    const select = `SELECT * EXCLUDE (${quoteIdentifier(ROW_ID_COLUMN)}) FROM (${filtered.sql})${buildOrderByClause(sorts)}`
+    await exportConnection.run(`COPY (${select}) TO ${quoteString(partPath)} (FORMAT CSV, HEADER)`, filtered.values)
+    if (signal.aborted) throw new Error('Canceled')
+    onProgress(total)
+    return total
+  } finally {
+    clearInterval(timer)
+    signal.removeEventListener('abort', interrupt)
+    exportConnection.closeSync()
+  }
+}
+
+function toCsvField(text: string | null, tpe: ColumnType): string {
+  if (text === null) return ''
+  if (tpe === 'boolean') return text === 't' ? 'true' : 'false'
+  if (text === '' || /[",\r\n]/.test(text)) return `"${text.replaceAll('"', '""')}"`
+  return text
+}
+
+async function exportPostgresCsv(
+  {connection: postgresConnection, source}: Extract<CsvExportSource, {kind: 'postgres'}>,
+  filters: Filter[],
+  sorts: Sort[],
+  partPath: string,
+  signal: AbortSignal,
+  onProgress: (done: number) => void,
+): Promise<number> {
+  const file = await fs.promises.open(partPath, 'w')
+  let types: ColumnType[] = []
+  let done = 0
+  try {
+    await postgres.streamRows({
+      connection: postgresConnection,
+      source,
+      filters,
+      sorts,
+      signal,
+      onColumns: async (columns) => {
+        types = columns.map((column) => column.tpe)
+        await file.write(`${columns.map((column) => toCsvField(column.name, 'varchar')).join(',')}\n`)
+      },
+      onRows: async (rows) => {
+        await file.write(rows.map((row) => `${types.map((tpe, index) => toCsvField(row[index], tpe)).join(',')}\n`).join(''))
+        done += rows.length
+        onProgress(done)
+      },
+    })
+  } finally {
+    await file.close()
+  }
+  return done
 }

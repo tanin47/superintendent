@@ -1,4 +1,4 @@
-import type { ColumnType, DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresSource, PostgresSslMode, PostgresTableRef, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort } from '../common/types';
+import type { ColumnType, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresSource, PostgresSslMode, PostgresTableRef, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort } from '../common/types';
 import { getRandomName } from '../database/randomName';
 import { queries } from './queryStore.svelte';
 import { csvTables, saveCsvTable } from './tableStore.svelte';
@@ -468,12 +468,23 @@ export function deleteDatabaseQuery(database: string, name: string): void {
   deleteStoreResult(database, name);
 }
 
-async function transfer(total: number, onprogress: (done: number) => void, signal?: AbortSignal): Promise<void> {
-  const steps = 15;
-  for (let step = 1; step <= steps; step++) {
-    await delay(120, signal);
-    onprogress(Math.round((total * step) / steps));
+async function runJob<T>(onprogress: (done: number) => void, signal: AbortSignal | undefined, start: (jobId: string) => Promise<T>): Promise<T> {
+  const jobId = crypto.randomUUID();
+  const unsubscribe = window.electron.onJobProgress(jobId, onprogress);
+  const cancel = (): void => void window.electron.cancelJob(jobId);
+  signal?.addEventListener('abort', cancel);
+  try {
+    return await start(jobId);
+  } catch (error) {
+    throw cleanIpcError(error);
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+    unsubscribe();
   }
+}
+
+function toPostgresSource(remote: RemoteSource): PostgresSource {
+  return remote.kind === 'table' ? { kind: 'table', table: remote.table } : { kind: 'query', sql: remote.sql };
 }
 
 export async function downloadToWorkspace(
@@ -487,34 +498,47 @@ export async function downloadToWorkspace(
   const db = findDatabase(database);
   const remote = remoteSources.get(mockKey(database, result.name));
   if (!db?.connection || !remote) throw new Error(`${database}.${result.name} can't be downloaded.`);
-  const source: PostgresSource = remote.kind === 'table' ? { kind: 'table', table: remote.table } : { kind: 'query', sql: remote.sql };
+  const connection = db.connection;
 
-  const jobId = crypto.randomUUID();
-  const unsubscribe = window.electron.onDownloadProgress(jobId, onprogress);
-  const cancel = (): void => void window.electron.cancelDownload(jobId);
-  signal?.addEventListener('abort', cancel);
-  try {
-    const downloaded = await window.electron.postgresDownload(
+  const downloaded = await runJob(onprogress, signal, (jobId) =>
+    window.electron.postgresDownload(
       jobId,
-      $state.snapshot(db.connection),
-      source,
+      $state.snapshot(connection),
+      toPostgresSource(remote),
       $state.snapshot(result.filters),
       $state.snapshot(result.sorts),
       name,
       replace,
-    );
-    mockData.delete(mockKey(null, name));
-    saveCsvTable(downloaded.name, downloaded.columns.map((column) => column.name), { database, name: result.name, downloadedAt: new Date() });
-    return downloaded;
-  } catch (error) {
-    throw cleanIpcError(error);
-  } finally {
-    signal?.removeEventListener('abort', cancel);
-    unsubscribe();
-  }
+    ),
+  );
+  mockData.delete(mockKey(null, name));
+  saveCsvTable(downloaded.name, downloaded.columns.map((column) => column.name), { database, name: result.name, downloadedAt: new Date() });
+  return downloaded;
 }
 
-export async function exportCsv(result: QueryResult, onprogress: (done: number) => void, signal?: AbortSignal): Promise<string> {
-  await transfer(result.count, onprogress, signal);
-  return `~/Downloads/${result.name}.csv`;
+function toCsvExportSource(database: string | null, result: QueryResult): CsvExportSource {
+  const label = database === null ? result.name : `${database}.${result.name}`;
+  if (isMockResult(database, result.name)) throw new Error(`${label} is mock data and can't be exported.`);
+  if (database === null) return { kind: 'workspace', table: result.name };
+  const db = findDatabase(database);
+  const remote = remoteSources.get(mockKey(database, result.name));
+  if (!db?.connection || !remote) throw new Error(`${label} can't be exported.`);
+  return { kind: 'postgres', connection: $state.snapshot(db.connection), source: toPostgresSource(remote) };
+}
+
+export function chooseCsvPath(result: QueryResult): Promise<string | null> {
+  return window.electron.chooseCsvPath(result.name);
+}
+
+export function exportCsv(
+  database: string | null,
+  result: QueryResult,
+  path: string,
+  onprogress: (done: number) => void,
+  signal?: AbortSignal,
+): Promise<CsvExportResult> {
+  const source = toCsvExportSource(database, result);
+  return runJob(onprogress, signal, (jobId) =>
+    window.electron.exportCsv(jobId, source, $state.snapshot(result.filters), $state.snapshot(result.sorts), path),
+  );
 }
