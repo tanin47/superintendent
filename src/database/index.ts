@@ -50,11 +50,17 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
     case 'deleteTable':
       await reply(data.id, () => deleteTable(data.params))
       break
+    case 'loadMore':
+      await reply(data.id, () => loadMore(data.params))
+      break
     case 'postgres.loadTables':
       await reply(data.id, () => postgres.loadTables(data.params))
       break
     case 'postgres.runQuery':
       await reply(data.id, () => postgres.runQuery(data.params))
+      break
+    case 'postgres.viewTable':
+      await reply(data.id, () => postgres.viewTable(data.params))
       break
     default:
       await reply(data.id, async () => {
@@ -185,19 +191,42 @@ function buildWhereClause(filters: Filter[]): {clause: string, values: string[]}
   return {clause: conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : '', values}
 }
 
-function buildOrderByClause(sorts: Sort[]): string {
-  if (sorts.length === 0) return ''
-  return ` ORDER BY ${sorts.map((sort) => `${quoteIdentifier(sort.name)} ${sort.direction === 'asc' ? 'ASC' : 'DESC'}`).join(', ')}`
-}
-
 const ROW_ID_COLUMN = '__super_row_id'
 
-async function queryAllFromTable(table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]): Promise<QueryResult> {
-  const sql = `SELECT * FROM ${quoteIdentifier(table)}`
+// The row id breaks ties so that pages fetched with OFFSET never overlap or skip rows.
+function buildOrderByClause(sorts: Sort[]): string {
+  const terms = sorts.map((sort) => `${quoteIdentifier(sort.name)} ${sort.direction === 'asc' ? 'ASC' : 'DESC'}`)
+  return ` ORDER BY ${[...terms, quoteIdentifier(ROW_ID_COLUMN)].join(', ')}`
+}
+
+function buildFilteredSql(table: string, filters: Filter[]): {sql: string, values: string[]} {
   // DuckDB's rowid is only visible on the base table, not through a subquery, so it is selected under an alias first.
   const sqlWithRowId = `SELECT rowid AS ${quoteIdentifier(ROW_ID_COLUMN)}, * FROM ${quoteIdentifier(table)}`
   const where = buildWhereClause(filters)
-  const filteredSql = `SELECT * FROM (${sqlWithRowId})${where.clause}`
+  return {sql: `SELECT * FROM (${sqlWithRowId})${where.clause}`, values: where.values}
+}
+
+function toQueryRows(reader: DuckDBResultReader): QueryRow[] {
+  const columnNames = reader.columnNames().filter((name) => name !== ROW_ID_COLUMN)
+  return reader.getRowObjectsJS().map((row) => ({
+    rowId: String(row[ROW_ID_COLUMN]),
+    values: columnNames.map((name) => row[name] as QueryRow['values'][number]),
+  }))
+}
+
+async function loadMore({table, filters, sorts, offset}: {table: string, filters: Filter[], sorts: Sort[], offset: number}): Promise<QueryRow[]> {
+  const filtered = buildFilteredSql(table, filters)
+  const reader = await connection!.runAndReadAll(
+    `${filtered.sql}${buildOrderByClause(sorts)} LIMIT ${MAX_ROW_LOAD_MORE} OFFSET ${Math.max(0, Math.floor(offset))}`,
+    filtered.values,
+  )
+  return toQueryRows(reader)
+}
+
+async function queryAllFromTable(table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]): Promise<QueryResult> {
+  const sql = `SELECT * FROM ${quoteIdentifier(table)}`
+  const where = buildFilteredSql(table, filters)
+  const filteredSql = where.sql
 
   const numOfRowsResult = await connection!.runAndReadAll(`SELECT COUNT(*) AS number_of_rows FROM (${filteredSql})`, where.values)
   const numOfRows = numOfRowsResult.currentRowCount === 0 ? 0 : Number(numOfRowsResult.getRowObjectsJS()[0].number_of_rows)
@@ -236,10 +265,7 @@ async function queryAllFromTable(table: string, type: QueryResultType, filters: 
     }
   })
 
-  const allRows: QueryRow[] = result.getRowObjectsJS().map((row) => ({
-    rowId: String(row[ROW_ID_COLUMN]),
-    values: columnNames.map((name) => row[name] as QueryRow['values'][number]),
-  }))
+  const allRows = toQueryRows(result)
 
   if (metadataResult.currentRowCount > 0) {
     const columnMap: {[name: string]: QueryColumn} = {}

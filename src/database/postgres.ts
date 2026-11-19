@@ -1,8 +1,9 @@
 import {Client, types, type ClientConfig, type FieldDef} from 'pg'
 import Cursor from 'pg-cursor'
-import type {ColumnType, DatabaseQueryResult, DatabaseTableInfo, Filter, FilterOp, PostgresConnectionConfig, QueryColumn, QueryRow, Sort} from '../common/types'
+import type {ColumnType, DatabaseQueryResult, DatabaseTableInfo, Filter, FilterOp, PostgresConnectionConfig, PostgresTableRef, QueryColumn, QueryRow, Sort} from '../common/types'
 
 const MAX_ROW_INITIAL_LOAD = 1000
+const MAX_ROW_LOAD_MORE = 10000
 const CONNECTION_TIMEOUT_MS = 10_000
 const TIMESTAMP_CHAR_WIDTH = 25
 
@@ -202,39 +203,95 @@ function quoteIdentifier(name: string): string {
   return `"${name.replaceAll('"', '""')}"`
 }
 
-function buildStatement(sql: string, filters: Filter[], sorts: Sort[]): {text: string, values: string[]} {
-  if (filters.length === 0 && sorts.length === 0) return {text: sql.trim().replace(/;+$/, ''), values: []}
-  const statement = sql.trim().replace(/;(\s|--[^\n]*)*$/, '')
+type Page = {limit: number, offset: number}
+type Statement = {text: string, values: (string | number)[]}
 
-  const values: string[] = []
+function buildWhereClause(filters: Filter[], alias: string, values: (string | number)[]): string {
   const conditions = filters.map((filter) => {
-    const column = quoteIdentifier(filter.name)
+    const column = `${alias}.${quoteIdentifier(filter.name)}`
     if (filter.op === 'is_null' || filter.op === 'is_not_null') return `${column} ${FILTER_OPERATORS[filter.op]}`
     values.push(filter.value ?? '')
     return `${column} ${FILTER_OPERATORS[filter.op]} $${values.length}`
   })
-  const where = conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : ''
-  const orderBy = sorts.length > 0
-    ? ` ORDER BY ${sorts.map((sort) => `${quoteIdentifier(sort.name)} ${sort.direction === 'asc' ? 'ASC' : 'DESC'}`).join(', ')}`
-    : ''
-  // The newlines keep a trailing line comment in the user's SQL from swallowing the closing parenthesis.
-  return {text: `SELECT * FROM (\n${statement}\n) AS q${where}${orderBy}`, values}
+  return conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : ''
 }
 
-export async function runQuery({connection, sql, filters = [], sorts = []}: {
-  connection: PostgresConnectionConfig
-  sql: string
-  filters?: Filter[]
-  sorts?: Sort[]
-}): Promise<DatabaseQueryResult> {
-  const {text, values} = buildStatement(sql, filters, sorts)
-  return withClient(connection, async (client) => {
-    const cursor = client.query(new Cursor(text, values, {rowMode: 'array', types: typeParsers}))
-    const {rows: rawRows, fields} = await readCursor(cursor, MAX_ROW_INITIAL_LOAD + 1)
-    const hasMore = rawRows.length > MAX_ROW_INITIAL_LOAD
+function buildOrderByClause(sorts: Sort[], alias: string): string {
+  if (sorts.length === 0) return ''
+  return ` ORDER BY ${sorts.map((sort) => `${alias}.${quoteIdentifier(sort.name)} ${sort.direction === 'asc' ? 'ASC' : 'DESC'}`).join(', ')}`
+}
 
-    const rows: QueryRow[] = rawRows.slice(0, MAX_ROW_INITIAL_LOAD).map((row, index) => ({
-      rowId: String(index + 1),
+function buildLimitClause(page: Page | null, values: (string | number)[]): string {
+  if (page === null) return ''
+  values.push(page.limit, page.offset)
+  return ` LIMIT $${values.length - 1} OFFSET $${values.length}`
+}
+
+function stripTrailingSemicolon(sql: string): string {
+  return sql.trim().replace(/;(\s|--[^\n]*)*$/, '')
+}
+
+function buildStatement(sql: string, filters: Filter[], sorts: Sort[], page: Page | null = null): Statement {
+  if (filters.length === 0 && sorts.length === 0 && page === null) return {text: sql.trim().replace(/;+$/, ''), values: []}
+  const statement = stripTrailingSemicolon(sql)
+
+  const values: (string | number)[] = []
+  const where = buildWhereClause(filters, 'q', values)
+  const orderBy = buildOrderByClause(sorts, 'q')
+  const limit = buildLimitClause(page, values)
+  // The newlines keep a trailing line comment in the user's SQL from swallowing the closing parenthesis.
+  return {text: `SELECT * FROM (\n${statement}\n) AS q${where}${orderBy}${limit}`, values}
+}
+
+function buildCountStatement(sql: string, filters: Filter[]): Statement {
+  const values: (string | number)[] = []
+  const where = buildWhereClause(filters, 'q', values)
+  return {text: `SELECT count(*) FROM (\n${stripTrailingSemicolon(sql)}\n) AS q${where}`, values}
+}
+
+function buildTableCountStatement(table: PostgresTableRef, filters: Filter[]): Statement {
+  const values: (string | number)[] = []
+  const where = buildWhereClause(filters, 't', values)
+  return {text: `SELECT count(*) FROM ${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)} AS t${where}`, values}
+}
+
+// Postgres returns rows in no particular order without ORDER BY, so unsorted table views order by the whole row to keep
+// pages fetched with OFFSET from overlapping or skipping rows. The "C" collation makes the order independent of locale.
+// It's (t.*)::text rather than t::text because a bare t means the column t when the table has a column with that name.
+function buildTableStatement(table: PostgresTableRef, filters: Filter[], sorts: Sort[], page: Page | null = null): Statement {
+  const values: (string | number)[] = []
+  const where = buildWhereClause(filters, 't', values)
+  const orderBy = sorts.length > 0 ? buildOrderByClause(sorts, 't') : ' ORDER BY (t.*)::text COLLATE "C"'
+  const limit = buildLimitClause(page, values)
+  return {text: `SELECT * FROM ${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)} AS t${where}${orderBy}${limit}`, values}
+}
+
+async function countRows(client: Client, statement: Statement): Promise<number | null> {
+  try {
+    const result = await client.query<{count: string}>(statement.text, statement.values)
+    return Number(result.rows[0].count)
+  } catch (error) {
+    console.error('Unable to count the rows', error)
+    return null
+  }
+}
+
+async function execute(
+  connection: PostgresConnectionConfig,
+  statement: Statement,
+  maxRows: number,
+  firstRowId: number,
+  countStatement: Statement | null,
+): Promise<DatabaseQueryResult> {
+  return withClient(connection, async (client) => {
+    const cursor = client.query(new Cursor(statement.text, statement.values, {rowMode: 'array', types: typeParsers}))
+    const {rows: rawRows, fields} = await readCursor(cursor, maxRows + 1)
+    const hasMore = rawRows.length > maxRows
+    await cursor.close()
+    const count = !hasMore ? firstRowId - 1 + rawRows.length : countStatement !== null && fields.length > 0 ? await countRows(client, countStatement) : null
+
+    const rows: QueryRow[] = rawRows.slice(0, maxRows).map((row, index) => ({
+      rowId: String(firstRowId + index),
       values: row.map(toDisplayValue),
     }))
 
@@ -249,6 +306,37 @@ export async function runQuery({connection, sql, filters = [], sorts = []}: {
       }
     })
 
-    return {columns, rows, hasMore}
+    return {columns, rows, hasMore, count}
   })
+}
+
+function pageAt(offset: number): {page: Page, maxRows: number} {
+  const start = Math.max(0, Math.floor(offset))
+  const maxRows = start === 0 ? MAX_ROW_INITIAL_LOAD : MAX_ROW_LOAD_MORE
+  return {page: {limit: maxRows + 1, offset: start}, maxRows}
+}
+
+export async function runQuery({connection, sql, filters = [], sorts = [], offset = 0}: {
+  connection: PostgresConnectionConfig
+  sql: string
+  filters?: Filter[]
+  sorts?: Sort[]
+  offset?: number
+}): Promise<DatabaseQueryResult> {
+  const {page, maxRows} = pageAt(offset)
+  const statement = buildStatement(sql, filters, sorts, page.offset === 0 ? null : page)
+  const countStatement = page.offset === 0 ? buildCountStatement(sql, filters) : null
+  return execute(connection, statement, maxRows, page.offset + 1, countStatement)
+}
+
+export async function viewTable({connection, table, filters = [], sorts = [], offset = 0}: {
+  connection: PostgresConnectionConfig
+  table: PostgresTableRef
+  filters?: Filter[]
+  sorts?: Sort[]
+  offset?: number
+}): Promise<DatabaseQueryResult> {
+  const {page, maxRows} = pageAt(offset)
+  const countStatement = page.offset === 0 ? buildTableCountStatement(table, filters) : null
+  return execute(connection, buildTableStatement(table, filters, sorts, page), maxRows, page.offset + 1, countStatement)
 }

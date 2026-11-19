@@ -1,4 +1,4 @@
-import type { ColumnType, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresSslMode, QueryColumn, QueryResult, QueryRow, Sort } from '../common/types';
+import type { ColumnType, DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresSslMode, PostgresTableRef, QueryColumn, QueryResult, QueryRow, Sort } from '../common/types';
 import { getRandomName } from '../database/randomName';
 import { queries } from './queryStore.svelte';
 import { csvTables, saveCsvTable } from './tableStore.svelte';
@@ -48,53 +48,7 @@ export const DATABASE_HUES = [250, 25, 150, 195, 340];
 
 const col = (name: string, tpe: ColumnType): ColumnSpec => ({ name, tpe });
 
-export const databases = $state<Database[]>([
-  {
-    name: 'analytics',
-    engine: 'postgresql',
-    hue: 250,
-    tables: [
-      { name: 'events', rowCount: 300, columns: [col('id', 'bigint'), col('user_id', 'bigint'), col('name', 'varchar'), col('occurred_at', 'timestamp')] },
-      { name: 'sessions', rowCount: 240, columns: [col('id', 'bigint'), col('user_id', 'bigint'), col('started_at', 'timestamp'), col('duration_seconds', 'double')] },
-      { name: 'page_views', rowCount: 300, columns: [col('id', 'bigint'), col('path', 'varchar'), col('referrer', 'varchar'), col('viewed_at', 'timestamp')] },
-    ],
-    queries: [
-      {
-        name: 'Daily signups',
-        sql: "SELECT date_trunc('day', occurred_at) AS day, count(*) AS signups\nFROM events\nWHERE name = 'signup'\nGROUP BY 1\nORDER BY 1",
-        columns: [col('day', 'timestamp'), col('signups', 'bigint')],
-      },
-    ],
-  },
-  {
-    name: 'shop',
-    engine: 'postgresql',
-    hue: 25,
-    tables: [
-      { name: 'customers', rowCount: 120, columns: [col('id', 'bigint'), col('name', 'varchar'), col('email', 'varchar'), col('country', 'varchar'), col('created_at', 'timestamp')] },
-      { name: 'orders', rowCount: 300, columns: [col('id', 'bigint'), col('customer_id', 'bigint'), col('total', 'double'), col('status', 'varchar'), col('ordered_at', 'timestamp')] },
-      { name: 'order_items', rowCount: 300, columns: [col('id', 'bigint'), col('order_id', 'bigint'), col('product_id', 'bigint'), col('quantity', 'bigint'), col('price', 'double')] },
-      { name: 'products', rowCount: 40, columns: [col('id', 'bigint'), col('name', 'varchar'), col('category', 'varchar'), col('price', 'double'), col('in_stock', 'boolean')] },
-    ],
-    queries: [
-      {
-        name: 'Top customers',
-        sql: 'SELECT c.name, c.country, sum(o.total) AS revenue\nFROM customers c\nJOIN orders o ON o.customer_id = c.id\nGROUP BY 1, 2\nORDER BY revenue DESC',
-        columns: [col('name', 'varchar'), col('country', 'varchar'), col('revenue', 'double')],
-      },
-    ],
-  },
-  {
-    name: 'staging',
-    engine: 'mysql',
-    hue: 150,
-    tables: [
-      { name: 'imports', rowCount: 12, columns: [col('id', 'bigint'), col('file_name', 'varchar'), col('row_count', 'bigint'), col('imported_at', 'timestamp')] },
-      { name: 'raw_orders', rowCount: 200, columns: [col('id', 'bigint'), col('payload', 'varchar'), col('received_at', 'timestamp')] },
-    ],
-    queries: [],
-  },
-]);
+export const databases = $state<Database[]>([]);
 
 export function findDatabase(name: string | null): Database | undefined {
   return databases.find((database) => database.name === name);
@@ -165,17 +119,24 @@ function abortable<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
   });
 }
 
-const remoteSql = new Map<string, string>();
+type RemoteSource = { kind: 'query'; sql: string } | { kind: 'table'; sql: string; table: PostgresTableRef };
 
-async function runPostgres(db: Database, name: string, sql: string, filters: Filter[], sorts: Sort[], signal?: AbortSignal): Promise<QueryResult> {
-  const request = window.electron
-    .postgresRunQuery($state.snapshot(db.connection!), sql, filters, sorts)
-    .catch((error: unknown) => {
-      throw cleanIpcError(error);
-    });
-  const result = await abortable(request, signal);
-  remoteSql.set(mockKey(db.name, name), sql);
-  return { name, sql, columns: result.columns, rows: result.rows, count: result.rows.length, hasMore: result.hasMore, type: 'query', filters, sorts };
+const remoteSources = new Map<string, RemoteSource>();
+
+function fetchPostgres(db: Database, source: RemoteSource, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> {
+  const connection = $state.snapshot(db.connection!);
+  const request = source.kind === 'table'
+    ? window.electron.postgresViewTable(connection, source.table, filters, sorts, offset)
+    : window.electron.postgresRunQuery(connection, source.sql, filters, sorts, offset);
+  return request.catch((error: unknown) => {
+    throw cleanIpcError(error);
+  });
+}
+
+async function runPostgres(db: Database, name: string, source: RemoteSource, filters: Filter[], sorts: Sort[], signal?: AbortSignal): Promise<QueryResult> {
+  const result = await abortable(fetchPostgres(db, source, filters, sorts, 0), signal);
+  remoteSources.set(mockKey(db.name, name), source);
+  return { name, sql: source.sql, columns: result.columns, rows: result.rows, count: result.count ?? result.rows.length, hasMore: result.hasMore, type: 'query', filters, sorts };
 }
 
 function quoteIdentifier(name: string): string {
@@ -371,7 +332,8 @@ export async function openDatabaseTable(database: string, table: string): Promis
   const spec = db?.tables.find((candidate) => candidate.name === table);
   if (!db || !spec) throw new Error(`relation "${table}" does not exist`);
   if (db.connection && spec.source) {
-    return runPostgres(db, table, `SELECT * FROM ${quoteIdentifier(spec.source.schema)}.${quoteIdentifier(spec.source.name)}`, [], []);
+    const sql = `SELECT * FROM ${quoteIdentifier(spec.source.schema)}.${quoteIdentifier(spec.source.name)}`;
+    return runPostgres(db, table, { kind: 'table', sql, table: { schema: spec.source.schema, name: spec.source.name } }, [], []);
   }
   await delay(400);
   const key = mockKey(database, table);
@@ -433,7 +395,7 @@ export async function runDatabaseQuery(database: string, sql: string, queryName:
     const name = queryName ?? uniqueQueryName(db);
     let result: QueryResult;
     try {
-      result = await runPostgres(db, name, sql, [], [], signal);
+      result = await runPostgres(db, name, { kind: 'query', sql }, [], [], signal);
     } catch (error) {
       const hint = signal?.aborted ? null : crossSourceHint(sql, database);
       if (!hint) throw error;
@@ -463,10 +425,17 @@ export async function runDatabaseQuery(database: string, sql: string, queryName:
   return buildResult(database, name, data, [], []);
 }
 
-export function requeryStoreResult(database: string | null, name: string, filters: Filter[], sorts: Sort[]): Promise<QueryResult> | null {
-  const sql = remoteSql.get(mockKey(database, name));
+export function loadMoreStoreResult(database: string | null, result: QueryResult, filters: Filter[], sorts: Sort[]): Promise<DatabaseQueryResult> | null {
+  const source = remoteSources.get(mockKey(database, result.name));
   const db = findDatabase(database);
-  if (sql !== undefined && db?.connection) return runPostgres(db, name, sql, filters, sorts);
+  if (source === undefined || !db?.connection) return null;
+  return fetchPostgres(db, source, filters, sorts, result.rows.length);
+}
+
+export function requeryStoreResult(database: string | null, name: string, filters: Filter[], sorts: Sort[]): Promise<QueryResult> | null {
+  const source = remoteSources.get(mockKey(database, name));
+  const db = findDatabase(database);
+  if (source !== undefined && db?.connection) return runPostgres(db, name, source, filters, sorts);
   const data = mockData.get(mockKey(database, name));
   if (!data) return null;
   return delay(database === null ? 50 : 300).then(() => buildResult(database, name, data, filters, sorts));
@@ -477,10 +446,10 @@ export function isMockResult(database: string | null, name: string): boolean {
 }
 
 export function renameStoreResult(database: string | null, from: string, to: string): boolean {
-  const sql = remoteSql.get(mockKey(database, from));
-  if (sql !== undefined) {
-    remoteSql.delete(mockKey(database, from));
-    remoteSql.set(mockKey(database, to), sql);
+  const source = remoteSources.get(mockKey(database, from));
+  if (source !== undefined) {
+    remoteSources.delete(mockKey(database, from));
+    remoteSources.set(mockKey(database, to), source);
     return true;
   }
   const data = mockData.get(mockKey(database, from));
@@ -491,7 +460,7 @@ export function renameStoreResult(database: string | null, from: string, to: str
 }
 
 export function deleteStoreResult(database: string | null, name: string): boolean {
-  return remoteSql.delete(mockKey(database, name)) || mockData.delete(mockKey(database, name));
+  return remoteSources.delete(mockKey(database, name)) || mockData.delete(mockKey(database, name));
 }
 
 export function renameDatabaseQuery(database: string, from: string, to: string): void {

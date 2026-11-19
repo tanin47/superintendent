@@ -53,6 +53,11 @@ export interface PostgresConnectionConfig {
   ssl: PostgresSslMode
 }
 
+export interface PostgresTableRef {
+  schema: string
+  name: string
+}
+
 export interface DatabaseTableInfo {
   schema: string
   name: string
@@ -64,4 +69,5 @@ export interface DatabaseQueryResult {
   columns: QueryColumn[]
   rows: QueryRow[]
   hasMore: boolean
+  count: number | null
 }

@@ -1,7 +1,7 @@
 import {MessageChannelMain, MessagePortMain, utilityProcess, UtilityProcess} from 'electron';
 import * as path from 'node:path';
 import type {CsvImportOptions} from '../common/csv';
-import type {DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, QueryResult, QueryResultType, Sort} from "../common/types";
+import type {DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresTableRef, QueryResult, QueryResultType, QueryRow, Sort} from "../common/types";
 
 type Pending = { resolve: (value: any) => void; reject: (reason: Error) => void }
 
@@ -64,11 +64,19 @@ export class DatabaseApi {
     return await this.makeRequest('queryTable', {table, type, filters, sorts})
   }
 
+  async loadMore(table: string, filters: Filter[], sorts: Sort[], offset: number): Promise<QueryRow[]> {
+    return await this.makeRequest('loadMore', {table, filters, sorts, offset})
+  }
+
+  async postgresViewTable(connection: PostgresConnectionConfig, table: PostgresTableRef, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> {
+    return await this.makeRequest('postgres.viewTable', {connection, table, filters, sorts, offset})
+  }
+
   async postgresLoadTables(connection: PostgresConnectionConfig): Promise<DatabaseTableInfo[]> {
     return await this.makeRequest('postgres.loadTables', {connection})
   }
 
-  async postgresRunQuery(connection: PostgresConnectionConfig, sql: string, filters: Filter[], sorts: Sort[]): Promise<DatabaseQueryResult> {
-    return await this.makeRequest('postgres.runQuery', {connection, sql, filters, sorts})
+  async postgresRunQuery(connection: PostgresConnectionConfig, sql: string, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> {
+    return await this.makeRequest('postgres.runQuery', {connection, sql, filters, sorts, offset})
   }
 }
