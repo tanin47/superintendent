@@ -1,0 +1,120 @@
+import { $, $$, browser, expect } from '@wdio/globals'
+import { Key } from 'webdriverio'
+import path from 'node:path'
+import fs from 'node:fs'
+import { CSV_DIR, EXPORT_DIR } from '../paths.ts'
+
+export type ImportOptions = { delimiter?: string; withHeader?: boolean }
+export type Table = { columns: string[]; rows: (string | null)[][] }
+
+export function resultTab() {
+    return $('div:not(.hidden) > [data-testid="result-tab"]')
+}
+
+export async function importCsv(file: string, { delimiter, withHeader = true }: ImportOptions = {}): Promise<void> {
+    await $('input[type="file"][accept=".csv,text/csv"]').addValue(path.join(CSV_DIR, file))
+
+    const dialog = $('dialog[open]')
+    await expect(dialog.$('h3')).toHaveText('Import CSV files')
+    if (!withHeader) await dialog.$('label=Without header').click()
+    if (delimiter) await dialog.$('select.select-sm').selectByVisibleText(delimiter)
+    await dialog.$('button=Import').click()
+    await expect(dialog).not.toBeDisplayed()
+}
+
+export function queryTab() {
+    return $('div:not(.hidden) > [data-testid="query-tab"]')
+}
+
+export async function newQuery(): Promise<void> {
+    await $('main div[role="button"] i.ph-plus').click()
+    await $('button=New query').click()
+    await expect(activeTopTab()).toHaveText('New query')
+}
+
+export function activeTopTab() {
+    return $$('div[role="tab"].tab-active')[0]
+}
+
+export async function openTopTab(title: string): Promise<void> {
+    const [tab] = await $$('div[role="tab"]').filter(async (tab) => (await tab.getText()) === title)
+    await tab.click()
+    await expect(activeTopTab()).toHaveText(title)
+}
+
+export async function runQuery(sql: string): Promise<void> {
+    await queryTab().$('.cm-content').click()
+    await browser.keys([Key.Ctrl, 'a'])
+    await browser.keys(Key.Backspace)
+    await browser.keys(sql)
+    await queryTab().$('button=Run').click()
+}
+
+export async function readTable(): Promise<Table> {
+    const tab = resultTab()
+    const columns = await tab.$$('[data-testid="result-column"]').map((column) => column.getText())
+    const rows = await tab.$$('[data-testid="result-row"]').map((row) =>
+        row.$$('[data-testid="result-cell"]').map(async (cell) =>
+            (await cell.$$('span=NULL').length) > 0 ? null : String(await cell.getProperty('textContent'))
+        )
+    )
+    return { columns, rows }
+}
+
+export async function expectTable(expected: Table): Promise<void> {
+    const matches = async () => JSON.stringify(await readTable()) === JSON.stringify(expected)
+    await browser.waitUntil(matches, { timeoutMsg: 'The table never showed the expected rows' }).catch(() => {})
+    expect(await readTable()).toEqual(expected)
+}
+
+async function columnIndex(name: string): Promise<number> {
+    const columns = await resultTab().$$('[data-testid="result-column"]').map((column) => column.getText())
+    const index = columns.indexOf(name)
+    if (index === -1) throw new Error(`No column named "${name}" in ${JSON.stringify(columns)}`)
+    return index
+}
+
+export async function clickSort(column: string): Promise<void> {
+    await resultTab().$$('[data-testid="result-column-sort"]')[await columnIndex(column)].click()
+}
+
+export async function openFilter(column: string): Promise<void> {
+    await resultTab().$$('[data-testid="result-column-filter"]')[await columnIndex(column)].click()
+    await expect($('dialog[open] h3')).toHaveText(`Filter ${column}`)
+}
+
+export async function applyFilter(column: string, value: string): Promise<void> {
+    await openFilter(column)
+    await $('dialog[open] input.input').setValue(value)
+    await $('dialog[open]').$('button=Apply').click()
+    await expect(resultTab().$(`span=Filtered by ${column}`)).toBeDisplayed()
+}
+
+export async function clearFilter(column: string): Promise<void> {
+    await openFilter(column)
+    await $('dialog[open]').$('label=No filter').click()
+    await $('dialog[open]').$('button=Apply').click()
+    await expect(resultTab().$(`span=Filtered by ${column}`)).not.toBeExisting()
+}
+
+export async function clickCell(row: number, column: string): Promise<void> {
+    const index = await columnIndex(column)
+    await resultTab().$$('[data-testid="result-row"]')[row].$$('[data-testid="result-cell"]')[index].click()
+}
+
+export async function exportCsv(name: string, view: string, rows: number): Promise<string> {
+    const exportPath = path.join(EXPORT_DIR, `${name}.csv`)
+    fs.rmSync(exportPath, { force: true })
+    fs.mkdirSync(EXPORT_DIR, { recursive: true })
+
+    await resultTab().$('button=Export CSV').click()
+    const dialog = $('dialog[open]')
+    await expect(dialog.$('h3')).toHaveText('Export CSV')
+    await expect(dialog).toHaveText(expect.stringContaining(view))
+    await dialog.$('button=Export…').click()
+    await expect(dialog).toHaveText(expect.stringContaining(`Saved ${rows} ${rows === 1 ? 'row' : 'rows'} to ${exportPath}`))
+    await dialog.$('button=Close').click()
+    await expect(dialog).not.toBeExisting()
+
+    return fs.readFileSync(exportPath, 'utf8')
+}

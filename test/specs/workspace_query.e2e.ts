@@ -1,0 +1,115 @@
+import { $, $$, browser, expect } from '@wdio/globals'
+import { activeTopTab, applyFilter, clearFilter, clickSort, expectTable, exportCsv, importCsv, newQuery, openFilter, openTopTab, resultTab, runQuery } from '../pageobjects/workspace.ts'
+
+const SQL = 'SELECT firstname, email, length(email) AS email_length FROM normal ORDER BY firstname DESC'
+const COLUMNS = ['firstname', 'email', 'email_length']
+const JOY = ['Joy', 'another@yopmail.com', '19']
+const HAR = ['Har', 'Har"quote"someone@yopmail.com', '29']
+
+async function queryName(): Promise<string> {
+    return activeTopTab().getText()
+}
+
+describe('Workspace query', () => {
+    beforeEach(async () => {
+        await importCsv('normal.csv')
+        await runQuery(SQL)
+        await expectTable({ columns: COLUMNS, rows: [JOY, HAR] })
+    })
+
+    afterEach(async () => {
+        await browser.reloadSession()
+    })
+
+    it('sorts a column ascending, descending, then back to the query order', async () => {
+        await clickSort('firstname')
+        await expect(resultTab().$('i.ph-sort-ascending')).toBeDisplayed()
+        await expectTable({ columns: COLUMNS, rows: [HAR, JOY] })
+
+        await clickSort('firstname')
+        await expect(resultTab().$('i.ph-sort-descending')).toBeDisplayed()
+        await expectTable({ columns: COLUMNS, rows: [JOY, HAR] })
+
+        await clickSort('firstname')
+        await expect(resultTab().$('i.ph-sort-descending')).not.toBeExisting()
+        await expectTable({ columns: COLUMNS, rows: [JOY, HAR] })
+    })
+
+    it('filters a text column and clears the filter', async () => {
+        await applyFilter('firstname', 'Har')
+        await expectTable({ columns: COLUMNS, rows: [HAR] })
+
+        await clearFilter('firstname')
+        await expectTable({ columns: COLUMNS, rows: [JOY, HAR] })
+    })
+
+    it('filters a number column', async () => {
+        await openFilter('email_length')
+        await $('dialog[open] select').selectByVisibleText('>')
+        await $('dialog[open] input[type="number"]').setValue('20')
+        await $('dialog[open]').$('button=Apply').click()
+        await expect(resultTab().$('span=Filtered by email_length')).toBeDisplayed()
+        await expectTable({ columns: COLUMNS, rows: [HAR] })
+    })
+
+    it('edits the query and re-runs it into the same result', async () => {
+        const name = await queryName()
+        await expect(resultTab().$('button=Edit')).toBeDisabled()
+
+        await runQuery("SELECT firstname, email FROM normal WHERE firstname = 'Har'")
+        await expectTable({ columns: ['firstname', 'email'], rows: [['Har', 'Har"quote"someone@yopmail.com']] })
+
+        expect(await queryName()).toBe(name)
+        await expect($$('div[role="tab"]')).toBeElementsArrayOfSize(3)
+    })
+
+    it('runs a query that depends on another query', async () => {
+        const base = await queryName()
+
+        await newQuery()
+        const dependentSql = `SELECT firstname, email_length * 2 AS doubled FROM ${base} WHERE email_length > 20 ORDER BY firstname`
+        await runQuery(dependentSql)
+        await expectTable({ columns: ['firstname', 'doubled'], rows: [['Har', '58']] })
+        const dependent = await queryName()
+        expect(dependent).not.toBe(base)
+
+        await openTopTab(base)
+        await runQuery('SELECT firstname, email, length(email) + 100 AS email_length FROM normal ORDER BY firstname DESC')
+        await expectTable({ columns: COLUMNS, rows: [['Joy', 'another@yopmail.com', '119'], ['Har', 'Har"quote"someone@yopmail.com', '129']] })
+
+        await openTopTab(dependent)
+        await runQuery(dependentSql)
+        await expectTable({ columns: ['firstname', 'doubled'], rows: [['Har', '258'], ['Joy', '238']] })
+    })
+
+    it('exports to CSV', async () => {
+        expect(await exportCsv(await queryName(), 'No filters or sorts', 2)).toBe(
+            'firstname,email,email_length\n' +
+            'Joy,another@yopmail.com,19\n' +
+            'Har,"Har""quote""someone@yopmail.com",29\n'
+        )
+    })
+
+    it('exports to CSV in the sorted order', async () => {
+        await clickSort('email_length')
+        await expectTable({ columns: COLUMNS, rows: [JOY, HAR] })
+        await clickSort('email_length')
+        await expectTable({ columns: COLUMNS, rows: [HAR, JOY] })
+
+        expect(await exportCsv(await queryName(), '1 sort applied', 2)).toBe(
+            'firstname,email,email_length\n' +
+            'Har,"Har""quote""someone@yopmail.com",29\n' +
+            'Joy,another@yopmail.com,19\n'
+        )
+    })
+
+    it('exports only the filtered rows to CSV', async () => {
+        await applyFilter('firstname', 'Joy')
+        await expectTable({ columns: COLUMNS, rows: [JOY] })
+
+        expect(await exportCsv(await queryName(), '1 filter applied', 1)).toBe(
+            'firstname,email,email_length\n' +
+            'Joy,another@yopmail.com,19\n'
+        )
+    })
+})

@@ -28,6 +28,8 @@
     "extends": "../tsconfig.json",
     "include": [
         "specs",
+        "pageobjects",
+        "paths.ts",
         "../wdio.conf.ts"
     ]
 }

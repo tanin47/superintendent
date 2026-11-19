@@ -1,29 +1,5 @@
-import { $, $$, browser, expect } from '@wdio/globals'
-import path from 'node:path'
-
-type ImportOptions = { delimiter?: string; withHeader?: boolean }
-type Table = { columns: string[]; rows: (string | null)[][] }
-
-async function importCsv(file: string, { delimiter, withHeader = true }: ImportOptions = {}): Promise<void> {
-    await $('input[type="file"][accept=".csv,text/csv"]').addValue(path.resolve('test/csvs', file))
-
-    const dialog = $('dialog[open]')
-    await expect(dialog.$('h3')).toHaveText('Import CSV files')
-    if (!withHeader) await dialog.$('label=Without header').click()
-    if (delimiter) await dialog.$('select.select-sm').selectByVisibleText(delimiter)
-    await dialog.$('button=Import').click()
-    await expect(dialog).not.toBeDisplayed()
-}
-
-async function readTable(): Promise<Table> {
-    const columns = await $$('[data-testid="result-column"]').map((column) => column.getText())
-    const rows = await $$('[data-testid="result-row"]').map((row) =>
-        row.$$('[data-testid="result-cell"]').map(async (cell) =>
-            (await cell.$$('span=NULL').length) > 0 ? null : String(await cell.getProperty('textContent'))
-        )
-    )
-    return { columns, rows }
-}
+import { $$, browser, expect } from '@wdio/globals'
+import { importCsv, readTable, type ImportOptions, type Table } from '../pageobjects/workspace.ts'
 
 async function expectImported(file: string, options: ImportOptions, expected: Table): Promise<void> {
     await importCsv(file, options)

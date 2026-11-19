@@ -488,7 +488,7 @@ function handleResize(event: MouseEvent) {
 
 <div class="pointer-events-none invisible absolute font-mono text-xs" bind:this={dummyElem}>a</div>
 
-<div bind:this={root} class="relative flex h-full w-full flex-col [--grid-line:color-mix(in_oklch,currentColor_10%,transparent)]" class:result-editing={editing}>
+<div bind:this={root} class="relative flex h-full w-full flex-col [--grid-line:color-mix(in_oklch,currentColor_10%,transparent)]" class:result-editing={editing} data-testid="result-tab">
   <div class="flex h-7 shrink-0 items-center gap-2 border-b border-(--grid-line) px-3 text-xs">
     {#if database !== null}
       <SourceChip {database} />
@@ -596,6 +596,7 @@ function handleResize(event: MouseEvent) {
               onmousedown={(event) => event.stopPropagation()}
               ondblclick={(event) => event.stopPropagation()}
               onclick={() => (filteringCol = colIndex)}
+              data-testid="result-column-filter"
             >
               <i class="ph ph-funnel text-sm {filterOf(result.filters, column.name) ? 'text-primary' : 'opacity-40 hover:opacity-100'}"></i>
             </button>
@@ -604,6 +605,7 @@ function handleResize(event: MouseEvent) {
               onmousedown={(event) => event.stopPropagation()}
               ondblclick={(event) => event.stopPropagation()}
               onclick={() => cycleSort(colIndex)}
+              data-testid="result-column-sort"
             >
               <i class="ph {SORT_ICONS[sortDirectionOf(result.sorts, column.name) ?? 'none']} text-sm"></i>
             </button>
