@@ -173,4 +173,5 @@
       {/if}
     </div>
   </form>
+  <div class="modal-backdrop" onclick={close}></div>
 </dialog>

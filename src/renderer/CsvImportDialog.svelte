@@ -168,4 +168,5 @@
       <button class="btn btn-sm btn-info" onclick={importFiles} disabled={importing}>Import</button>
     </div>
   </div>
+  <div class="modal-backdrop" onclick={close}></div>
 </dialog>

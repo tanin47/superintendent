@@ -1,27 +1,30 @@
 <script lang="ts">
   import CsvImportDialog from './CsvImportDialog.svelte';
   import RenameDialog from './RenameDialog.svelte';
+  import AddDatabaseDialog from './AddDatabaseDialog.svelte';
   import type { QueryResult } from '../common/types';
   import { bottomTabs, topTabs } from './tabStore.svelte';
   import { deleteQuery, queries, renameQuery, type SavedQuery } from './queryStore.svelte';
   import { csvTables, deleteCsvTable, renameCsvTable, saveCsvTable, type CsvTable } from './tableStore.svelte';
   import {
     DATABASE_HUES,
+    ENGINES,
     databases,
     deleteDatabaseQuery,
-    deleteMockResult,
+    deleteStoreResult,
     disconnectDatabase,
     findDatabase,
     openDatabaseTable,
     refreshDatabase,
     renameDatabaseQuery,
-    renameMockResult,
-    requeryMockResult,
+    renameStoreResult,
+    requeryStoreResult,
     runDatabaseQuery,
     type DatabaseQuery,
   } from './databaseStore.svelte';
 
   const csvFiles = $derived(csvTables.map((table) => table.name));
+  let addingDatabase = $state(false);
   let filesToImport = $state<File[]>([]);
 
   let fileInput: HTMLInputElement;
@@ -32,7 +35,7 @@
   const ITEM_MENU_WIDTH = 184;
 
   function itemMenuHeight(kind: ItemKind): number {
-    return kind === 'database' ? 176 : 80;
+    return kind === 'database' ? 140 : 80;
   }
 
   let itemMenu = $state<ItemMenu | null>(null);
@@ -80,7 +83,7 @@
     if (database !== null) {
       renameDatabaseQuery(database, from, to);
     } else {
-      if (!renameMockResult(null, from, to)) await window.electron.renameTable(from, to);
+      if (!renameStoreResult(null, from, to)) await window.electron.renameTable(from, to);
       if (kind === 'table') {
         renameCsvTable(from, to);
       } else {
@@ -102,7 +105,7 @@
         try {
           const filters = result.filters.map(({ name, op, value }) => ({ name, op, value }));
           const sorts = result.sorts.map(({ name, direction }) => ({ name, direction }));
-          resultTab.result = await (requeryMockResult(database, to, filters, sorts) ?? window.electron.queryTable(to, result.type, filters, sorts));
+          resultTab.result = await (requeryStoreResult(database, to, filters, sorts) ?? window.electron.queryTable(to, result.type, filters, sorts));
         } catch (error) {
           console.error(error);
           resultTab.result = { ...result, name: to };
@@ -128,7 +131,7 @@
       if (database !== null) {
         deleteDatabaseQuery(database, name);
       } else {
-        if (!deleteMockResult(null, name)) await window.electron.deleteTable(name);
+        if (!deleteStoreResult(null, name)) await window.electron.deleteTable(name);
         if (kind === 'table') {
           deleteCsvTable(name);
         } else {
@@ -160,11 +163,6 @@
     } finally {
       busyItem = null;
     }
-  }
-
-  function newDatabaseQuery(database: string): void {
-    itemMenu = null;
-    topTabs.add('query', 'New query', { database });
   }
 
   function refreshItem(database: string): void {
@@ -252,7 +250,7 @@
       bottomTabs.open('result', name, null);
       return;
     }
-    const result = await (requeryMockResult(null, name, [], []) ?? window.electron.queryTable(name, 'csv', [], []));
+    const result = await (requeryStoreResult(null, name, [], []) ?? window.electron.queryTable(name, 'csv', [], []));
     bottomTabs.open('result', name, result);
   }
 </script>
@@ -283,15 +281,22 @@
   <section>
     <div class="flex items-center justify-between pl-4 pr-2">
       <h2 class="text-xs font-semibold uppercase tracking-wide opacity-60">Databases</h2>
-      <button class="flex size-6 cursor-pointer items-center justify-center opacity-60 hover:opacity-100">
+      <button
+        class="flex size-6 cursor-pointer items-center justify-center opacity-60 hover:opacity-100"
+        title="Add database"
+        onclick={() => (addingDatabase = true)}
+      >
         <i class="ph ph-plus text-base"></i>
       </button>
+      {#if addingDatabase}
+        <AddDatabaseDialog onclose={() => (addingDatabase = false)} />
+      {/if}
     </div>
     <ul class="menu menu-sm w-full py-0">
       {#each databases as database (database.name)}
         <li style:--source-hue={database.hue}>
           <details>
-            <summary class="group min-w-0 pr-1" title="{database.name} · {database.engine}">
+            <summary class="group min-w-0 pr-1" title="{database.name} · {ENGINES[database.engine].label}">
               <i class="ph ph-database shrink-0 text-base text-source"></i>
               <span class="min-w-0 flex-1 truncate">{database.name}</span>
               {@render itemMenuTrigger('database', database.name, database.name)}
@@ -404,12 +409,6 @@
   >
     {#if itemMenu.kind === 'database'}
       {@const name = itemMenu.name}
-      <li>
-        <button onclick={() => newDatabaseQuery(name)}>
-          <i class="ph ph-file-sql text-base"></i>
-          New query
-        </button>
-      </li>
       <li>
         <button onclick={() => refreshItem(name)}>
           <i class="ph ph-arrows-clockwise text-base"></i>

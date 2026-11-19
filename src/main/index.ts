@@ -1,7 +1,7 @@
 import {app, BrowserWindow, ipcMain} from 'electron';
 import {DatabaseApi} from "./databaseApi";
 import type {CsvImportOptions} from "../common/csv";
-import type {Filter, QueryResultType, Sort} from "../common/types";
+import type {Filter, PostgresConnectionConfig, QueryResultType, Sort} from "../common/types";
 
 // Injected by @electron-forge/plugin-webpack, named after the "main_window" entry point
 declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
@@ -42,6 +42,9 @@ app.whenReady().then(() => {
   ipcMain.handle('update-cell', (_event, table: string, column: string, rowId: string, value: string | null) =>
     databaseApi.updateCell(table, column, rowId, value));
   ipcMain.handle('run-query', (_event, sql: string, replaceTableName: string | null) => databaseApi.runQuery(sql, replaceTableName));
+  ipcMain.handle('postgres-run-query', (_event, connection: PostgresConnectionConfig, sql: string, filters: Filter[], sorts: Sort[]) =>
+    databaseApi.postgresRunQuery(connection, sql, filters, sorts));
+  ipcMain.handle('postgres-load-tables', (_event, connection: PostgresConnectionConfig) => databaseApi.postgresLoadTables(connection));
   ipcMain.handle('query-table', (_event, table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]) => databaseApi.queryTable(table, type, filters, sorts));
   createWindow();
 

@@ -6,6 +6,7 @@ import {Parser} from "csv-parse";
 import {getRandomName} from "./randomName";
 import {ColumnType, Filter, FilterOp, QueryColumn, QueryResult, QueryResultType, QueryRow, Sort} from "../common/types";
 import * as path from "node:path";
+import * as postgres from "./postgres";
 
 console.log('The database process is starting...')
 
@@ -29,8 +30,7 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
   switch (data.method) {
     case 'initialize':
       await initialize(e.ports)
-      console.log('post the message back')
-      port!.postMessage({id: data.id, result: null})
+      await reply(data.id, async () => { await initialize(e.ports); return null})
       break
     case 'importCsv':
       await reply(data.id, () => importCsv(data.params))
@@ -49,6 +49,12 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
       break
     case 'deleteTable':
       await reply(data.id, () => deleteTable(data.params))
+      break
+    case 'postgres.loadTables':
+      await reply(data.id, () => postgres.loadTables(data.params))
+      break
+    case 'postgres.runQuery':
+      await reply(data.id, () => postgres.runQuery(data.params))
       break
     default:
       await reply(data.id, async () => {
