@@ -1,8 +1,9 @@
 import {app, BrowserWindow, dialog, ipcMain, Menu, shell, type MenuItemConstructorOptions} from 'electron';
 import * as path from 'node:path';
 import {DatabaseApi} from "./databaseApi";
+import {loadDatabases, saveDatabases} from "./savedDatabases";
 import type {CsvImportOptions} from "../common/csv";
-import type {CsvExportSource, Filter, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResultType, QueryRowId, Sort, WorkspaceManifest} from "../common/types";
+import type {CsvExportSource, Filter, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResultType, QueryRowId, SavedDatabase, Sort, WorkspaceManifest} from "../common/types";
 
 // Injected by @electron-forge/plugin-webpack, named after the "main_window" entry point
 declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
@@ -14,10 +15,14 @@ const createWindow = (): void => {
   const mainWindow = new BrowserWindow({
     width: 800,
     height: 600,
+    backgroundColor: '#000',
+    show: false,
     webPreferences: {
       preload: MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY,
     },
   });
+
+  mainWindow.once('ready-to-show', () => mainWindow.show());
 
   mainWindow.loadURL(MAIN_WINDOW_WEBPACK_ENTRY);
 
@@ -136,6 +141,8 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('show-item-in-folder', (_event, filePath: string) => shell.showItemInFolder(filePath));
   ipcMain.handle('cancel-job', (_event, jobId: string) => databaseApi.cancelJob(jobId));
+  ipcMain.handle('load-databases', () => loadDatabases());
+  ipcMain.handle('save-databases', (_event, databases: SavedDatabase[]) => saveDatabases(databases));
   ipcMain.handle('postgres-load-tables', (_event, connection: PostgresConnectionConfig) => databaseApi.postgresLoadTables(connection));
   ipcMain.handle('query-table', (_event, table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]) => databaseApi.queryTable(table, type, filters, sorts));
   Menu.setApplicationMenu(buildMenu());

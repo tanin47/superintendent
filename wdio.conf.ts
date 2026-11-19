@@ -1,5 +1,6 @@
 /// <reference types="@wdio/electron-service" />
-import { EXPORT_DIR, WORKSPACE_FILE } from './test/paths.ts'
+import fs from 'node:fs'
+import { databasesFile, EXPORT_DIR, WORKSPACE_FILE } from './test/paths'
 
 export const config: WebdriverIO.Config = {
     //
@@ -9,7 +10,7 @@ export const config: WebdriverIO.Config = {
     // WebdriverIO supports running e2e tests as well as unit and component tests.
     runner: 'local',
     tsConfigPath: './test/tsconfig.json',
-    
+
     //
     // ==================
     // Specify Test Files
@@ -125,7 +126,7 @@ export const config: WebdriverIO.Config = {
     // Make sure you have the wdio adapter package for the specific framework installed
     // before running any tests.
     framework: 'jasmine',
-    
+
     //
     // The number of times to retry the entire specfile when it fails as a whole
     // specFileRetries: 1,
@@ -149,7 +150,7 @@ export const config: WebdriverIO.Config = {
         // The Jasmine framework allows interception of each assertion in order to log the state of the application
         // or website depending on the result. For example, it is pretty handy to take a screenshot every time
         // an assertion fails.
-        expectationResultHandler: function(passed, assertion) {
+        expectationResultHandler: function(passed: any, assertion: any) {
             // do something
         }
     },
@@ -178,8 +179,13 @@ export const config: WebdriverIO.Config = {
      * @param  {object} args     object that will be merged with the main configuration once worker is initialized
      * @param  {object} execArgv list of string arguments passed to the worker process
      */
-    // onWorkerStart: function (cid, caps, specs, args, execArgv) {
-    // },
+    onWorkerStart: function (cid, caps) {
+        // Workers run in parallel, so each one saves its databases to its own file.
+        const file = databasesFile(cid)
+        fs.rmSync(file, { force: true })
+        const options = (caps as WebdriverIO.Capabilities)['goog:chromeOptions']!
+        options.args = [...(options.args ?? []).filter((arg) => !arg.startsWith('--e2e-databases-file=')), `--e2e-databases-file=${file}`]
+    },
     /**
      * Gets executed just after a worker process has exited.
      * @param  {string} cid      capability id (e.g 0-0)

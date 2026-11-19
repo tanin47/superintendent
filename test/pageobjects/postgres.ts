@@ -1,5 +1,7 @@
-import { $, expect } from '@wdio/globals'
+import fs from 'node:fs'
+import { $, browser, expect } from '@wdio/globals'
 import pg from 'pg'
+import { databasesFile } from '../paths.ts'
 import { queryTab } from './workspace.ts'
 
 export const CONNECTION = {
@@ -20,7 +22,12 @@ export async function withPostgres<T>(action: (client: pg.Client) => Promise<T>)
     }
 }
 
-function field(label: string) {
+export async function restartWithoutDatabases(): Promise<void> {
+    fs.rmSync(databasesFile(), { force: true })
+    await browser.reloadSession()
+}
+
+export function field(label: string) {
     return $('dialog[open]').$(`label*=${label}`)
 }
 
@@ -43,8 +50,19 @@ export async function addPostgres(name: string): Promise<void> {
     await expect(dialog).not.toBeExisting()
 }
 
-function databaseItem(name: string) {
+export function databaseItem(name: string) {
     return $(`summary[title^="${name} ·"]`)
+}
+
+export async function openDatabaseMenu(name: string): Promise<void> {
+    await databaseItem(name).moveTo()
+    await databaseItem(name).$('[data-item-menu-trigger]').click()
+}
+
+export async function editConnection(name: string): Promise<void> {
+    await openDatabaseMenu(name)
+    await $('[data-item-menu]').$('button=Edit').click()
+    await expect($('dialog[open]').$('h3')).toHaveText('Edit PostgreSQL')
 }
 
 export async function openDatabaseTable(database: string, table: string): Promise<void> {

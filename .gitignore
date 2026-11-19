@@ -6,3 +6,4 @@
 .wdio/session/
 .wdio/exports/
 .wdio/workspaces/
+.wdio/databases/

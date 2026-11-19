@@ -1,6 +1,6 @@
-import { $, browser, expect } from '@wdio/globals'
+import { $, expect } from '@wdio/globals'
 import { applyFilter, clearFilter, clickCell, clickSort, expectTable, exportCsv, openFilter, resultTab } from '../pageobjects/workspace.ts'
-import { addPostgres, openDatabaseTable, withPostgres } from '../pageobjects/postgres.ts'
+import { addPostgres, restartWithoutDatabases, openDatabaseTable, withPostgres } from '../pageobjects/postgres.ts'
 
 const DATABASE = 'test_pg'
 const COLUMNS = ['id', 'name', 'email']
@@ -27,7 +27,7 @@ describe('PostgreSQL table', () => {
     })
 
     afterEach(async () => {
-        await browser.reloadSession()
+        await restartWithoutDatabases()
     })
 
     afterAll(async () => {

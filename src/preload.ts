@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { CsvImportOptions } from './common/csv';
-import type {CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, WorkspaceManifest} from "./common/types";
+import type {CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, WorkspaceManifest} from "./common/types";
 
 export type WorkspaceCommand = 'open' | 'save' | 'save-as';
 
@@ -26,6 +26,8 @@ const electron = {
     ipcRenderer.invoke('query-table', table, type, filters, sorts),
   loadMore: (table: string, filters: Filter[], sorts: Sort[], offset: number): Promise<QueryRow[]> =>
     ipcRenderer.invoke('load-more', table, filters, sorts, offset),
+  loadDatabases: (): Promise<SavedDatabase[]> => ipcRenderer.invoke('load-databases'),
+  saveDatabases: (databases: SavedDatabase[]): Promise<void> => ipcRenderer.invoke('save-databases', databases),
   postgresLoadTables: (connection: PostgresConnectionConfig): Promise<DatabaseTableInfo[]> =>
     ipcRenderer.invoke('postgres-load-tables', connection),
   postgresRunQuery: (connection: PostgresConnectionConfig, sql: string, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> =>

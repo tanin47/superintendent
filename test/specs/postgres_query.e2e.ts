@@ -1,4 +1,4 @@
-import { $, $$, browser, expect } from '@wdio/globals'
+import { $, $$, expect } from '@wdio/globals'
 import {
     activeTopTab,
     applyFilter,
@@ -13,7 +13,7 @@ import {
     resultTab,
     runQuery,
 } from '../pageobjects/workspace.ts'
-import { addPostgres, chooseQuerySource, withPostgres } from '../pageobjects/postgres.ts'
+import { addPostgres, restartWithoutDatabases, chooseQuerySource, withPostgres } from '../pageobjects/postgres.ts'
 
 const DATABASE = 'test_pg'
 const SQL = 'SELECT name, team, salary FROM employees ORDER BY salary DESC'
@@ -48,7 +48,7 @@ describe('PostgreSQL query', () => {
     })
 
     afterEach(async () => {
-        await browser.reloadSession()
+        await restartWithoutDatabases()
     })
 
     afterAll(async () => {
