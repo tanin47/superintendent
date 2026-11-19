@@ -314,6 +314,7 @@ async function maybeFixColumnTypes (table: string, result: DuckDBResultReader): 
   const intTypes = new Set([DuckDBTypeId.SMALLINT, DuckDBTypeId.INTEGER])
   const doubleTypes = new Set([DuckDBTypeId.DECIMAL, DuckDBTypeId.FLOAT])
   const timestampTypes = new Set([DuckDBTypeId.TIME, DuckDBTypeId.DATE])
+  const varcharTypes = new Set([DuckDBTypeId.HUGEINT, DuckDBTypeId.UHUGEINT, DuckDBTypeId.UBIGINT])
 
   for await (const [index, columnType] of columnTypes.entries()) {
     const tpe = convertTypeIdToSupportedUserFacingColumnType(columnType.typeId)
@@ -325,6 +326,8 @@ async function maybeFixColumnTypes (table: string, result: DuckDBResultReader): 
       await execChangeColumnType(table, columnNames[index], 'DOUBLE')
     } else if (timestampTypes.has(columnType.typeId)) {
       await execChangeColumnType(table, columnNames[index], 'TIMESTAMP')
+    } else if (varcharTypes.has(columnType.typeId)) {
+      await execChangeColumnType(table, columnNames[index], 'VARCHAR')
     } else if (columnType.typeId === DuckDBTypeId.TIMESTAMP_TZ) {
       // A plain cast would convert to the session's local time zone. The grid shows timestamps in UTC.
       const column = quoteIdentifier(columnNames[index])

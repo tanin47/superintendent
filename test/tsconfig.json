@@ -1,0 +1,33 @@
+{
+    "compilerOptions": {
+        "moduleResolution": "NodeNext",
+        "module": "NodeNext",
+        "target": "es2024",
+        "lib": [
+            "es2024",
+            "dom"
+        ],
+        "types": [
+            "node",
+            "jasmine",
+            "@wdio/globals/types",
+            "expect-webdriverio/jasmine",
+            "@wdio/jasmine-framework",
+            "@wdio/electron-service"
+        ],
+        "skipLibCheck": true,
+        "noEmit": true,
+        "allowImportingTsExtensions": true,
+        "resolveJsonModule": true,
+        "isolatedModules": true,
+        "strict": true,
+        "noUnusedLocals": true,
+        "noUnusedParameters": true,
+        "noFallthroughCasesInSwitch": true
+    },
+    "extends": "../tsconfig.json",
+    "include": [
+        "specs",
+        "../wdio.conf.ts"
+    ]
+}

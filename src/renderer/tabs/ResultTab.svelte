@@ -590,7 +590,7 @@ function handleResize(event: MouseEvent) {
             style:min-width="{columnWidths[colIndex]}px"
             style:max-width="{columnWidths[colIndex]}px"
           >
-            <div class="min-w-0 flex-1 truncate whitespace-pre">{column.name}</div>
+            <div class="min-w-0 flex-1 truncate whitespace-pre" data-testid="result-column">{column.name}</div>
             <button
               class="flex shrink-0 cursor-pointer items-center"
               onmousedown={(event) => event.stopPropagation()}
@@ -617,7 +617,7 @@ function handleResize(event: MouseEvent) {
           </div>
         {/each}
       </div>
-      <div class="group flex h-full items-stretch font-mono text-xs" style:width="{totalWidth}px">
+      <div class="group flex h-full items-stretch font-mono text-xs" style:width="{totalWidth}px" data-testid="result-row">
         <div
           class="sticky left-0 z-10 flex items-start justify-end truncate border-r border-b border-(--grid-line) px-1 py-1 whitespace-pre tabular-nums {isRowSelected(selection, index)
             ? 'bg-[color-mix(in_oklch,var(--color-primary)_18%,var(--tab-bar))]'
@@ -648,7 +648,7 @@ function handleResize(event: MouseEvent) {
             style:max-width="{columnWidths[colIndex]}px"
           >
             <div class="w-full min-w-0">
-              <div class="truncate whitespace-pre w-full">
+              <div class="truncate whitespace-pre w-full" data-testid="result-cell">
                 {#if item.values[colIndex] === null}
                   <span class="italic opacity-40">NULL</span>
                 {:else}
