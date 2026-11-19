@@ -8,7 +8,7 @@ import CellEditDialog from "../CellEditDialog.svelte";
 import CellTextDialog from "../CellTextDialog.svelte";
 import TransferDialog from "../TransferDialog.svelte";
 import SourceChip from "../SourceChip.svelte";
-import {isMockResult, requeryStoreResult} from "../databaseStore.svelte";
+import {isMockResult, loadMoreStoreResult, requeryStoreResult} from "../databaseStore.svelte";
 
 export let result: QueryResult
 export let database: string | null = null
@@ -56,6 +56,32 @@ async function requery(filters: Filter[], sorts: Sort[]) {
     errorMessage = error instanceof Error ? error.message : String(error)
   } finally {
     loading = false
+  }
+}
+
+let loadingMore = false
+let canLoadMore = false
+$: canLoadMore = result.hasMore ?? result.rows.length < result.count
+
+async function loadMore() {
+  if (loading || loadingMore || !canLoadMore) return
+  const base = result
+  loadingMore = true
+  errorMessage = null
+  try {
+    const plainFilters = base.filters.map(({name, op, value}) => ({name, op, value}))
+    const plainSorts = base.sorts.map(({name, direction}) => ({name, direction}))
+    const remote = loadMoreStoreResult(database, base, plainFilters, plainSorts)
+    const more = remote
+      ? await remote
+      : {rows: await window.electron.loadMore(base.name, plainFilters, plainSorts, base.rows.length), hasMore: undefined}
+    if (result !== base) return
+    onchange({...base, rows: [...base.rows, ...more.rows], hasMore: more.hasMore})
+  } catch (error) {
+    console.error(error)
+    if (result === base) errorMessage = error instanceof Error ? error.message : String(error)
+  } finally {
+    loadingMore = false
   }
 }
 
@@ -291,7 +317,9 @@ function isCapped(value: unknown): boolean {
 let fullTextCell: {row: number, col: number} | null = null
 
 function openCell(event: MouseEvent, row: number, col: number) {
-  if (!editing && isCapped(result.rows[row].values[col])) {
+  if (!editing && (isCapped(result.rows[row].values[col]) || isTextSelectCell(textSelectCell, row, col))) {
+    textSelectCell = null
+    window.getSelection()?.removeAllRanges()
     fullTextCell = {row, col}
     return
   }
@@ -445,12 +473,24 @@ function handleResize(event: MouseEvent) {
     {/if}
     <i class="ph ph-rows text-sm opacity-60"></i>
     <span class="tabular-nums opacity-70">
-      {result.hasMore ? `First ${result.count.toLocaleString()} rows` : pluralize(result.count, 'row')}
+      {#if result.hasMore && result.rows.length >= result.count}
+        First {result.rows.length.toLocaleString()} rows
+      {:else if result.rows.length < result.count}
+        {pluralize(result.count, 'row')} <span class="opacity-60">· {result.rows.length.toLocaleString()} loaded</span>
+      {:else}
+        {pluralize(result.count, 'row')}
+      {/if}
     </span>
     {#if result.filters.length > 0}
       <span class="flex min-w-0 items-center gap-1 text-primary">
         <i class="ph ph-funnel shrink-0 text-sm"></i>
         <span class="truncate">Filtered by {result.filters.map((filter) => filter.name).join(', ')}</span>
+      </span>
+    {/if}
+    {#if loadingMore}
+      <span class="flex items-center gap-1 opacity-70">
+        <span class="loading loading-spinner loading-xs"></span>
+        Loading more rows…
       </span>
     {/if}
     {#if loading}
@@ -487,9 +527,7 @@ function handleResize(event: MouseEvent) {
       items={items}
       initialScrollLeft={scrollLeft}
       initialScrollTop={scrollTop}
-      onBottomReached={() => {
-        console.log("onBottomReached")
-      }}
+      onBottomReached={() => void loadMore()}
       onScrolled={(scrollLeft_, scrollTop_) => {
         scrollLeft = scrollLeft_;
         scrollTop = scrollTop_;
