@@ -53,6 +53,7 @@ export const mainConfig: Configuration = {
   },
   externals: [
     ({ request }, callback) => {
+      if (request === 'pg-native') return callback(undefined, 'commonjs pg-native');
       const match = request?.match(/^@duckdb\/(node-bindings-[^/]+)\/(.+\.node)$/);
       if (match) return callback(undefined, `commonjs ./${nativeDir}/${match[1]}/${match[2]}`);
       callback();

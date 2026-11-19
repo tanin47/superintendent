@@ -11,7 +11,7 @@
   import { bottomTabs, type Tab } from '../tabStore.svelte';
   import { queries, saveQuery } from '../queryStore.svelte';
   import { csvTables } from '../tableStore.svelte';
-  import { crossSourceHint, databases, findDatabase, runDatabaseQuery } from '../databaseStore.svelte';
+  import { crossSourceHint, databases, ENGINES, findDatabase, runDatabaseQuery } from '../databaseStore.svelte';
   import SourceChip from '../SourceChip.svelte';
 
   let { tab }: { tab: Tab } = $props();
@@ -199,7 +199,7 @@
           <li>
             <button class:menu-active={tab.database === database.name} onclick={() => switchSource(database.name)}>
               <SourceChip database={database.name} />
-              <span class="ml-auto text-xs opacity-50">{database.engine}</span>
+              <span class="ml-auto text-xs opacity-50">{ENGINES[database.engine].label}</span>
             </button>
           </li>
         {/each}

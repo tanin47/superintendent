@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { CsvImportOptions } from './common/csv';
-import type {Filter, QueryResult, QueryResultType, Sort} from "./common/types";
+import type {DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, QueryResult, QueryResultType, Sort} from "./common/types";
 
 const versions = {
   node: (): string => process.versions.node,
@@ -22,6 +22,10 @@ const electron = {
     ipcRenderer.invoke('run-query', sql, replaceTableName),
   queryTable: (table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]): Promise<QueryResult> =>
     ipcRenderer.invoke('query-table', table, type, filters, sorts),
+  postgresLoadTables: (connection: PostgresConnectionConfig): Promise<DatabaseTableInfo[]> =>
+    ipcRenderer.invoke('postgres-load-tables', connection),
+  postgresRunQuery: (connection: PostgresConnectionConfig, sql: string, filters: Filter[], sorts: Sort[]): Promise<DatabaseQueryResult> =>
+    ipcRenderer.invoke('postgres-run-query', connection, sql, filters, sorts),
 };
 
 contextBridge.exposeInMainWorld('versions', versions);

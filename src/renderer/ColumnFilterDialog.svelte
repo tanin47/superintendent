@@ -144,4 +144,5 @@
       <button type="submit" class="btn btn-sm btn-info" disabled={!canApply}>Apply</button>
     </div>
   </form>
+  <div class="modal-backdrop" onclick={close}></div>
 </dialog>

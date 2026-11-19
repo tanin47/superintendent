@@ -2,12 +2,13 @@
 import VirtualTable, {type Item} from "svelte-virtual-table-by-tanin";
 import {onDestroy} from "svelte";
 import {fade} from "svelte/transition";
-import type {Filter, QueryResult, Sort, SortDirection} from "../../common/types";
+import type {Filter, QueryColumn, QueryResult, Sort, SortDirection} from "../../common/types";
 import ColumnFilterDialog from "../ColumnFilterDialog.svelte";
 import CellEditDialog from "../CellEditDialog.svelte";
+import CellTextDialog from "../CellTextDialog.svelte";
 import TransferDialog from "../TransferDialog.svelte";
 import SourceChip from "../SourceChip.svelte";
-import {isMockResult, requeryMockResult} from "../databaseStore.svelte";
+import {isMockResult, requeryStoreResult} from "../databaseStore.svelte";
 
 export let result: QueryResult
 export let database: string | null = null
@@ -47,7 +48,7 @@ async function requery(filters: Filter[], sorts: Sort[]) {
     const plainFilters = filters.map(({name, op, value}) => ({name, op, value}))
     const plainSorts = sorts.map(({name, direction}) => ({name, direction}))
     onchange(await (
-      requeryMockResult(database, result.name, plainFilters, plainSorts) ??
+      requeryStoreResult(database, result.name, plainFilters, plainSorts) ??
       window.electron.queryTable(result.name, result.type, plainFilters, plainSorts)
     ))
   } catch (error) {
@@ -256,16 +257,54 @@ onDestroy(() => clearTimeout(copyMessageTimer))
 let scrollLeft: number = 0;
 let scrollTop: number = 0;
 
-const ROW_HEIGHT = 28
-
 function formatValue(value: unknown): string | null {
   if (value === null || value === undefined) return null
   if (value instanceof Date) return value.toISOString()
   return String(value)
 }
 
+const MAX_CELL_CHARS = 100
+const MAX_CELL_LINES = 3
+const CAPPED_INDICATOR_HEIGHT = 14
+
+interface CellDisplay {
+  text: string | null
+  hiddenLines: number
+}
+
+function toCellDisplay(value: unknown): CellDisplay {
+  const text = formatValue(value)
+  if (text === null) return {text: null, hiddenLines: 0}
+  const lines = text.split('\n')
+  const shown = lines.slice(0, MAX_CELL_LINES).join('\n')
+  return {
+    text: shown.length > MAX_CELL_CHARS ? `${shown.slice(0, MAX_CELL_CHARS)}…` : shown,
+    hiddenLines: Math.max(0, lines.length - MAX_CELL_LINES),
+  }
+}
+
+function isCapped(value: unknown): boolean {
+  const text = formatValue(value)
+  return text !== null && (text.length > MAX_CELL_CHARS || text.split('\n').length > MAX_CELL_LINES)
+}
+
+let fullTextCell: {row: number, col: number} | null = null
+
+function openCell(event: MouseEvent, row: number, col: number) {
+  if (!editing && isCapped(result.rows[row].values[col])) {
+    fullTextCell = {row, col}
+    return
+  }
+  startTextSelect(event, row, col)
+}
+
+let cellDisplays: CellDisplay[][] = []
+$: cellDisplays = result.rows.map((row) => row.values.map(toCellDisplay))
+
 let items: Item[] = []
-$: items = result.rows.map((row) => ({rowHeight: ROW_HEIGHT, values: row.values.map(formatValue)}))
+$: items = lineHeight > 0
+  ? cellDisplays.map((cells) => ({rowHeight: getRowHeight(cells), values: cells.map((cell) => cell.text)}))
+  : []
 
 function getCssStyle(element: HTMLElement, prop: string): string {
   return window.getComputedStyle(element, null).getPropertyValue(prop);
@@ -283,37 +322,66 @@ let canvas =  document.createElement("canvas")
 
 let dummyElem: HTMLElement | null = null
 let font = ''
+let lineHeight = 0
 const context = canvas.getContext("2d");
 
 $: if (dummyElem) {
   font = getCanvasFont(dummyElem);
   context!.font = font;
+  lineHeight = parseFloat(getCssStyle(dummyElem, 'line-height'));
 }
 
-function getColumnWidth(textLength: number) {
-  let text = ''
-  for (let i = 0; i < textLength; i++) {
-    text += 'a'
+const CELL_CHROME_WIDTH = 16 + 1
+const HEADER_CHROME_WIDTH = CELL_CHROME_WIDTH + 4 + 14 + 4 + 14
+
+function textWidth(charCount: number): number {
+  return context!.measureText('a'.repeat(Math.min(charCount, MAX_COLUMN_CHAR_WIDTH))).width
+}
+
+function getColumnWidth(column: QueryColumn): number {
+  return Math.max(
+    textWidth(column.maxCharWidthCount) + CELL_CHROME_WIDTH,
+    textWidth(column.name.length) + HEADER_CHROME_WIDTH,
+  )
+}
+
+function getCellHeight(text: string) {
+  let height = lineHeight;
+
+  for (let i = 0; i < text.length; i++) {
+    if (text.charAt(i) === '\n') {
+      height += lineHeight;
+    }
+  }
+  return height + 8 + 1; // +8 for padding, + 1 for bottom-border
+}
+
+function getRowHeight(cells: CellDisplay[]) {
+  let height = 0
+
+  for (const cell of cells) {
+    const cellHeight = getCellHeight(cell.text ?? 'a') + (cell.hiddenLines > 0 ? CAPPED_INDICATOR_HEIGHT : 0);
+    if (cellHeight > height) {
+      height = cellHeight;
+    }
   }
 
-  const metrics = context!.measureText(text);
-  // +8 for padding, + 1 for the right border, +12 for filter icon, +4 for gap, +14 for editing icon, +4 for gap
-  return metrics.width + 8 + 1 + 12 + 4 + 14 + 4;
+  return height;
 }
 
 let startIndex: number = 0;
 let endIndex: number = 0;
 
 let MIN_NUMBER_COLUMN_WIDTH = 24; // 2 characters
-const MAX_COLUMN_CHAR_WIDTH = 50
+const MAX_COLUMN_CHAR_WIDTH = 25
 let numberColumnWidth: number = MIN_NUMBER_COLUMN_WIDTH;
 let columnWidths: number[] = []
 let columnWidthsKey: string | null = null
 $: {
-  const key = result.columns.map((c) => c.name).join('\u0000')
-  if (key !== columnWidthsKey) {
+  const key = [font, ...result.columns.map((c) => c.name)].join('\u0000')
+  if (font !== '' && key !== columnWidthsKey) {
     columnWidthsKey = key
-    columnWidths = result.columns.map((c) => getColumnWidth(Math.min(Math.max(c.name.length, c.maxCharWidthCount), MAX_COLUMN_CHAR_WIDTH)))
+    columnWidths = result.columns.map(getColumnWidth)
   }
 }
 let totalWidth = 0
@@ -367,7 +435,7 @@ function handleResize(event: MouseEvent) {
   }}
 />
 
-<div class="font-mono text-xs hidden" bind:this={dummyElem}></div>
+<div class="pointer-events-none invisible absolute font-mono text-xs" bind:this={dummyElem}>a</div>
 
 <div bind:this={root} class="relative flex h-full w-full flex-col [--grid-line:color-mix(in_oklch,currentColor_10%,transparent)]" class:result-editing={editing}>
   <div class="flex h-7 shrink-0 items-center gap-2 border-b border-(--grid-line) px-3 text-xs">
@@ -377,7 +445,7 @@ function handleResize(event: MouseEvent) {
     {/if}
     <i class="ph ph-rows text-sm opacity-60"></i>
     <span class="tabular-nums opacity-70">
-      {pluralize(result.count, 'row')}
+      {result.hasMore ? `First ${result.count.toLocaleString()} rows` : pluralize(result.count, 'row')}
     </span>
     {#if result.filters.length > 0}
       <span class="flex min-w-0 items-center gap-1 text-primary">
@@ -410,127 +478,146 @@ function handleResize(event: MouseEvent) {
       </button>
     </div>
   </div>
-  <VirtualTable
-    let:item
-    let:index
-    bind:startIndex
-    bind:endIndex
-    items={items}
-    initialScrollLeft={scrollLeft}
-    initialScrollTop={scrollTop}
-    onBottomReached={() => {
-      console.log("onBottomReached")
-    }}
-    onScrolled={(scrollLeft_, scrollTop_) => {
-      scrollLeft = scrollLeft_;
-      scrollTop = scrollTop_;
-    }}
-  >
-    <div slot="header" class="flex items-stretch font-mono text-xs font-semibold" style:width="{totalWidth}px">
-      <div
-        class="border-r border-b border-(--grid-line) bg-(--tab-bar) px-1 py-1.5 whitespace-pre sticky left-0 z-10"
-        onmousedown={selectAll}
-        style:width="{numberColumnWidth}px"
-        style:min-width="{numberColumnWidth}px"
-        style:max-width="{numberColumnWidth}px"
-      >
-        &nbsp;
+  {#if lineHeight > 0}
+    <VirtualTable
+      let:item
+      let:index
+      bind:startIndex
+      bind:endIndex
+      items={items}
+      initialScrollLeft={scrollLeft}
+      initialScrollTop={scrollTop}
+      onBottomReached={() => {
+        console.log("onBottomReached")
+      }}
+      onScrolled={(scrollLeft_, scrollTop_) => {
+        scrollLeft = scrollLeft_;
+        scrollTop = scrollTop_;
+      }}
+    >
+      <div slot="header" class="flex items-stretch font-mono text-xs font-semibold" style:width="{totalWidth}px">
         <div
-          class="absolute top-0 bottom-0 -right-0.75 w-1.5 cursor-col-resize z-50"
-          onmousedown={(event) => {
-            event.stopPropagation()
-            startResizeNumberColumn()
-          }}
-        ></div>
-      </div>
-      {#each result.columns as column, colIndex (colIndex)}
-        <div
-          class="relative flex items-center gap-1 border-r border-b border-(--grid-line) px-2 py-1.5 {isColSelected(selection, colIndex)
-            ? 'bg-[color-mix(in_oklch,var(--color-primary)_18%,var(--tab-bar))]'
-            : 'bg-(--tab-bar)'}
-            {isTextSelectCell(textSelectCell, HEADER_ROW, colIndex) ? 'select-text cursor-text outline -outline-offset-1 outline-primary' : 'select-none'}"
-          data-text-select={isTextSelectCell(textSelectCell, HEADER_ROW, colIndex) ? '' : undefined}
-          onmousedown={(event) => startColSelection(event, colIndex)}
-          ondblclick={(event) => startTextSelect(event, HEADER_ROW, colIndex)}
-          onmouseenter={() => extendToCol(colIndex)}
-          style:width="{columnWidths[colIndex]}px"
-          style:min-width="{columnWidths[colIndex]}px"
-          style:max-width="{columnWidths[colIndex]}px"
+          class="border-r border-b border-(--grid-line) bg-(--tab-bar) px-1 py-1.5 whitespace-pre sticky left-0 z-10"
+          onmousedown={selectAll}
+          style:width="{numberColumnWidth}px"
+          style:min-width="{numberColumnWidth}px"
+          style:max-width="{numberColumnWidth}px"
         >
-          <div class="min-w-0 flex-1 truncate whitespace-pre">{column.name}</div>
-          <button
-            class="flex shrink-0 cursor-pointer items-center"
-            onmousedown={(event) => event.stopPropagation()}
-            ondblclick={(event) => event.stopPropagation()}
-            onclick={() => (filteringCol = colIndex)}
-          >
-            <i class="ph ph-funnel text-sm {filterOf(result.filters, column.name) ? 'text-primary' : 'opacity-40 hover:opacity-100'}"></i>
-          </button>
-          <button
-            class="flex shrink-0 cursor-pointer items-center"
-            onmousedown={(event) => event.stopPropagation()}
-            ondblclick={(event) => event.stopPropagation()}
-            onclick={() => cycleSort(colIndex)}
-          >
-            <i class="ph {SORT_ICONS[sortDirectionOf(result.sorts, column.name) ?? 'none']} text-sm"></i>
-          </button>
+          &nbsp;
           <div
             class="absolute top-0 bottom-0 -right-0.75 w-1.5 cursor-col-resize z-50"
             onmousedown={(event) => {
               event.stopPropagation()
-              startResize(colIndex)
+              startResizeNumberColumn()
             }}
           ></div>
         </div>
-      {/each}
-    </div>
-    <div class="group flex h-full items-stretch font-mono text-xs" style:width="{totalWidth}px">
-      <div
-        class="sticky left-0 z-10 flex items-center justify-end truncate border-r border-b border-(--grid-line) px-1 whitespace-pre tabular-nums {isRowSelected(selection, index)
-          ? 'bg-[color-mix(in_oklch,var(--color-primary)_18%,var(--tab-bar))]'
-          : 'bg-(--tab-bar)'}"
-        onmousedown={(event) => startRowSelection(event, index)}
-        onmouseenter={() => extendToRow(index)}
-        style:width="{numberColumnWidth}px"
-        style:min-width="{numberColumnWidth}px"
-        style:max-width="{numberColumnWidth}px"
-      >
-        <span class="truncate {isRowSelected(selection, index) ? 'opacity-90' : 'opacity-50'}">
-          {index + 1}
-        </span>
-      </div>
-      {#each result.columns as column, colIndex (colIndex)}
-        <div
-          class="
-            flex items-center border-r border-b border-(--grid-line) px-2 tabular-nums
-            {isCellSelected(selection, index, colIndex) ? 'bg-[color-mix(in_oklch,var(--color-primary)_22%,var(--tab-surface))]' : 'group-hover:bg-[color-mix(in_oklch,currentColor_6%,var(--tab-surface))]'}
-            {isTextSelectCell(textSelectCell, index, colIndex) ? 'select-text cursor-text outline -outline-offset-1 outline-primary' : 'select-none'}
-          "
-          data-text-select={isTextSelectCell(textSelectCell, index, colIndex) ? '' : undefined}
-          onmousedown={(event) => startCellSelection(event, index, colIndex)}
-          onmouseenter={() => extendToCell(index, colIndex)}
-          ondblclick={(event) => startTextSelect(event, index, colIndex)}
-          style:width="{columnWidths[colIndex]}px"
-          style:min-width="{columnWidths[colIndex]}px"
-          style:max-width="{columnWidths[colIndex]}px"
-        >
-          <div class="truncate whitespace-pre w-full">
-            {#if item.values[colIndex] === null}
-              <span class="italic opacity-40">NULL</span>
-            {:else}
-              {item.values[colIndex]}
-            {/if}
+        {#each result.columns as column, colIndex (colIndex)}
+          <div
+            class="relative flex items-center gap-1 border-r border-b border-(--grid-line) px-2 py-1.5 {isColSelected(selection, colIndex)
+              ? 'bg-[color-mix(in_oklch,var(--color-primary)_18%,var(--tab-bar))]'
+              : 'bg-(--tab-bar)'}
+              {isTextSelectCell(textSelectCell, HEADER_ROW, colIndex) ? 'select-text cursor-text outline -outline-offset-1 outline-primary' : 'select-none'}"
+            data-text-select={isTextSelectCell(textSelectCell, HEADER_ROW, colIndex) ? '' : undefined}
+            onmousedown={(event) => startColSelection(event, colIndex)}
+            ondblclick={(event) => startTextSelect(event, HEADER_ROW, colIndex)}
+            onmouseenter={() => extendToCol(colIndex)}
+            style:width="{columnWidths[colIndex]}px"
+            style:min-width="{columnWidths[colIndex]}px"
+            style:max-width="{columnWidths[colIndex]}px"
+          >
+            <div class="min-w-0 flex-1 truncate whitespace-pre">{column.name}</div>
+            <button
+              class="flex shrink-0 cursor-pointer items-center"
+              onmousedown={(event) => event.stopPropagation()}
+              ondblclick={(event) => event.stopPropagation()}
+              onclick={() => (filteringCol = colIndex)}
+            >
+              <i class="ph ph-funnel text-sm {filterOf(result.filters, column.name) ? 'text-primary' : 'opacity-40 hover:opacity-100'}"></i>
+            </button>
+            <button
+              class="flex shrink-0 cursor-pointer items-center"
+              onmousedown={(event) => event.stopPropagation()}
+              ondblclick={(event) => event.stopPropagation()}
+              onclick={() => cycleSort(colIndex)}
+            >
+              <i class="ph {SORT_ICONS[sortDirectionOf(result.sorts, column.name) ?? 'none']} text-sm"></i>
+            </button>
+            <div
+              class="absolute top-0 bottom-0 -right-0.75 w-1.5 cursor-col-resize z-50"
+              onmousedown={(event) => {
+                event.stopPropagation()
+                startResize(colIndex)
+              }}
+            ></div>
           </div>
+        {/each}
+      </div>
+      <div class="group flex h-full items-stretch font-mono text-xs" style:width="{totalWidth}px">
+        <div
+          class="sticky left-0 z-10 flex items-start justify-end truncate border-r border-b border-(--grid-line) px-1 py-1 whitespace-pre tabular-nums {isRowSelected(selection, index)
+            ? 'bg-[color-mix(in_oklch,var(--color-primary)_18%,var(--tab-bar))]'
+            : 'bg-(--tab-bar)'}"
+          onmousedown={(event) => startRowSelection(event, index)}
+          onmouseenter={() => extendToRow(index)}
+          style:width="{numberColumnWidth}px"
+          style:min-width="{numberColumnWidth}px"
+          style:max-width="{numberColumnWidth}px"
+        >
+          <span class="truncate {isRowSelected(selection, index) ? 'opacity-90' : 'opacity-50'}">
+            {index + 1}
+          </span>
         </div>
-      {/each}
-    </div>
-  </VirtualTable>
+        {#each result.columns as column, colIndex (colIndex)}
+          <div
+            class="
+              flex items-start border-r border-b border-(--grid-line) px-2 py-1 tabular-nums
+              {isCellSelected(selection, index, colIndex) ? 'bg-[color-mix(in_oklch,var(--color-primary)_22%,var(--tab-surface))]' : 'group-hover:bg-[color-mix(in_oklch,currentColor_6%,var(--tab-surface))]'}
+              {isTextSelectCell(textSelectCell, index, colIndex) ? 'select-text cursor-text outline -outline-offset-1 outline-primary' : 'select-none'}
+            "
+            data-text-select={isTextSelectCell(textSelectCell, index, colIndex) ? '' : undefined}
+            onmousedown={(event) => startCellSelection(event, index, colIndex)}
+            onmouseenter={() => extendToCell(index, colIndex)}
+            ondblclick={(event) => openCell(event, index, colIndex)}
+            style:width="{columnWidths[colIndex]}px"
+            style:min-width="{columnWidths[colIndex]}px"
+            style:max-width="{columnWidths[colIndex]}px"
+          >
+            <div class="w-full min-w-0">
+              <div class="truncate whitespace-pre w-full">
+                {#if item.values[colIndex] === null}
+                  <span class="italic opacity-40">NULL</span>
+                {:else}
+                  {item.values[colIndex]}
+                {/if}
+              </div>
+              {#if cellDisplays[index]?.[colIndex]?.hiddenLines}
+                {@const hiddenLines = cellDisplays[index][colIndex].hiddenLines}
+                <div class="flex h-3.5 items-center gap-0.5 truncate font-sans text-[10px] leading-none opacity-50">
+                  <i class="ph ph-dots-three shrink-0 text-xs"></i>
+                  {hiddenLines.toLocaleString()} more {hiddenLines === 1 ? 'line' : 'lines'}
+                </div>
+              {/if}
+            </div>
+          </div>
+        {/each}
+      </div>
+    </VirtualTable>
+  {/if}
   {#if filteringCol !== null}
     <ColumnFilterDialog
       column={result.columns[filteringCol]}
       filter={filterOf(result.filters, result.columns[filteringCol].name)}
       onapply={(filter) => setFilter(filter, result.columns[filteringCol!].name)}
       onclose={() => (filteringCol = null)}
+    />
+  {/if}
+  {#if fullTextCell !== null}
+    {@const cell = fullTextCell}
+    <CellTextDialog
+      columnName={result.columns[cell.col].name}
+      text={formatValue(result.rows[cell.row].values[cell.col]) ?? ''}
+      onclose={() => (fullTextCell = null)}
     />
   {/if}
   {#if editingCell !== null}

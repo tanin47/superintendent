@@ -39,4 +39,29 @@ export interface QueryResult {
   type: QueryResultType
   filters: Filter[]
   sorts: Sort[]
+  hasMore?: boolean
+}
+
+export type PostgresSslMode = 'disable' | 'prefer' | 'require' | 'verify-full'
+
+export interface PostgresConnectionConfig {
+  host: string
+  port: number
+  database: string
+  user: string
+  password: string
+  ssl: PostgresSslMode
+}
+
+export interface DatabaseTableInfo {
+  schema: string
+  name: string
+  kind: 'table' | 'view'
+  columns: {name: string, tpe: ColumnType}[]
+}
+
+export interface DatabaseQueryResult {
+  columns: QueryColumn[]
+  rows: QueryRow[]
+  hasMore: boolean
 }
