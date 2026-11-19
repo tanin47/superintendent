@@ -181,7 +181,7 @@
   });
 </script>
 
-<div class="flex h-full w-full flex-col">
+<div class="flex h-full w-full flex-col" data-testid="query-tab">
   <div class="flex shrink-0 items-center gap-1 border-b border-base-300 px-2 py-1">
     <div class="dropdown shrink-0">
       <div tabindex="0" role="button" class="btn btn-ghost btn-xs gap-1 font-normal" title="Where this query runs">

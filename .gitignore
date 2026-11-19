@@ -4,3 +4,4 @@
 /.webpack
 .DS_Store
 .wdio/session/
+.wdio/exports/

@@ -56,6 +56,9 @@ app.whenReady().then(() => {
       if (!event.sender.isDestroyed()) event.sender.send('job-progress', jobId, done)
     }));
   ipcMain.handle('choose-csv-path', async (event, name: string) => {
+    // End-to-end tests can't drive the native save dialog, so they pass a directory to export into instead.
+    const e2eExportDir = app.commandLine.getSwitchValue('e2e-export-dir');
+    if (e2eExportDir) return path.join(e2eExportDir, `${name}.csv`);
     const window = BrowserWindow.fromWebContents(event.sender);
     const options = {
       defaultPath: path.join(app.getPath('downloads'), `${name}.csv`),
