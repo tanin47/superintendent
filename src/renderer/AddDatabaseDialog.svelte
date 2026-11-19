@@ -212,13 +212,22 @@
 
       <div class="grid grid-cols-2 gap-2">
         {#each ENGINE_ORDER as option (option)}
+          {@const supported = ENGINES[option].supported}
           <button
-            class="flex cursor-pointer items-start gap-3 rounded-box border border-base-content/10 bg-base-200 p-3 text-left hover:border-info hover:bg-base-300"
+            class="flex items-start gap-3 rounded-box border border-base-content/10 bg-base-200 p-3 text-left {supported
+              ? 'cursor-pointer hover:border-info hover:bg-base-300'
+              : 'cursor-not-allowed opacity-50'}"
+            disabled={!supported}
             onclick={() => chooseEngine(option)}
           >
-            <i class="ph {ENGINES[option].icon} mt-0.5 text-2xl text-info"></i>
-            <span class="flex min-w-0 flex-col gap-0.5">
-              <span class="text-sm font-semibold">{ENGINES[option].label}</span>
+            <i class="ph {ENGINES[option].icon} mt-0.5 text-2xl {supported ? 'text-info' : ''}"></i>
+            <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span class="flex items-center gap-2 text-sm font-semibold">
+                {ENGINES[option].label}
+                {#if !supported}
+                  <span class="badge badge-xs badge-ghost font-normal">Coming soon</span>
+                {/if}
+              </span>
               <span class="text-xs opacity-60">{ENGINES[option].description}</span>
             </span>
           </button>

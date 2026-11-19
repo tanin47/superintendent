@@ -1,17 +1,17 @@
-import type { ColumnType, DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresSslMode, PostgresTableRef, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort } from '../common/types';
+import type { ColumnType, DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresSource, PostgresSslMode, PostgresTableRef, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort } from '../common/types';
 import { getRandomName } from '../database/randomName';
 import { queries } from './queryStore.svelte';
 import { csvTables, saveCsvTable } from './tableStore.svelte';
 
 export type DatabaseEngine = 'postgresql' | 'mysql' | 'snowflake' | 'clickhouse';
 
-export type EngineInfo = { label: string; icon: string; description: string; port: number | null; urlScheme: string | null };
+export type EngineInfo = { label: string; icon: string; description: string; port: number | null; urlScheme: string | null; supported: boolean };
 
 export const ENGINES: Record<DatabaseEngine, EngineInfo> = {
-  postgresql: { label: 'PostgreSQL', icon: 'ph-database', description: 'Also Supabase, Neon and CockroachDB', port: 5432, urlScheme: 'postgres' },
-  mysql: { label: 'MySQL', icon: 'ph-database', description: 'Also MariaDB and PlanetScale', port: 3306, urlScheme: 'mysql' },
-  snowflake: { label: 'Snowflake', icon: 'ph-snowflake', description: 'Cloud data warehouse', port: null, urlScheme: null },
-  clickhouse: { label: 'ClickHouse', icon: 'ph-lightning', description: 'Self-hosted or ClickHouse Cloud', port: 8443, urlScheme: 'https' },
+  postgresql: { label: 'PostgreSQL', icon: 'ph-database', description: 'Also Supabase, Neon and CockroachDB', port: 5432, urlScheme: 'postgres', supported: true },
+  mysql: { label: 'MySQL', icon: 'ph-database', description: 'Also MariaDB and PlanetScale', port: 3306, urlScheme: 'mysql', supported: false },
+  snowflake: { label: 'Snowflake', icon: 'ph-snowflake', description: 'Cloud data warehouse', port: null, urlScheme: null, supported: false },
+  clickhouse: { label: 'ClickHouse', icon: 'ph-lightning', description: 'Self-hosted or ClickHouse Cloud', port: 8443, urlScheme: 'https', supported: false },
 };
 
 export type ConnectionConfig = {
@@ -46,8 +46,6 @@ export type Database = {
 
 export const DATABASE_HUES = [250, 25, 150, 195, 340];
 
-const col = (name: string, tpe: ColumnType): ColumnSpec => ({ name, tpe });
-
 export const databases = $state<Database[]>([]);
 
 export function findDatabase(name: string | null): Database | undefined {
@@ -58,23 +56,9 @@ export function nextDatabaseHue(): number {
   return DATABASE_HUES.find((hue) => !databases.some((database) => database.hue === hue)) ?? DATABASE_HUES[0];
 }
 
-function requireConnectionFields(config: ConnectionConfig): void {
-  const missing = config.engine === 'snowflake'
-    ? [!config.account && 'account', !config.user && 'user']
-    : [!config.host && 'host', !config.port && 'port'];
-  const fields = missing.filter(Boolean);
-  if (fields.length > 0) throw new Error(`Missing ${fields.join(' and ')}.`);
-  if (/invalid|fail/i.test(config.host + config.account)) {
-    throw new Error(`could not connect to ${config.host || config.account}: connection refused\n\nCheck the host and port, and that the database accepts connections from this computer.`);
-  }
+function requireSupportedEngine(engine: DatabaseEngine): void {
+  if (!ENGINES[engine].supported) throw new Error(`${ENGINES[engine].label} isn't supported yet.`);
 }
-
-const SERVER_VERSIONS: Record<DatabaseEngine, string> = {
-  postgresql: 'PostgreSQL 17.2',
-  mysql: 'MySQL 8.4.3',
-  snowflake: 'Snowflake 9.1.0',
-  clickhouse: 'ClickHouse 25.3',
-};
 
 function toPostgresConnection(config: ConnectionConfig): PostgresConnectionConfig {
   const port = Number(config.port);
@@ -159,36 +143,18 @@ function pluralizeTables(count: number): string {
 }
 
 export async function testConnection(config: ConnectionConfig): Promise<string> {
-  if (config.engine === 'postgresql') {
-    const tables = await loadPostgresTables(toPostgresConnection(config));
-    return `Connected · ${pluralizeTables(tables.length)}`;
-  }
-  await delay(800);
-  requireConnectionFields(config);
-  return `Connected · ${SERVER_VERSIONS[config.engine]}`;
+  requireSupportedEngine(config.engine);
+  const tables = await loadPostgresTables(toPostgresConnection(config));
+  return `Connected · ${pluralizeTables(tables.length)}`;
 }
 
 export async function addDatabase(config: ConnectionConfig): Promise<void> {
   if (findDatabase(config.name)) throw new Error(`A database named "${config.name}" already exists.`);
-  if (config.engine === 'postgresql') {
-    const connection = toPostgresConnection(config);
-    const tables = toDatabaseTables(await loadPostgresTables(connection));
-    if (findDatabase(config.name)) throw new Error(`A database named "${config.name}" already exists.`);
-    databases.push({ name: config.name, engine: config.engine, hue: config.hue, tables, queries: [], connection });
-    return;
-  }
-  await delay(900);
-  requireConnectionFields(config);
-  databases.push({
-    name: config.name,
-    engine: config.engine,
-    hue: config.hue,
-    tables: [
-      { name: 'users', rowCount: 150, columns: [col('id', 'bigint'), col('name', 'varchar'), col('email', 'varchar'), col('created_at', 'timestamp')] },
-      { name: 'orders', rowCount: 300, columns: [col('id', 'bigint'), col('customer_id', 'bigint'), col('total', 'double'), col('status', 'varchar'), col('ordered_at', 'timestamp')] },
-    ],
-    queries: [],
-  });
+  requireSupportedEngine(config.engine);
+  const connection = toPostgresConnection(config);
+  const tables = toDatabaseTables(await loadPostgresTables(connection));
+  if (findDatabase(config.name)) throw new Error(`A database named "${config.name}" already exists.`);
+  databases.push({ name: config.name, engine: config.engine, hue: config.hue, tables, queries: [], connection });
 }
 
 export function disconnectDatabase(name: string): void {
@@ -514,14 +480,38 @@ export async function downloadToWorkspace(
   database: string,
   result: QueryResult,
   name: string,
+  replace: boolean,
   onprogress: (done: number) => void,
   signal?: AbortSignal,
 ): Promise<QueryResult> {
-  const rows = result.rows;
-  await transfer(rows.length, onprogress, signal);
-  mockData.set(mockKey(null, name), { sql: `SELECT * FROM ${name}`, columns: result.columns, rows });
-  saveCsvTable(name, result.columns.map((column) => column.name), { database, name: result.name, downloadedAt: new Date() });
-  return buildResult(null, name, mockData.get(mockKey(null, name))!, [], []);
+  const db = findDatabase(database);
+  const remote = remoteSources.get(mockKey(database, result.name));
+  if (!db?.connection || !remote) throw new Error(`${database}.${result.name} can't be downloaded.`);
+  const source: PostgresSource = remote.kind === 'table' ? { kind: 'table', table: remote.table } : { kind: 'query', sql: remote.sql };
+
+  const jobId = crypto.randomUUID();
+  const unsubscribe = window.electron.onDownloadProgress(jobId, onprogress);
+  const cancel = (): void => void window.electron.cancelDownload(jobId);
+  signal?.addEventListener('abort', cancel);
+  try {
+    const downloaded = await window.electron.postgresDownload(
+      jobId,
+      $state.snapshot(db.connection),
+      source,
+      $state.snapshot(result.filters),
+      $state.snapshot(result.sorts),
+      name,
+      replace,
+    );
+    mockData.delete(mockKey(null, name));
+    saveCsvTable(downloaded.name, downloaded.columns.map((column) => column.name), { database, name: result.name, downloadedAt: new Date() });
+    return downloaded;
+  } catch (error) {
+    throw cleanIpcError(error);
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+    unsubscribe();
+  }
 }
 
 export async function exportCsv(result: QueryResult, onprogress: (done: number) => void, signal?: AbortSignal): Promise<string> {

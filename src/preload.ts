@@ -1,6 +1,6 @@
-import { contextBridge, ipcRenderer, webUtils } from 'electron';
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { CsvImportOptions } from './common/csv';
-import type {DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresTableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort} from "./common/types";
+import type {DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort} from "./common/types";
 
 const versions = {
   node: (): string => process.versions.node,
@@ -32,6 +32,16 @@ const electron = {
     ipcRenderer.invoke('postgres-update-cell', connection, table, column, rowId, value),
   postgresViewTable: (connection: PostgresConnectionConfig, table: PostgresTableRef, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> =>
     ipcRenderer.invoke('postgres-view-table', connection, table, filters, sorts, offset),
+  postgresDownload: (jobId: string, connection: PostgresConnectionConfig, source: PostgresSource, filters: Filter[], sorts: Sort[], table: string, replace: boolean): Promise<QueryResult> =>
+    ipcRenderer.invoke('postgres-download', jobId, connection, source, filters, sorts, table, replace),
+  cancelDownload: (jobId: string): Promise<void> => ipcRenderer.invoke('cancel-download', jobId),
+  onDownloadProgress: (jobId: string, callback: (done: number) => void): (() => void) => {
+    const listener = (_event: IpcRendererEvent, id: string, done: number): void => {
+      if (id === jobId) callback(done);
+    };
+    ipcRenderer.on('download-progress', listener);
+    return () => ipcRenderer.off('download-progress', listener);
+  },
 };
 
 contextBridge.exposeInMainWorld('versions', versions);

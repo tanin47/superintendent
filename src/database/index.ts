@@ -1,10 +1,10 @@
 import {MessageEvent, MessagePortMain} from 'electron';
-import {DuckDBArrayType, DuckDBConnection, DuckDBInstance, DuckDBResultReader, DuckDBTypeId} from "@duckdb/node-api";
+import {DuckDBAppender, DuckDBArrayType, DuckDBConnection, DuckDBInstance, DuckDBResultReader, DuckDBTimestampValue, DuckDBTypeId, timestampValue} from "@duckdb/node-api";
 import type {CsvImportOptions} from "../common/csv";
 import * as fs from "node:fs";
 import {Parser} from "csv-parse";
 import {getRandomName} from "./randomName";
-import {ColumnType, Filter, FilterOp, QueryColumn, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort} from "../common/types";
+import {ColumnType, Filter, FilterOp, PostgresConnectionConfig, PostgresSource, QueryColumn, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort} from "../common/types";
 import * as path from "node:path";
 import * as postgres from "./postgres";
 
@@ -64,6 +64,12 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
       break
     case 'postgres.updateCell':
       await reply(data.id, () => postgres.updateCell(data.params))
+      break
+    case 'postgres.download':
+      await reply(data.id, () => downloadPostgres(data.id, data.params))
+      break
+    case 'cancelDownload':
+      await reply(data.id, async () => { downloads.get(data.params.jobId)?.abort(); return null })
       break
     default:
       await reply(data.id, async () => {
@@ -486,4 +492,150 @@ function sanitizeName(name: string): string {
   if (sanitized === '') { sanitized = 'empty' }
 
   return sanitized
+}
+
+const downloads = new Map<string, AbortController>()
+
+const DUCKDB_TYPES: Record<ColumnType, string> = {
+  bigint: 'BIGINT',
+  double: 'DOUBLE',
+  boolean: 'BOOLEAN',
+  timestamp: 'TIMESTAMP',
+  varchar: 'VARCHAR',
+}
+
+function uniqueColumnNames(names: string[]): string[] {
+  const taken = new Set<string>(['rowid'])
+  return names.map((name) => {
+    let candidate = name
+    for (let suffix = 2; taken.has(candidate.toLowerCase()); suffix++) candidate = `${name}_${suffix}`
+    taken.add(candidate.toLowerCase())
+    return candidate
+  })
+}
+
+const POSTGRES_TIMESTAMP = /^(\d{4,})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,6}))?)?(?:([+-])(\d{2})(?::(\d{2}))?(?::(\d{2}))?)?( BC)?$/
+
+// The result grid reads timestamps as JS Dates, which can't hold infinity, so it becomes NULL.
+function parsePostgresTimestamp(text: string): DuckDBTimestampValue | null {
+  if (text === 'infinity' || text === '-infinity') return null
+  const match = POSTGRES_TIMESTAMP.exec(text)
+  if (!match) throw new Error(`Unable to read the timestamp "${text}"`)
+  const [, year, month, day, hour = '0', minute = '0', second = '0', fraction = '', sign, offsetHour = '0', offsetMinute = '0', offsetSecond = '0', bc] = match
+  const date = new Date(0)
+  date.setUTCFullYear(bc ? 1 - Number(year) : Number(year), Number(month) - 1, Number(day))
+  date.setUTCHours(Number(hour), Number(minute), Number(second), 0)
+  const offsetSeconds = (Number(offsetHour) * 3600 + Number(offsetMinute) * 60 + Number(offsetSecond)) * (sign === '-' ? -1 : 1)
+  const micros = BigInt(date.getTime() - offsetSeconds * 1000) * 1000n + BigInt(fraction.padEnd(6, '0'))
+  return timestampValue(micros)
+}
+
+function appendPostgresText(appender: DuckDBAppender, tpe: ColumnType, text: string | null): void {
+  if (text === null) {
+    appender.appendNull()
+    return
+  }
+  switch (tpe) {
+    case 'bigint':
+      appender.appendBigInt(BigInt(text))
+      break
+    case 'double':
+      appender.appendDouble(Number(text))
+      break
+    case 'boolean':
+      appender.appendBoolean(text === 't')
+      break
+    case 'timestamp': {
+      const value = parsePostgresTimestamp(text)
+      if (value === null) appender.appendNull()
+      else appender.appendTimestamp(value)
+      break
+    }
+    default:
+      appender.appendVarchar(text)
+  }
+}
+
+async function downloadPostgres(requestId: number, {jobId, connection: postgresConnection, source, filters, sorts, table, replace}: {
+  jobId: string
+  connection: PostgresConnectionConfig
+  source: PostgresSource
+  filters: Filter[]
+  sorts: Sort[]
+  table: string
+  replace: boolean
+}): Promise<QueryResult> {
+  const controller = new AbortController()
+  downloads.set(jobId, controller)
+  // A separate connection keeps the download's appends and transaction apart from queries run in the meantime.
+  const downloadConnection = await instance!.connect()
+  const stagingTable = `__super_download_${jobId.replace(/[^a-zA-Z0-9]/g, '_')}`
+  let appender: DuckDBAppender | null = null
+  let types: ColumnType[] = []
+  let done = 0
+
+  try {
+    if (!replace && await tableExists(downloadConnection, table)) {
+      throw new Error(`A Workspace table or query is already named "${table}".`)
+    }
+
+    await postgres.streamRows({
+      connection: postgresConnection,
+      source,
+      filters,
+      sorts,
+      signal: controller.signal,
+      onColumns: async (columns) => {
+        types = columns.map((column) => column.tpe)
+        const names = uniqueColumnNames(columns.map((column) => column.name))
+        const definitions = columns.map((column, index) => `${quoteIdentifier(names[index])} ${DUCKDB_TYPES[column.tpe]}`)
+        await downloadConnection.run(`CREATE TABLE ${quoteIdentifier(stagingTable)} (${definitions.join(', ')})`)
+        appender = await downloadConnection.createAppender(stagingTable)
+      },
+      onRows: async (rows) => {
+        for (const row of rows) {
+          types.forEach((tpe, index) => appendPostgresText(appender!, tpe, row[index]))
+          appender!.endRow()
+        }
+        appender!.flushSync()
+        done += rows.length
+        port!.postMessage({id: requestId, progress: done})
+      },
+    })
+
+    appender!.closeSync()
+    appender = null
+
+    await downloadConnection.run('BEGIN TRANSACTION')
+    try {
+      if (replace) {
+        await downloadConnection.run(`DROP TABLE IF EXISTS ${quoteIdentifier(table)}`)
+      } else if (await tableExists(downloadConnection, table)) {
+        throw new Error(`A Workspace table or query is already named "${table}".`)
+      }
+      await downloadConnection.run(`ALTER TABLE ${quoteIdentifier(stagingTable)} RENAME TO ${quoteIdentifier(table)}`)
+      await downloadConnection.run('COMMIT')
+    } catch (error) {
+      await downloadConnection.run('ROLLBACK').catch(() => undefined)
+      throw error
+    }
+  } catch (error) {
+    try {
+      (appender as DuckDBAppender | null)?.closeSync()
+    } catch (closeError) {
+      console.error('Failed to close the appender', closeError)
+    }
+    await downloadConnection.run(`DROP TABLE IF EXISTS ${quoteIdentifier(stagingTable)}`).catch((dropError) => console.error('Failed to drop the staging table', dropError))
+    throw error
+  } finally {
+    downloads.delete(jobId)
+    downloadConnection.closeSync()
+  }
+
+  return await queryAllFromTable(table, 'csv', [], [])
+}
+
+async function tableExists(conn: DuckDBConnection, table: string): Promise<boolean> {
+  const reader = await conn.runAndReadAll('SELECT 1 FROM information_schema.tables WHERE lower(table_name) = lower($1)', [table])
+  return reader.currentRowCount > 0
 }
