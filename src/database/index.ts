@@ -4,7 +4,7 @@ import type {CsvImportOptions} from "../common/csv";
 import * as fs from "node:fs";
 import {Parser} from "csv-parse";
 import {getRandomName} from "./randomName";
-import {ColumnType, Filter, FilterOp, QueryColumn, QueryResult, QueryResultType, QueryRow, Sort} from "../common/types";
+import {ColumnType, Filter, FilterOp, QueryColumn, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort} from "../common/types";
 import * as path from "node:path";
 import * as postgres from "./postgres";
 
@@ -61,6 +61,9 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
       break
     case 'postgres.viewTable':
       await reply(data.id, () => postgres.viewTable(data.params))
+      break
+    case 'postgres.updateCell':
+      await reply(data.id, () => postgres.updateCell(data.params))
       break
     default:
       await reply(data.id, async () => {
@@ -148,10 +151,10 @@ async function renameTable({from, to}: {from: string, to: string}): Promise<null
   return null
 }
 
-async function updateCell({table, column, rowId, value}: {table: string, column: string, rowId: string, value: string | null}): Promise<null> {
+async function updateCell({table, column, rowId, value}: {table: string, column: string, rowId: QueryRowId, value: string | null}): Promise<null> {
   await connection!.run(
     `UPDATE ${quoteIdentifier(table)} SET ${quoteIdentifier(column)} = $1 WHERE rowid = $2`,
-    [value, rowId],
+    [value, rowId.rowid],
   )
   return null
 }
@@ -209,7 +212,7 @@ function buildFilteredSql(table: string, filters: Filter[]): {sql: string, value
 function toQueryRows(reader: DuckDBResultReader): QueryRow[] {
   const columnNames = reader.columnNames().filter((name) => name !== ROW_ID_COLUMN)
   return reader.getRowObjectsJS().map((row) => ({
-    rowId: String(row[ROW_ID_COLUMN]),
+    rowId: {rowid: String(row[ROW_ID_COLUMN])},
     values: columnNames.map((name) => row[name] as QueryRow['values'][number]),
   }))
 }

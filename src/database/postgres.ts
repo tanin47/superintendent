@@ -1,6 +1,6 @@
 import {Client, types, type ClientConfig, type FieldDef} from 'pg'
 import Cursor from 'pg-cursor'
-import type {ColumnType, DatabaseQueryResult, DatabaseTableInfo, Filter, FilterOp, PostgresConnectionConfig, PostgresTableRef, QueryColumn, QueryRow, Sort} from '../common/types'
+import type {ColumnType, DatabaseQueryResult, DatabaseTableInfo, Filter, FilterOp, PostgresConnectionConfig, PostgresTableRef, QueryColumn, QueryRow, QueryRowId, Sort} from '../common/types'
 
 const MAX_ROW_INITIAL_LOAD = 1000
 const MAX_ROW_LOAD_MORE = 10000
@@ -83,6 +83,8 @@ function toClientConfig(config: PostgresConnectionConfig, ssl: ClientConfig['ssl
     password: config.password,
     ssl,
     connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
+    // Timestamps are shown and edited in UTC, so a timestamptz typed into the editor must be read as UTC too.
+    options: '-c TimeZone=UTC',
   }
 }
 
@@ -258,12 +260,36 @@ function buildTableCountStatement(table: PostgresTableRef, filters: Filter[]): S
 // Postgres returns rows in no particular order without ORDER BY, so unsorted table views order by the whole row to keep
 // pages fetched with OFFSET from overlapping or skipping rows. The "C" collation makes the order independent of locale.
 // It's (t.*)::text rather than t::text because a bare t means the column t when the table has a column with that name.
-function buildTableStatement(table: PostgresTableRef, filters: Filter[], sorts: Sort[], page: Page | null = null): Statement {
+// The key columns are selected again as text after the table's own columns. Text works as a query parameter for any
+// column type, so the row id can later identify the row in an UPDATE without depending on how values were parsed.
+function buildTableStatement(table: PostgresTableRef, keyColumns: string[], filters: Filter[], sorts: Sort[], page: Page | null = null): Statement {
   const values: (string | number)[] = []
+  const keys = keyColumns.map((column) => `, t.${quoteIdentifier(column)}::text`).join('')
   const where = buildWhereClause(filters, 't', values)
   const orderBy = sorts.length > 0 ? buildOrderByClause(sorts, 't') : ' ORDER BY (t.*)::text COLLATE "C"'
   const limit = buildLimitClause(page, values)
-  return {text: `SELECT * FROM ${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)} AS t${where}${orderBy}${limit}`, values}
+  return {text: `SELECT t.*${keys} FROM ${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)} AS t${where}${orderBy}${limit}`, values}
+}
+
+// A unique index identifies a row only when none of its columns can be NULL, because a unique index allows many NULLs.
+// Partial and expression indexes are skipped as well. The primary key wins; otherwise the narrowest unique index does.
+async function findKeyColumns(client: Client, table: PostgresTableRef): Promise<string[] | null> {
+  const result = await client.query<{columns: string[]}>(`
+    SELECT array_agg(a.attname::text ORDER BY k.ord) AS columns
+    FROM pg_index i
+    CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY AS k(attnum, ord)
+    JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
+    WHERE i.indrelid = $1::regclass
+      AND (i.indisprimary OR i.indisunique)
+      AND i.indisvalid
+      AND i.indpred IS NULL
+      AND i.indexprs IS NULL
+    GROUP BY i.indexrelid, i.indisprimary
+    HAVING bool_and(a.attnotnull)
+    ORDER BY i.indisprimary DESC, count(*), i.indexrelid
+    LIMIT 1
+  `, [`${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)}`])
+  return result.rows[0]?.columns ?? null
 }
 
 async function countRows(client: Client, statement: Statement): Promise<number | null> {
@@ -276,24 +302,24 @@ async function countRows(client: Client, statement: Statement): Promise<number |
   }
 }
 
+type Prepared = {statement: Statement, countStatement: Statement | null, keyColumns: string[] | null}
+
 async function execute(
   connection: PostgresConnectionConfig,
-  statement: Statement,
+  prepare: (client: Client) => Promise<Prepared>,
   maxRows: number,
-  firstRowId: number,
-  countStatement: Statement | null,
+  offset: number,
 ): Promise<DatabaseQueryResult> {
   return withClient(connection, async (client) => {
+    const {statement, countStatement, keyColumns} = await prepare(client)
     const cursor = client.query(new Cursor(statement.text, statement.values, {rowMode: 'array', types: typeParsers}))
-    const {rows: rawRows, fields} = await readCursor(cursor, maxRows + 1)
+    const {rows: rawRows, fields: allFields} = await readCursor(cursor, maxRows + 1)
     const hasMore = rawRows.length > maxRows
     await cursor.close()
-    const count = !hasMore ? firstRowId - 1 + rawRows.length : countStatement !== null && fields.length > 0 ? await countRows(client, countStatement) : null
+    const count = !hasMore ? offset + rawRows.length : countStatement !== null && allFields.length > 0 ? await countRows(client, countStatement) : null
 
-    const rows: QueryRow[] = rawRows.slice(0, maxRows).map((row, index) => ({
-      rowId: String(firstRowId + index),
-      values: row.map(toDisplayValue),
-    }))
+    const fields = allFields.slice(0, allFields.length - (keyColumns?.length ?? 0))
+    const rows = rawRows.slice(0, maxRows).map((row) => toQueryRow(row, fields.length, keyColumns))
 
     const columns: QueryColumn[] = fields.map((field, colIndex) => {
       const tpe = toColumnType(field.dataTypeID)
@@ -306,8 +332,15 @@ async function execute(
       }
     })
 
-    return {columns, rows, hasMore, count}
+    return {columns, rows, hasMore, count, keyColumns}
   })
+}
+
+function toQueryRow(row: unknown[], fieldCount: number, keyColumns: string[] | null): QueryRow {
+  return {
+    rowId: keyColumns === null ? null : Object.fromEntries(keyColumns.map((column, index) => [column, row[fieldCount + index]])),
+    values: row.slice(0, fieldCount).map(toDisplayValue),
+  }
 }
 
 function pageAt(offset: number): {page: Page, maxRows: number} {
@@ -324,9 +357,11 @@ export async function runQuery({connection, sql, filters = [], sorts = [], offse
   offset?: number
 }): Promise<DatabaseQueryResult> {
   const {page, maxRows} = pageAt(offset)
-  const statement = buildStatement(sql, filters, sorts, page.offset === 0 ? null : page)
-  const countStatement = page.offset === 0 ? buildCountStatement(sql, filters) : null
-  return execute(connection, statement, maxRows, page.offset + 1, countStatement)
+  return execute(connection, async () => ({
+    statement: buildStatement(sql, filters, sorts, page.offset === 0 ? null : page),
+    countStatement: page.offset === 0 ? buildCountStatement(sql, filters) : null,
+    keyColumns: null,
+  }), maxRows, page.offset)
 }
 
 export async function viewTable({connection, table, filters = [], sorts = [], offset = 0}: {
@@ -337,6 +372,45 @@ export async function viewTable({connection, table, filters = [], sorts = [], of
   offset?: number
 }): Promise<DatabaseQueryResult> {
   const {page, maxRows} = pageAt(offset)
-  const countStatement = page.offset === 0 ? buildTableCountStatement(table, filters) : null
-  return execute(connection, buildTableStatement(table, filters, sorts, page), maxRows, page.offset + 1, countStatement)
+  return execute(connection, async (client) => {
+    const keyColumns = await findKeyColumns(client, table)
+    return {
+      statement: buildTableStatement(table, keyColumns ?? [], filters, sorts, page),
+      countStatement: page.offset === 0 ? buildTableCountStatement(table, filters) : null,
+      keyColumns,
+    }
+  }, maxRows, page.offset)
+}
+
+export async function updateCell({connection, table, column, rowId, value}: {
+  connection: PostgresConnectionConfig
+  table: PostgresTableRef
+  column: string
+  rowId: QueryRowId
+  value: string | null
+}): Promise<QueryRow> {
+  const keyColumns = Object.keys(rowId)
+  if (keyColumns.length === 0) throw new Error('This row can\'t be edited because its table has no primary key or unique index.')
+
+  const where = keyColumns.map((key, index) => `t.${quoteIdentifier(key)} = $${index + 2}`).join(' AND ')
+  const keys = keyColumns.map((key) => `, t.${quoteIdentifier(key)}::text`).join('')
+  const text = `UPDATE ${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)} AS t SET ${quoteIdentifier(column)} = $1 WHERE ${where} RETURNING t.*${keys}`
+  const values = [value, ...keyColumns.map((key) => rowId[key])]
+
+  return withClient(connection, async (client) => {
+    await client.query('BEGIN')
+    try {
+      const result = await client.query<unknown[]>({text, values, rowMode: 'array', types: typeParsers})
+      if (result.rows.length !== 1) {
+        throw new Error(result.rows.length === 0
+          ? 'The row no longer exists. It may have been changed or deleted since it was loaded.'
+          : `The update matched ${result.rows.length} rows instead of one, so it was rolled back.`)
+      }
+      await client.query('COMMIT')
+      return toQueryRow(result.rows[0], result.fields.length - keyColumns.length, keyColumns)
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined)
+      throw error
+    }
+  })
 }
