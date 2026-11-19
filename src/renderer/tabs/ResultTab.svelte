@@ -9,6 +9,7 @@ import CellTextDialog from "../CellTextDialog.svelte";
 import TransferDialog from "../TransferDialog.svelte";
 import SourceChip from "../SourceChip.svelte";
 import {isDatabaseTable, isMockResult, loadMoreStoreResult, requeryStoreResult, updateStoreCell} from "../databaseStore.svelte";
+import {markDirty} from "../workspaceStore.svelte";
 
 export let result: QueryResult
 export let database: string | null = null
@@ -60,6 +61,7 @@ async function updateCell(row: number, col: number, value: string | null) {
   }
 
   await window.electron.updateCell(base.name, column, rowId, value)
+  markDirty()
   await requery(base.filters, base.sorts)
 }
 let errorMessage: string | null = null

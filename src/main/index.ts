@@ -1,8 +1,8 @@
-import {app, BrowserWindow, dialog, ipcMain, shell} from 'electron';
+import {app, BrowserWindow, dialog, ipcMain, Menu, shell, type MenuItemConstructorOptions} from 'electron';
 import * as path from 'node:path';
 import {DatabaseApi} from "./databaseApi";
 import type {CsvImportOptions} from "../common/csv";
-import type {CsvExportSource, Filter, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResultType, QueryRowId, Sort} from "../common/types";
+import type {CsvExportSource, Filter, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResultType, QueryRowId, Sort, WorkspaceManifest} from "../common/types";
 
 // Injected by @electron-forge/plugin-webpack, named after the "main_window" entry point
 declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
@@ -30,6 +30,36 @@ const createWindow = (): void => {
 ipcMain.on('get-preload-path', (e) => {
   e.returnValue = MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY;
 });
+
+const WORKSPACE_EXTENSION = 'superdb';
+const WORKSPACE_FILTERS = [{name: 'Super workspace', extensions: [WORKSPACE_EXTENSION]}];
+
+function sendWorkspaceCommand(command: 'open' | 'save' | 'save-as'): void {
+  const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+  window?.webContents.send('workspace-command', command);
+}
+
+function buildMenu(): Menu {
+  const isMac = process.platform === 'darwin';
+  const template: MenuItemConstructorOptions[] = [
+    ...(isMac ? [{role: 'appMenu'} as MenuItemConstructorOptions] : []),
+    {
+      label: 'File',
+      submenu: [
+        {label: 'Open Workspace…', accelerator: 'CmdOrCtrl+O', click: () => sendWorkspaceCommand('open')},
+        {type: 'separator'},
+        {label: 'Save Workspace', accelerator: 'CmdOrCtrl+S', click: () => sendWorkspaceCommand('save')},
+        {label: 'Save Workspace As…', accelerator: 'CmdOrCtrl+Shift+S', click: () => sendWorkspaceCommand('save-as')},
+        {type: 'separator'},
+        isMac ? {role: 'close'} : {role: 'quit'},
+      ],
+    },
+    {role: 'editMenu'},
+    {role: 'viewMenu'},
+    {role: 'windowMenu'},
+  ];
+  return Menu.buildFromTemplate(template);
+}
 
 async function initializeDatabaseApi(): Promise<void> {
   await databaseApi.initialize()
@@ -71,10 +101,44 @@ app.whenReady().then(() => {
     databaseApi.exportCsv(jobId, source, filters, sorts, filePath, (done) => {
       if (!event.sender.isDestroyed()) event.sender.send('job-progress', jobId, done)
     }));
+  ipcMain.handle('choose-workspace-save-path', async (event, name: string) => {
+    // End-to-end tests can't drive the native file dialogs, so they pass the workspace file to use instead.
+    const e2eWorkspaceFile = app.commandLine.getSwitchValue('e2e-workspace-file');
+    if (e2eWorkspaceFile) return e2eWorkspaceFile;
+    const window = BrowserWindow.fromWebContents(event.sender);
+    const options = {
+      defaultPath: path.join(app.getPath('documents'), `${name}.${WORKSPACE_EXTENSION}`),
+      filters: WORKSPACE_FILTERS,
+    };
+    const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
+    return result.canceled || !result.filePath ? null : result.filePath;
+  });
+  ipcMain.handle('choose-workspace-open-path', async (event) => {
+    const e2eWorkspaceFile = app.commandLine.getSwitchValue('e2e-workspace-file');
+    if (e2eWorkspaceFile) return e2eWorkspaceFile;
+    const window = BrowserWindow.fromWebContents(event.sender);
+    const options: Electron.OpenDialogOptions = {properties: ['openFile'], filters: WORKSPACE_FILTERS};
+    const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
+    return result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0];
+  });
+  ipcMain.handle('save-workspace', (_event, filePath: string, manifest: WorkspaceManifest) => databaseApi.saveWorkspace(filePath, manifest));
+  ipcMain.handle('load-workspace', (_event, filePath: string) => databaseApi.loadWorkspace(filePath));
+  ipcMain.on('set-workspace-state', (event, filePath: string | null, dirty: boolean) => {
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (!window) return;
+    const name = filePath ? path.basename(filePath) : 'Workspace';
+    const unsaved = dirty && process.platform !== 'darwin' ? '• ' : '';
+    window.setTitle(`${unsaved}${name} — Superintendent`);
+    if (process.platform === 'darwin') {
+      window.setRepresentedFilename(filePath ?? '');
+      window.setDocumentEdited(dirty);
+    }
+  });
   ipcMain.handle('show-item-in-folder', (_event, filePath: string) => shell.showItemInFolder(filePath));
   ipcMain.handle('cancel-job', (_event, jobId: string) => databaseApi.cancelJob(jobId));
   ipcMain.handle('postgres-load-tables', (_event, connection: PostgresConnectionConfig) => databaseApi.postgresLoadTables(connection));
   ipcMain.handle('query-table', (_event, table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]) => databaseApi.queryTable(table, type, filters, sorts));
+  Menu.setApplicationMenu(buildMenu());
   createWindow();
 
   app.on('activate', () => {

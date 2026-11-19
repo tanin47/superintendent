@@ -4,7 +4,7 @@ import type {CsvImportOptions} from "../common/csv";
 import * as fs from "node:fs";
 import {Parser} from "csv-parse";
 import {getRandomName} from "./randomName";
-import {ColumnType, CsvExportResult, CsvExportSource, Filter, FilterOp, PostgresConnectionConfig, PostgresSource, QueryColumn, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort} from "../common/types";
+import {ColumnType, CsvExportResult, CsvExportSource, Filter, FilterOp, PostgresConnectionConfig, PostgresSource, QueryColumn, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, WORKSPACE_FILE_VERSION, WorkspaceManifest} from "../common/types";
 import * as path from "node:path";
 import * as postgres from "./postgres";
 
@@ -70,6 +70,12 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
       break
     case 'exportCsv':
       await reply(data.id, () => exportCsv(data.id, data.params))
+      break
+    case 'saveWorkspace':
+      await reply(data.id, () => saveWorkspace(data.params))
+      break
+    case 'loadWorkspace':
+      await reply(data.id, () => loadWorkspace(data.params))
       break
     case 'cancelJob':
       await reply(data.id, async () => { jobs.get(data.params.jobId)?.abort(); return null })
@@ -149,6 +155,97 @@ async function importCsv(options: CsvImportOptions): Promise<QueryResult> {
 
 const MAX_ROW_INITIAL_LOAD = 1000
 const MAX_ROW_LOAD_MORE = 10000
+
+const WORKSPACE_ALIAS = 'super_workspace_file'
+const WORKSPACE_SCHEMA = 'super_workspace'
+
+function workspaceTableNames(manifest: WorkspaceManifest): string[] {
+  return [...manifest.tables.map((table) => table.name), ...manifest.queries.map((query) => query.name)]
+}
+
+async function currentDatabase(): Promise<string> {
+  const reader = await connection!.runAndReadAll('SELECT current_database()')
+  return String(reader.getRows()[0][0])
+}
+
+async function saveWorkspace({path: filePath, manifest}: {path: string, manifest: WorkspaceManifest}): Promise<null> {
+  const tempPath = `${filePath}.tmp`
+  const memory = quoteIdentifier(await currentDatabase())
+  const ws = quoteIdentifier(WORKSPACE_ALIAS)
+  fs.rmSync(tempPath, {force: true})
+  fs.rmSync(`${tempPath}.wal`, {force: true})
+  await connection!.run(`DETACH DATABASE IF EXISTS ${ws}`)
+  await connection!.run(`ATTACH ${quoteString(tempPath)} AS ${ws}`)
+  try {
+    for (const name of workspaceTableNames(manifest)) {
+      await connection!.run(`CREATE TABLE ${ws}.main.${quoteIdentifier(name)} AS SELECT * FROM ${memory}.main.${quoteIdentifier(name)}`)
+    }
+    await connection!.run(`CREATE SCHEMA ${ws}.${WORKSPACE_SCHEMA}`)
+    await connection!.run(`CREATE TABLE ${ws}.${WORKSPACE_SCHEMA}.manifest (manifest VARCHAR)`)
+    await connection!.run(`INSERT INTO ${ws}.${WORKSPACE_SCHEMA}.manifest VALUES ($1)`, [JSON.stringify(manifest)])
+    await connection!.run(`DETACH DATABASE ${ws}`)
+    fs.renameSync(tempPath, filePath)
+  } catch (error) {
+    await connection!.run(`DETACH DATABASE IF EXISTS ${ws}`)
+    fs.rmSync(tempPath, {force: true})
+    fs.rmSync(`${tempPath}.wal`, {force: true})
+    throw error
+  }
+  return null
+}
+
+async function loadWorkspace({path: filePath}: {path: string}): Promise<WorkspaceManifest> {
+  if (!fs.existsSync(filePath)) throw new Error(`${filePath} doesn't exist.`)
+  const memory = quoteIdentifier(await currentDatabase())
+  const ws = quoteIdentifier(WORKSPACE_ALIAS)
+  await connection!.run(`DETACH DATABASE IF EXISTS ${ws}`)
+  try {
+    await connection!.run(`ATTACH ${quoteString(filePath)} AS ${ws} (READ_ONLY)`)
+  } catch (error) {
+    console.error(error)
+    throw new Error(`${filePath} isn't a Superintendent workspace file.`)
+  }
+  try {
+    const manifest = await readWorkspaceManifest(filePath)
+    const existing = await connection!.runAndReadAll(
+      `SELECT table_name FROM duckdb_tables() WHERE database_name = current_database() AND schema_name = 'main'`,
+    )
+    await connection!.run('BEGIN TRANSACTION')
+    try {
+      for (const [name] of existing.getRows()) {
+        await connection!.run(`DROP TABLE ${memory}.main.${quoteIdentifier(String(name))}`)
+      }
+      for (const name of workspaceTableNames(manifest)) {
+        await connection!.run(`CREATE TABLE ${memory}.main.${quoteIdentifier(name)} AS SELECT * FROM ${ws}.main.${quoteIdentifier(name)}`)
+      }
+      await connection!.run('COMMIT')
+    } catch (error) {
+      await connection!.run('ROLLBACK')
+      throw error
+    }
+    return manifest
+  } finally {
+    await connection!.run(`DETACH DATABASE IF EXISTS ${ws}`)
+  }
+}
+
+async function readWorkspaceManifest(filePath: string): Promise<WorkspaceManifest> {
+  let manifest: WorkspaceManifest
+  try {
+    const reader = await connection!.runAndReadAll(`SELECT manifest FROM ${quoteIdentifier(WORKSPACE_ALIAS)}.${WORKSPACE_SCHEMA}.manifest`)
+    manifest = JSON.parse(String(reader.getRows()[0][0]))
+  } catch (error) {
+    console.error(error)
+    throw new Error(`${filePath} isn't a Superintendent workspace file.`)
+  }
+  if (typeof manifest.version !== 'number' || !Array.isArray(manifest.tables) || !Array.isArray(manifest.queries)) {
+    throw new Error(`${filePath} isn't a Superintendent workspace file.`)
+  }
+  if (manifest.version > WORKSPACE_FILE_VERSION) {
+    throw new Error(`${filePath} was saved by a newer version of Superintendent. Please update Superintendent to open it.`)
+  }
+  return manifest
+}
 
 async function deleteTable({name}: {name: string}): Promise<null> {
   await connection!.run(`DROP TABLE ${quoteIdentifier(name)}`)

@@ -5,3 +5,4 @@
 .DS_Store
 .wdio/session/
 .wdio/exports/
+.wdio/workspaces/
