@@ -61,6 +61,8 @@ export interface PostgresTableRef {
   name: string
 }
 
+export type PostgresSource = {kind: 'query', sql: string} | {kind: 'table', table: PostgresTableRef}
+
 export interface DatabaseTableInfo {
   schema: string
   name: string

@@ -1,6 +1,6 @@
 import {Client, types, type ClientConfig, type FieldDef} from 'pg'
 import Cursor from 'pg-cursor'
-import type {ColumnType, DatabaseQueryResult, DatabaseTableInfo, Filter, FilterOp, PostgresConnectionConfig, PostgresTableRef, QueryColumn, QueryRow, QueryRowId, Sort} from '../common/types'
+import type {ColumnType, DatabaseQueryResult, DatabaseTableInfo, Filter, FilterOp, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryColumn, QueryRow, QueryRowId, Sort} from '../common/types'
 
 const MAX_ROW_INITIAL_LOAD = 1000
 const MAX_ROW_LOAD_MORE = 10000
@@ -21,7 +21,7 @@ const OID = {
   interval: 1186,
 }
 
-function toColumnType(oid: number): ColumnType {
+export function toColumnType(oid: number): ColumnType {
   switch (oid) {
     case OID.int2:
     case OID.int4:
@@ -84,7 +84,8 @@ function toClientConfig(config: PostgresConnectionConfig, ssl: ClientConfig['ssl
     ssl,
     connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
     // Timestamps are shown and edited in UTC, so a timestamptz typed into the editor must be read as UTC too.
-    options: '-c TimeZone=UTC',
+    // Downloads parse dates and timestamps from text, which needs the ISO output format.
+    options: '-c TimeZone=UTC -c DateStyle=ISO',
   }
 }
 
@@ -110,19 +111,25 @@ async function connect(config: PostgresConnectionConfig): Promise<Client> {
   throw new Error('Unable to connect')
 }
 
-async function withClient<T>(config: PostgresConnectionConfig, fn: (client: Client) => Promise<T>): Promise<T> {
+async function withClient<T>(config: PostgresConnectionConfig, fn: (client: Client) => Promise<T>, signal?: AbortSignal): Promise<T> {
   let client: Client
   try {
     client = await connect(config)
   } catch (error) {
     throw describeError(error)
   }
+  let ending: Promise<void> | null = null
+  const end = (): Promise<void> => (ending ??= client.end())
+  const abort = (): void => void end().catch(() => undefined)
+  signal?.addEventListener('abort', abort)
   try {
+    if (signal?.aborted) throw new Error('Canceled')
     return await fn(client)
   } catch (error) {
-    throw describeError(error)
+    throw signal?.aborted ? new Error('Canceled') : describeError(error)
   } finally {
-    await client.end().catch((error) => console.error('Failed to close the Postgres connection', error))
+    signal?.removeEventListener('abort', abort)
+    await end().catch((error) => console.error('Failed to close the Postgres connection', error))
   }
 }
 
@@ -413,4 +420,45 @@ export async function updateCell({connection, table, column, rowId, value}: {
       throw error
     }
   })
+}
+
+const STREAM_BATCH_SIZE = 5000
+
+const rawTextParsers = {
+  getTypeParser(): (value: string) => string {
+    return (value) => value
+  },
+}
+
+export type StreamColumn = {name: string, tpe: ColumnType}
+
+export async function streamRows({connection, source, filters, sorts, signal, onColumns, onRows}: {
+  connection: PostgresConnectionConfig
+  source: PostgresSource
+  filters: Filter[]
+  sorts: Sort[]
+  signal: AbortSignal
+  onColumns: (columns: StreamColumn[]) => Promise<void>
+  onRows: (rows: (string | null)[][]) => Promise<void>
+}): Promise<void> {
+  const statement = source.kind === 'table'
+    ? buildTableStatement(source.table, [], filters, sorts)
+    : buildStatement(source.sql, filters, sorts)
+  await withClient(connection, async (client) => {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
+    const cursor = client.query(new Cursor(statement.text, statement.values, {rowMode: 'array', types: rawTextParsers}))
+    let columnsSent = false
+    while (true) {
+      const {rows, fields} = await readCursor(cursor, STREAM_BATCH_SIZE)
+      if (signal.aborted) throw new Error('Canceled')
+      if (!columnsSent) {
+        await onColumns(fields.map((field) => ({name: field.name, tpe: toColumnType(field.dataTypeID)})))
+        columnsSent = true
+      }
+      if (rows.length === 0) break
+      await onRows(rows as (string | null)[][])
+    }
+    await cursor.close()
+    await client.query('COMMIT')
+  }, signal)
 }

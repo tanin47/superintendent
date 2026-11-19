@@ -1,9 +1,9 @@
 import {MessageChannelMain, MessagePortMain, utilityProcess, UtilityProcess} from 'electron';
 import * as path from 'node:path';
 import type {CsvImportOptions} from '../common/csv';
-import type {DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresTableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort} from "../common/types";
+import type {DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort} from "../common/types";
 
-type Pending = { resolve: (value: any) => void; reject: (reason: Error) => void }
+type Pending = { resolve: (value: any) => void; reject: (reason: Error) => void; onProgress?: (done: number) => void }
 
 export class DatabaseApi {
   private channel: MessageChannelMain | null = null
@@ -11,10 +11,10 @@ export class DatabaseApi {
   private requestId: number = 0
   private waitResult: Map<number, Pending> = new Map()
 
-  async makeRequest<T>(method: string, params: object | null = null, port: MessagePortMain | null = null): Promise<T> {
+  async makeRequest<T>(method: string, params: object | null = null, port: MessagePortMain | null = null, onProgress?: (done: number) => void): Promise<T> {
     const id = this.requestId++
     const promise = new Promise<T>((resolve, reject) => {
-      this.waitResult.set(id, {resolve, reject})
+      this.waitResult.set(id, {resolve, reject, onProgress})
     })
     console.log(`Invoke method:${method}, id:${id}`, params)
     this.databaseProcess!.postMessage({id, method, params}, port ? [port] : undefined)
@@ -29,6 +29,10 @@ export class DatabaseApi {
     this.channel.port2.on('message', (e) => {
       const pending = this.waitResult.get(e.data.id)
       if (!pending) { return }
+      if (e.data.progress !== undefined) {
+        pending.onProgress?.(e.data.progress)
+        return
+      }
       this.waitResult.delete(e.data.id)
       if (e.data.error) {
         pending.reject(new Error(e.data.error))
@@ -82,5 +86,22 @@ export class DatabaseApi {
 
   async postgresRunQuery(connection: PostgresConnectionConfig, sql: string, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> {
     return await this.makeRequest('postgres.runQuery', {connection, sql, filters, sorts, offset})
+  }
+
+  async postgresDownload(
+    jobId: string,
+    connection: PostgresConnectionConfig,
+    source: PostgresSource,
+    filters: Filter[],
+    sorts: Sort[],
+    table: string,
+    replace: boolean,
+    onProgress: (done: number) => void,
+  ): Promise<QueryResult> {
+    return await this.makeRequest('postgres.download', {jobId, connection, source, filters, sorts, table, replace}, null, onProgress)
+  }
+
+  async cancelDownload(jobId: string): Promise<void> {
+    await this.makeRequest('cancelDownload', {jobId})
   }
 }

@@ -367,7 +367,7 @@
         {#each csvTables as table (table.name)}
           <li>
             <div class="group min-w-0 cursor-pointer pr-1" title={describeTable(table)} onclick={() => openCsv(table.name)}>
-              <i class="ph {table.origin ? 'ph-cloud-arrow-down' : 'ph-table'} shrink-0 text-base text-success"></i>
+              <i class="ph ph-file-csv shrink-0 text-base text-success"></i>
               <span class="min-w-0 flex-1 truncate">{table.name}</span>
               {@render itemMenuTrigger('table', table.name)}
             </div>

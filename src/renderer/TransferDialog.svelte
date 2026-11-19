@@ -21,17 +21,31 @@
 
   const source = untrack(() => result);
 
-  let name = $state(source.name);
+  const previous = csvTables.find((table) => table.origin?.database === database && table.origin?.name === source.name);
+
+  function uniqueTableName(base: string): string {
+    const taken = (candidate: string) =>
+      csvTables.some((table) => table.name === candidate) || queries.some((query) => query.name === candidate);
+    if (!taken(base)) return base;
+    let suffix = 2;
+    while (taken(`${base}_${suffix}`)) suffix++;
+    return `${base}_${suffix}`;
+  }
+
+  let target = $state<'new' | 'replace'>(previous ? 'replace' : 'new');
+  let newName = $state(uniqueTableName(source.name));
+  let replaceName = $state(previous?.name ?? csvTables[0]?.name ?? '');
   let running = $state(false);
   let done = $state(0);
   let savedPath = $state<string | null>(null);
   let errorMessage = $state<string | null>(null);
   let controller: AbortController | null = null;
 
-  const takenByQuery = $derived(queries.some((query) => query.name === name.trim()));
-  const replacing = $derived(csvTables.some((table) => table.name === name.trim()));
+  const name = $derived(target === 'new' ? newName.trim() : replaceName);
+  const takenByQuery = $derived(target === 'new' && queries.some((query) => query.name === name));
+  const takenByTable = $derived(target === 'new' && csvTables.some((table) => table.name === name));
   const canStart = $derived(
-    !running && savedPath === null && (mode === 'export' || (name.trim() !== '' && !takenByQuery)),
+    !running && savedPath === null && (mode === 'export' || (name !== '' && !takenByQuery && !takenByTable)),
   );
 
   let dialog: HTMLDialogElement;
@@ -74,7 +88,7 @@
       if (mode === 'export') {
         savedPath = await exportCsv(source, (count) => (done = count), signal);
       } else {
-        const downloaded = await downloadToWorkspace(database!, source, name.trim(), (count) => (done = count), signal);
+        const downloaded = await downloadToWorkspace(database!, source, name, target === 'replace', (count) => (done = count), signal);
         bottomTabs.open('result', downloaded.name, downloaded);
         running = false;
         close();
@@ -126,13 +140,32 @@
 
     {#if mode === 'download'}
       <label class="flex flex-col gap-1 text-xs">
-        <span class="opacity-70">Workspace table name</span>
-        <input class="input input-sm w-full" bind:value={name} disabled={running} />
+        <span class="opacity-70">Download as</span>
+        <select class="select select-sm w-full" bind:value={target} disabled={running}>
+          <option value="new">A new table</option>
+          <option value="replace" disabled={csvTables.length === 0}>Replace an existing table</option>
+        </select>
       </label>
-      {#if takenByQuery}
-        <p class="-mt-2 text-xs text-error">A Workspace query is already named "{name.trim()}".</p>
-      {:else if replacing}
-        <p class="-mt-2 text-xs text-warning">This replaces the Workspace table "{name.trim()}".</p>
+      {#if target === 'new'}
+        <label class="flex flex-col gap-1 text-xs">
+          <span class="opacity-70">Workspace table name</span>
+          <input class="input input-sm w-full" bind:value={newName} disabled={running} />
+        </label>
+        {#if takenByQuery}
+          <p class="-mt-2 text-xs text-error">A Workspace query is already named "{name}".</p>
+        {:else if takenByTable}
+          <p class="-mt-2 text-xs text-error">A Workspace table is already named "{name}". Choose a new name or replace it.</p>
+        {/if}
+      {:else}
+        <label class="flex flex-col gap-1 text-xs">
+          <span class="opacity-70">Workspace table to replace</span>
+          <select class="select select-sm w-full" bind:value={replaceName} disabled={running}>
+            {#each csvTables as table (table.name)}
+              <option value={table.name}>{table.name}</option>
+            {/each}
+          </select>
+        </label>
+        <p class="-mt-2 text-xs text-warning">All rows in "{name}" will be replaced.</p>
       {/if}
     {/if}
 
