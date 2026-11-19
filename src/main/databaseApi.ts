@@ -1,7 +1,7 @@
 import {MessageChannelMain, MessagePortMain, utilityProcess, UtilityProcess} from 'electron';
 import * as path from 'node:path';
 import type {CsvImportOptions} from '../common/csv';
-import type {DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresTableRef, QueryResult, QueryResultType, QueryRow, Sort} from "../common/types";
+import type {DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresTableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort} from "../common/types";
 
 type Pending = { resolve: (value: any) => void; reject: (reason: Error) => void }
 
@@ -52,7 +52,7 @@ export class DatabaseApi {
     await this.makeRequest('renameTable', {from, to})
   }
 
-  async updateCell(table: string, column: string, rowId: string, value: string | null): Promise<void> {
+  async updateCell(table: string, column: string, rowId: QueryRowId, value: string | null): Promise<void> {
     await this.makeRequest('updateCell', {table, column, rowId, value})
   }
 
@@ -66,6 +66,10 @@ export class DatabaseApi {
 
   async loadMore(table: string, filters: Filter[], sorts: Sort[], offset: number): Promise<QueryRow[]> {
     return await this.makeRequest('loadMore', {table, filters, sorts, offset})
+  }
+
+  async postgresUpdateCell(connection: PostgresConnectionConfig, table: PostgresTableRef, column: string, rowId: QueryRowId, value: string | null): Promise<QueryRow> {
+    return await this.makeRequest('postgres.updateCell', {connection, table, column, rowId, value})
   }
 
   async postgresViewTable(connection: PostgresConnectionConfig, table: PostgresTableRef, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> {

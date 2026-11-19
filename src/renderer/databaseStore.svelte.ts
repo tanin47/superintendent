@@ -1,4 +1,4 @@
-import type { ColumnType, DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresSslMode, PostgresTableRef, QueryColumn, QueryResult, QueryRow, Sort } from '../common/types';
+import type { ColumnType, DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresSslMode, PostgresTableRef, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort } from '../common/types';
 import { getRandomName } from '../database/randomName';
 import { queries } from './queryStore.svelte';
 import { csvTables, saveCsvTable } from './tableStore.svelte';
@@ -136,7 +136,18 @@ function fetchPostgres(db: Database, source: RemoteSource, filters: Filter[], so
 async function runPostgres(db: Database, name: string, source: RemoteSource, filters: Filter[], sorts: Sort[], signal?: AbortSignal): Promise<QueryResult> {
   const result = await abortable(fetchPostgres(db, source, filters, sorts, 0), signal);
   remoteSources.set(mockKey(db.name, name), source);
-  return { name, sql: source.sql, columns: result.columns, rows: result.rows, count: result.count ?? result.rows.length, hasMore: result.hasMore, type: 'query', filters, sorts };
+  return {
+    name,
+    sql: source.sql,
+    columns: result.columns,
+    rows: result.rows,
+    count: result.count ?? result.rows.length,
+    hasMore: result.hasMore,
+    keyColumns: result.keyColumns,
+    type: 'query',
+    filters,
+    sorts,
+  };
 }
 
 function quoteIdentifier(name: string): string {
@@ -262,7 +273,7 @@ type MockData = { sql: string; columns: QueryColumn[]; rows: QueryRow[] };
 function generate(table: string, sql: string, specs: ColumnSpec[], count: number): MockData {
   const random = seeded(hash(`${table}\u0000${sql}`));
   const rows: QueryRow[] = Array.from({ length: count }, (_, index) => ({
-    rowId: String(index + 1),
+    rowId: null,
     values: specs.map((spec) => mockValue(table, spec, index, random)),
   }));
   const columns = specs.map((spec, colIndex) => ({
@@ -423,6 +434,19 @@ export async function runDatabaseQuery(database: string, sql: string, queryName:
   mockData.set(mockKey(database, name), data);
   saveDatabaseQuery(db, name, sql, columns);
   return buildResult(database, name, data, [], []);
+}
+
+export function isDatabaseTable(database: string | null, name: string): boolean {
+  return remoteSources.get(mockKey(database, name))?.kind === 'table';
+}
+
+export function updateStoreCell(database: string | null, name: string, column: string, rowId: QueryRowId, value: string | null): Promise<QueryRow> | null {
+  const source = remoteSources.get(mockKey(database, name));
+  const db = findDatabase(database);
+  if (source?.kind !== 'table' || !db?.connection) return null;
+  return window.electron.postgresUpdateCell($state.snapshot(db.connection), source.table, column, rowId, value).catch((error: unknown) => {
+    throw cleanIpcError(error);
+  });
 }
 
 export function loadMoreStoreResult(database: string | null, result: QueryResult, filters: Filter[], sorts: Sort[]): Promise<DatabaseQueryResult> | null {

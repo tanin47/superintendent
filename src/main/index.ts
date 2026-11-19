@@ -1,7 +1,7 @@
 import {app, BrowserWindow, ipcMain} from 'electron';
 import {DatabaseApi} from "./databaseApi";
 import type {CsvImportOptions} from "../common/csv";
-import type {Filter, PostgresConnectionConfig, PostgresTableRef, QueryResultType, Sort} from "../common/types";
+import type {Filter, PostgresConnectionConfig, PostgresTableRef, QueryResultType, QueryRowId, Sort} from "../common/types";
 
 // Injected by @electron-forge/plugin-webpack, named after the "main_window" entry point
 declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
@@ -39,13 +39,15 @@ app.whenReady().then(() => {
   ipcMain.handle('import-csv', (_event, options: CsvImportOptions) => databaseApi.importCsv(options));
   ipcMain.handle('delete-table', (_event, name: string) => databaseApi.deleteTable(name));
   ipcMain.handle('rename-table', (_event, from: string, to: string) => databaseApi.renameTable(from, to));
-  ipcMain.handle('update-cell', (_event, table: string, column: string, rowId: string, value: string | null) =>
+  ipcMain.handle('update-cell', (_event, table: string, column: string, rowId: QueryRowId, value: string | null) =>
     databaseApi.updateCell(table, column, rowId, value));
   ipcMain.handle('run-query', (_event, sql: string, replaceTableName: string | null) => databaseApi.runQuery(sql, replaceTableName));
   ipcMain.handle('load-more', (_event, table: string, filters: Filter[], sorts: Sort[], offset: number) =>
     databaseApi.loadMore(table, filters, sorts, offset));
   ipcMain.handle('postgres-run-query', (_event, connection: PostgresConnectionConfig, sql: string, filters: Filter[], sorts: Sort[], offset: number) =>
     databaseApi.postgresRunQuery(connection, sql, filters, sorts, offset));
+  ipcMain.handle('postgres-update-cell', (_event, connection: PostgresConnectionConfig, table: PostgresTableRef, column: string, rowId: QueryRowId, value: string | null) =>
+    databaseApi.postgresUpdateCell(connection, table, column, rowId, value));
   ipcMain.handle('postgres-view-table', (_event, connection: PostgresConnectionConfig, table: PostgresTableRef, filters: Filter[], sorts: Sort[], offset: number) =>
     databaseApi.postgresViewTable(connection, table, filters, sorts, offset));
   ipcMain.handle('postgres-load-tables', (_event, connection: PostgresConnectionConfig) => databaseApi.postgresLoadTables(connection));

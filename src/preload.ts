@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { CsvImportOptions } from './common/csv';
-import type {DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresTableRef, QueryResult, QueryResultType, QueryRow, Sort} from "./common/types";
+import type {DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresTableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort} from "./common/types";
 
 const versions = {
   node: (): string => process.versions.node,
@@ -16,7 +16,7 @@ const electron = {
   importCsv: (options: CsvImportOptions): Promise<QueryResult> => ipcRenderer.invoke('import-csv', options),
   deleteTable: (name: string): Promise<void> => ipcRenderer.invoke('delete-table', name),
   renameTable: (from: string, to: string): Promise<void> => ipcRenderer.invoke('rename-table', from, to),
-  updateCell: (table: string, column: string, rowId: string, value: string | null): Promise<void> =>
+  updateCell: (table: string, column: string, rowId: QueryRowId, value: string | null): Promise<void> =>
     ipcRenderer.invoke('update-cell', table, column, rowId, value),
   runQuery: (sql: string, replaceTableName: string | null): Promise<QueryResult> =>
     ipcRenderer.invoke('run-query', sql, replaceTableName),
@@ -28,6 +28,8 @@ const electron = {
     ipcRenderer.invoke('postgres-load-tables', connection),
   postgresRunQuery: (connection: PostgresConnectionConfig, sql: string, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> =>
     ipcRenderer.invoke('postgres-run-query', connection, sql, filters, sorts, offset),
+  postgresUpdateCell: (connection: PostgresConnectionConfig, table: PostgresTableRef, column: string, rowId: QueryRowId, value: string | null): Promise<QueryRow> =>
+    ipcRenderer.invoke('postgres-update-cell', connection, table, column, rowId, value),
   postgresViewTable: (connection: PostgresConnectionConfig, table: PostgresTableRef, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> =>
     ipcRenderer.invoke('postgres-view-table', connection, table, filters, sorts, offset),
 };

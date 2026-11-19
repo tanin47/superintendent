@@ -8,8 +8,10 @@ export interface QueryColumn {
   tpe: ColumnType
 }
 
+export type QueryRowId = {[column: string]: any}
+
 export interface QueryRow {
-  rowId: string
+  rowId: QueryRowId | null
   values: Array<string | number | Date>
 }
 
@@ -40,6 +42,7 @@ export interface QueryResult {
   filters: Filter[]
   sorts: Sort[]
   hasMore?: boolean
+  keyColumns?: string[] | null
 }
 
 export type PostgresSslMode = 'disable' | 'prefer' | 'require' | 'verify-full'
@@ -70,4 +73,5 @@ export interface DatabaseQueryResult {
   rows: QueryRow[]
   hasMore: boolean
   count: number | null
+  keyColumns: string[] | null
 }

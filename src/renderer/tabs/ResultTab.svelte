@@ -8,7 +8,7 @@ import CellEditDialog from "../CellEditDialog.svelte";
 import CellTextDialog from "../CellTextDialog.svelte";
 import TransferDialog from "../TransferDialog.svelte";
 import SourceChip from "../SourceChip.svelte";
-import {isMockResult, loadMoreStoreResult, requeryStoreResult} from "../databaseStore.svelte";
+import {isDatabaseTable, isMockResult, loadMoreStoreResult, requeryStoreResult, updateStoreCell} from "../databaseStore.svelte";
 
 export let result: QueryResult
 export let database: string | null = null
@@ -31,13 +31,36 @@ let selection: Selection | null = null
 let loading = false
 let editing = false
 
-$: if (result.type !== 'csv') editing = false
+let isEditableTable = false
+let canEdit = false
+$: isEditableTable = isDatabaseTable(database, result.name)
+$: canEdit = isEditableTable ? result.keyColumns != null : result.type === 'csv' && !isMockResult(database, result.name)
+$: if (!canEdit) editing = false
+
+let isQueryResult = false
+$: isQueryResult = !isEditableTable && result.type === 'query' && !isMockResult(database, result.name)
+
+const NO_KEY_MESSAGE = 'This table has no primary key or unique index on NOT NULL columns, so its rows can\'t be identified for editing.'
+const QUERY_RESULT_MESSAGE = 'A query result can\'t be edited. Open the table from the left panel to edit its rows.'
 
 let editingCell: {row: number, col: number} | null = null
 
 async function updateCell(row: number, col: number, value: string | null) {
-  await window.electron.updateCell(result.name, result.columns[col].name, result.rows[row].rowId, value)
-  await requery(result.filters, result.sorts)
+  const base = result
+  const rowId = base.rows[row].rowId
+  if (rowId === null) throw new Error(NO_KEY_MESSAGE)
+  const column = base.columns[col].name
+
+  const remote = updateStoreCell(database, base.name, column, rowId, value)
+  if (remote) {
+    const updated = await remote
+    if (result !== base) return
+    onchange({...base, rows: base.rows.map((existing, index) => index === row ? updated : existing)})
+    return
+  }
+
+  await window.electron.updateCell(base.name, column, rowId, value)
+  await requery(base.filters, base.sorts)
 }
 let errorMessage: string | null = null
 
@@ -500,13 +523,16 @@ function handleResize(event: MouseEvent) {
       <span class="min-w-0 truncate text-error" title={errorMessage}>{errorMessage}</span>
     {/if}
     <div class="ml-auto -mr-2 flex items-center gap-1">
-      {#if result.type === 'csv' && !isMockResult(database, result.name)}
-        <button
-          class="btn btn-xs {editing ? 'btn-warning' : 'btn-ghost'}"
-          onclick={() => (editing = !editing)}
-        >
-          <i class="ph {editing ? 'ph-check' : 'ph-pencil-simple'} text-sm"></i>{editing ? 'Done editing' : 'Edit'}
-        </button>
+      {#if isEditableTable || canEdit || isQueryResult}
+        <span title={canEdit ? undefined : isQueryResult ? QUERY_RESULT_MESSAGE : NO_KEY_MESSAGE}>
+          <button
+            class="btn btn-xs {editing ? 'btn-warning' : 'btn-ghost'}"
+            disabled={!canEdit}
+            onclick={() => (editing = !editing)}
+          >
+            <i class="ph {editing ? 'ph-check' : 'ph-pencil-simple'} text-sm"></i>{editing ? 'Done editing' : 'Edit'}
+          </button>
+        </span>
       {/if}
       {#if database !== null}
         <button class="btn btn-ghost btn-xs" onclick={() => (transferMode = 'download')}>
