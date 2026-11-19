@@ -1,7 +1,7 @@
 import {MessageChannelMain, MessagePortMain, utilityProcess, UtilityProcess} from 'electron';
 import * as path from 'node:path';
 import type {CsvImportOptions} from '../common/csv';
-import type {DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort} from "../common/types";
+import type {CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort} from "../common/types";
 
 type Pending = { resolve: (value: any) => void; reject: (reason: Error) => void; onProgress?: (done: number) => void }
 
@@ -101,7 +101,18 @@ export class DatabaseApi {
     return await this.makeRequest('postgres.download', {jobId, connection, source, filters, sorts, table, replace}, null, onProgress)
   }
 
-  async cancelDownload(jobId: string): Promise<void> {
-    await this.makeRequest('cancelDownload', {jobId})
+  async exportCsv(
+    jobId: string,
+    source: CsvExportSource,
+    filters: Filter[],
+    sorts: Sort[],
+    path: string,
+    onProgress: (done: number) => void,
+  ): Promise<CsvExportResult> {
+    return await this.makeRequest('exportCsv', {jobId, source, filters, sorts, path}, null, onProgress)
+  }
+
+  async cancelJob(jobId: string): Promise<void> {
+    await this.makeRequest('cancelJob', {jobId})
   }
 }

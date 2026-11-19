@@ -2,7 +2,7 @@
   import { onMount, untrack } from 'svelte';
   import type { QueryResult } from '../common/types';
   import SourceChip from './SourceChip.svelte';
-  import { downloadToWorkspace, exportCsv } from './databaseStore.svelte';
+  import { chooseCsvPath, downloadToWorkspace, exportCsv } from './databaseStore.svelte';
   import { queries } from './queryStore.svelte';
   import { csvTables } from './tableStore.svelte';
   import { bottomTabs } from './tabStore.svelte';
@@ -38,6 +38,8 @@
   let running = $state(false);
   let done = $state(0);
   let savedPath = $state<string | null>(null);
+  let savedRows = $state(0);
+  let choosingPath = $state(false);
   let errorMessage = $state<string | null>(null);
   let controller: AbortController | null = null;
 
@@ -45,7 +47,7 @@
   const takenByQuery = $derived(target === 'new' && queries.some((query) => query.name === name));
   const takenByTable = $derived(target === 'new' && csvTables.some((table) => table.name === name));
   const canStart = $derived(
-    !running && savedPath === null && (mode === 'export' || (name !== '' && !takenByQuery && !takenByTable)),
+    !running && !choosingPath && savedPath === null && (mode === 'export' || (name !== '' && !takenByQuery && !takenByTable)),
   );
 
   let dialog: HTMLDialogElement;
@@ -77,16 +79,38 @@
     }
   }
 
+  async function pickExportPath(): Promise<string | null> {
+    choosingPath = true;
+    try {
+      return await chooseCsvPath(source);
+    } finally {
+      choosingPath = false;
+    }
+  }
+
   async function start(): Promise<void> {
     if (!canStart) return;
+    errorMessage = null;
+    let exportPath: string | null = null;
+    if (mode === 'export') {
+      try {
+        exportPath = await pickExportPath();
+      } catch (error) {
+        console.error(error);
+        errorMessage = error instanceof Error ? error.message : String(error);
+        return;
+      }
+      if (exportPath === null) return;
+    }
     running = true;
     done = 0;
-    errorMessage = null;
     controller = new AbortController();
     const signal = controller.signal;
     try {
       if (mode === 'export') {
-        savedPath = await exportCsv(source, (count) => (done = count), signal);
+        const exported = await exportCsv(database, source, exportPath!, (count) => (done = count), signal);
+        savedRows = exported.rows;
+        savedPath = exported.path;
       } else {
         const downloaded = await downloadToWorkspace(database!, source, name, target === 'replace', (count) => (done = count), signal);
         bottomTabs.open('result', downloaded.name, downloaded);
@@ -179,7 +203,9 @@
     {#if savedPath}
       <p class="flex items-center gap-2 text-sm">
         <i class="ph ph-check-circle text-base text-success"></i>
-        <span class="min-w-0 truncate">Saved to <span class="font-mono text-xs">{savedPath}</span></span>
+        <span class="min-w-0 truncate" title={savedPath}>
+          Saved {pluralize(savedRows, 'row')} to <span class="font-mono text-xs">{savedPath}</span>
+        </span>
       </p>
     {/if}
 
@@ -194,14 +220,18 @@
 
     <div class="modal-action mt-0">
       {#if savedPath}
-        <button type="button" class="btn btn-sm" onclick={close}>Close</button>
+        {@const path = savedPath}
+        <button type="button" class="btn btn-sm" onclick={() => void window.electron.showItemInFolder(path)}>
+          <i class="ph ph-folder-open text-base"></i>Show in Folder
+        </button>
+        <button type="button" class="btn btn-sm btn-info" onclick={close}>Close</button>
       {:else}
         <button type="button" class="btn btn-sm" onclick={cancel}>Cancel</button>
         <button type="submit" class="btn btn-sm btn-info" disabled={!canStart}>
-          {#if running}
+          {#if running || choosingPath}
             <span class="loading loading-spinner loading-xs"></span>
           {/if}
-          {mode === 'export' ? 'Export' : 'Download'}
+          {mode === 'export' ? 'Export…' : 'Download'}
         </button>
       {/if}
     </div>

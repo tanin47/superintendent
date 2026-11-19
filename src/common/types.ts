@@ -77,3 +77,12 @@ export interface DatabaseQueryResult {
   count: number | null
   keyColumns: string[] | null
 }
+
+export type CsvExportSource =
+  | {kind: 'workspace', table: string}
+  | {kind: 'postgres', connection: PostgresConnectionConfig, source: PostgresSource}
+
+export interface CsvExportResult {
+  path: string
+  rows: number
+}
