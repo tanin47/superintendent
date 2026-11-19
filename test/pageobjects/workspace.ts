@@ -118,3 +118,29 @@ export async function exportCsv(name: string, view: string, rows: number): Promi
 
     return fs.readFileSync(exportPath, 'utf8')
 }
+
+export function workspaceName() {
+    return $('[data-testid="workspace-name"]')
+}
+
+export function workspaceDirty() {
+    return $('[data-testid="workspace-dirty"]')
+}
+
+export async function saveWorkspace(): Promise<void> {
+    await $('aside button[title^="Save workspace"]').click()
+    await expect(workspaceDirty()).not.toBeExisting()
+}
+
+export async function clickOpenWorkspace(): Promise<void> {
+    await $('aside button[title^="Open workspace"]').click()
+}
+
+export function workspaceItem(name: string) {
+    return $('aside').$(`span=${name}`)
+}
+
+export async function closeWindow(): Promise<void> {
+    // The page cancels the close in beforeunload, which chromedriver reports as an error.
+    await browser.execute(() => window.close()).catch(() => {})
+}

@@ -1,5 +1,5 @@
 /// <reference types="@wdio/electron-service" />
-import { EXPORT_DIR } from './test/paths.ts'
+import { EXPORT_DIR, WORKSPACE_FILE } from './test/paths.ts'
 
 export const config: WebdriverIO.Config = {
     //
@@ -60,7 +60,7 @@ export const config: WebdriverIO.Config = {
         // see https://webdriver.io/docs/desktop-testing/electron/configuration/#service-options
         'wdio:electronServiceOptions': {
             // custom application args
-            appArgs: [`--e2e-export-dir=${EXPORT_DIR}`]
+            appArgs: [`--e2e-export-dir=${EXPORT_DIR}`, `--e2e-workspace-file=${WORKSPACE_FILE}`]
         }
     }],
 

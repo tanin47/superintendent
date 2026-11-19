@@ -1,7 +1,7 @@
 import {MessageChannelMain, MessagePortMain, utilityProcess, UtilityProcess} from 'electron';
 import * as path from 'node:path';
 import type {CsvImportOptions} from '../common/csv';
-import type {CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort} from "../common/types";
+import type {CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, WorkspaceManifest} from "../common/types";
 
 type Pending = { resolve: (value: any) => void; reject: (reason: Error) => void; onProgress?: (done: number) => void }
 
@@ -110,6 +110,14 @@ export class DatabaseApi {
     onProgress: (done: number) => void,
   ): Promise<CsvExportResult> {
     return await this.makeRequest('exportCsv', {jobId, source, filters, sorts, path}, null, onProgress)
+  }
+
+  async saveWorkspace(path: string, manifest: WorkspaceManifest): Promise<void> {
+    await this.makeRequest('saveWorkspace', {path, manifest})
+  }
+
+  async loadWorkspace(path: string): Promise<WorkspaceManifest> {
+    return await this.makeRequest('loadWorkspace', {path})
   }
 
   async cancelJob(jobId: string): Promise<void> {

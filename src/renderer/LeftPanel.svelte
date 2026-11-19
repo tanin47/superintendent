@@ -2,6 +2,10 @@
   import CsvImportDialog from './CsvImportDialog.svelte';
   import RenameDialog from './RenameDialog.svelte';
   import AddDatabaseDialog from './AddDatabaseDialog.svelte';
+  import UnsavedChangesDialog from './UnsavedChangesDialog.svelte';
+  import { workspace, workspaceName } from './workspaceStore.svelte';
+  import { openWorkspace, saveWorkspace } from './workspaceFile.svelte';
+  import type { WorkspaceCommand } from '../preload';
   import type { QueryResult } from '../common/types';
   import { bottomTabs, topTabs } from './tabStore.svelte';
   import { deleteQuery, queries, renameQuery, type SavedQuery } from './queryStore.svelte';
@@ -115,7 +119,7 @@
   }
 
   let busyItem = $state<Item | null>(null);
-  let deleteError = $state<string | null>(null);
+  let actionError = $state<string | null>(null);
 
   function isBusy(item: Item | null, kind: ItemKind, name: string, database: string | null): boolean {
     return item !== null && item.kind === kind && item.name === name && item.database === database;
@@ -126,7 +130,7 @@
     const { kind, name, database } = itemMenu;
     itemMenu = null;
     busyItem = { kind, name, database };
-    deleteError = null;
+    actionError = null;
     try {
       if (database !== null) {
         deleteDatabaseQuery(database, name);
@@ -146,7 +150,7 @@
       if (resultTab) bottomTabs.close(resultTab.id);
     } catch (error) {
       console.error(error);
-      deleteError = error instanceof Error ? error.message : String(error);
+      actionError = error instanceof Error ? error.message : String(error);
     } finally {
       busyItem = null;
     }
@@ -159,7 +163,7 @@
       await action();
     } catch (error) {
       console.error(error);
-      deleteError = error instanceof Error ? error.message : String(error);
+      actionError = error instanceof Error ? error.message : String(error);
     } finally {
       busyItem = null;
     }
@@ -245,6 +249,85 @@
     bottomTabs.open('result', result.name, result);
   }
 
+  let workspaceBusy = $state<'saving' | 'opening' | null>(null);
+  let confirming = $state<'open' | 'close' | null>(null);
+
+  $effect(() => window.electron.setWorkspaceState(workspace.path, workspace.dirty));
+
+  $effect(() =>
+    window.electron.onWorkspaceCommand((command: WorkspaceCommand) => {
+      if (command === 'open') void requestOpenWorkspace();
+      else void runSaveWorkspace(command === 'save-as');
+    }),
+  );
+
+  async function runSaveWorkspace(saveAs: boolean): Promise<boolean> {
+    if (workspaceBusy !== null) return false;
+    workspaceBusy = 'saving';
+    actionError = null;
+    try {
+      return await saveWorkspace(saveAs);
+    } catch (error) {
+      console.error(error);
+      actionError = error instanceof Error ? error.message : String(error);
+      return false;
+    } finally {
+      workspaceBusy = null;
+    }
+  }
+
+  async function runOpenWorkspace(): Promise<void> {
+    if (workspaceBusy !== null) return;
+    workspaceBusy = 'opening';
+    actionError = null;
+    try {
+      await openWorkspace();
+    } catch (error) {
+      console.error(error);
+      actionError = error instanceof Error ? error.message : String(error);
+    } finally {
+      workspaceBusy = null;
+    }
+  }
+
+  async function requestOpenWorkspace(): Promise<void> {
+    if (workspaceBusy !== null) return;
+    if (workspace.dirty) {
+      confirming = 'open';
+      return;
+    }
+    await runOpenWorkspace();
+  }
+
+  let closeConfirmed = false;
+
+  function confirmBeforeUnload(event: BeforeUnloadEvent): void {
+    if (!workspace.dirty || closeConfirmed) return;
+    event.preventDefault();
+    event.returnValue = '';
+    confirming = 'close';
+  }
+
+  function closeWindow(): void {
+    closeConfirmed = true;
+    window.close();
+  }
+
+  function takeConfirming(): 'open' | 'close' | null {
+    const action = confirming;
+    confirming = null;
+    return action;
+  }
+
+  function continueAfterConfirm(action: 'open' | 'close' | null): void {
+    if (action === 'open') void runOpenWorkspace();
+    else if (action === 'close') closeWindow();
+  }
+
+  async function saveThenContinue(action: 'open' | 'close' | null): Promise<void> {
+    if (action !== null && (await runSaveWorkspace(false))) continueAfterConfirm(action);
+  }
+
   async function openCsv(name: string): Promise<void> {
     if (bottomTabs.has('result', name)) {
       bottomTabs.open('result', name, null);
@@ -256,6 +339,7 @@
 </script>
 
 <svelte:window
+  onbeforeunload={confirmBeforeUnload}
   onmousedown={closeItemMenuOnOutsideClick}
   onkeydown={(event) => event.key === 'Escape' && (itemMenu = null)}
   onresize={() => (itemMenu = null)}
@@ -337,8 +421,43 @@
   </section>
 
   <section class="flex flex-col gap-2 border-t border-base-content/10 pt-3">
-    <div class="flex h-6 items-center pl-4 pr-2">
-      <h2 class="text-xs font-semibold uppercase tracking-wide opacity-60">Workspace</h2>
+    <div class="flex h-6 items-center gap-1 pl-4 pr-2">
+      <h2
+        class="min-w-0 truncate text-xs font-semibold uppercase tracking-wide opacity-60"
+        title={workspace.path ?? 'Not saved yet'}
+        data-testid="workspace-name"
+      >
+        {workspaceName(workspace.path)}
+      </h2>
+      {#if workspace.dirty}
+        <span class="size-1.5 shrink-0 rounded-full bg-base-content opacity-60" title="Unsaved changes" data-testid="workspace-dirty"></span>
+      {/if}
+      <div class="ml-auto flex shrink-0 items-center">
+        {#if workspaceBusy === 'opening'}
+          <span class="flex size-6 items-center justify-center"><span class="loading loading-spinner loading-xs opacity-70"></span></span>
+        {:else}
+          <button
+            class="flex size-6 cursor-pointer items-center justify-center opacity-60 hover:opacity-100 disabled:cursor-default disabled:opacity-30"
+            title="Open workspace (⌘O)"
+            disabled={workspaceBusy !== null}
+            onclick={requestOpenWorkspace}
+          >
+            <i class="ph ph-folder-open text-base"></i>
+          </button>
+        {/if}
+        {#if workspaceBusy === 'saving'}
+          <span class="flex size-6 items-center justify-center"><span class="loading loading-spinner loading-xs opacity-70"></span></span>
+        {:else}
+          <button
+            class="flex size-6 cursor-pointer items-center justify-center opacity-60 hover:opacity-100 disabled:cursor-default disabled:opacity-30"
+            title="Save workspace (⌘S) · Alt-click to save as"
+            disabled={workspaceBusy !== null}
+            onclick={(event) => runSaveWorkspace(event.altKey)}
+          >
+            <i class="ph ph-floppy-disk text-base"></i>
+          </button>
+        {/if}
+      </div>
     </div>
 
     <section>
@@ -461,16 +580,28 @@
   />
 {/if}
 
-{#if deleteError}
+{#if confirming}
+  <UnsavedChangesDialog
+    name={workspaceName(workspace.path)}
+    message={confirming === 'open'
+      ? 'Opening another workspace replaces the current one. Unsaved changes will be lost.'
+      : 'Closing the window discards the workspace. Unsaved changes will be lost.'}
+    onsave={() => void saveThenContinue(takeConfirming())}
+    ondiscard={() => continueAfterConfirm(takeConfirming())}
+    onclose={() => (confirming = null)}
+  />
+{/if}
+
+{#if actionError}
   <div class="fixed bottom-3 left-3 z-50 flex w-80 items-start gap-2 rounded-box bg-base-300 p-3 text-xs shadow-lg">
     <i class="ph ph-warning-circle shrink-0 text-base text-error"></i>
     <textarea
       class="textarea textarea-xs h-20 min-w-0 flex-1 resize-none overflow-auto whitespace-pre font-mono text-error"
       wrap="off"
       readonly
-      value={deleteError}
+      value={actionError}
     ></textarea>
-    <button class="flex size-5 shrink-0 cursor-pointer items-center justify-center opacity-60 hover:opacity-100" onclick={() => (deleteError = null)}>
+    <button class="flex size-5 shrink-0 cursor-pointer items-center justify-center opacity-60 hover:opacity-100" onclick={() => (actionError = null)}>
       <i class="ph ph-x text-sm"></i>
     </button>
   </div>

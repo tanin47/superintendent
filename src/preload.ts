@@ -1,6 +1,8 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { CsvImportOptions } from './common/csv';
-import type {CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort} from "./common/types";
+import type {CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, WorkspaceManifest} from "./common/types";
+
+export type WorkspaceCommand = 'open' | 'save' | 'save-as';
 
 const versions = {
   node: (): string => process.versions.node,
@@ -38,6 +40,16 @@ const electron = {
   exportCsv: (jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], path: string): Promise<CsvExportResult> =>
     ipcRenderer.invoke('export-csv', jobId, source, filters, sorts, path),
   showItemInFolder: (path: string): Promise<void> => ipcRenderer.invoke('show-item-in-folder', path),
+  chooseWorkspaceSavePath: (name: string): Promise<string | null> => ipcRenderer.invoke('choose-workspace-save-path', name),
+  chooseWorkspaceOpenPath: (): Promise<string | null> => ipcRenderer.invoke('choose-workspace-open-path'),
+  saveWorkspace: (path: string, manifest: WorkspaceManifest): Promise<void> => ipcRenderer.invoke('save-workspace', path, manifest),
+  loadWorkspace: (path: string): Promise<WorkspaceManifest> => ipcRenderer.invoke('load-workspace', path),
+  setWorkspaceState: (path: string | null, dirty: boolean): void => ipcRenderer.send('set-workspace-state', path, dirty),
+  onWorkspaceCommand: (callback: (command: WorkspaceCommand) => void): (() => void) => {
+    const listener = (_event: IpcRendererEvent, command: WorkspaceCommand): void => callback(command);
+    ipcRenderer.on('workspace-command', listener);
+    return () => ipcRenderer.off('workspace-command', listener);
+  },
   cancelJob: (jobId: string): Promise<void> => ipcRenderer.invoke('cancel-job', jobId),
   onJobProgress: (jobId: string, callback: (done: number) => void): (() => void) => {
     const listener = (_event: IpcRendererEvent, id: string, done: number): void => {
