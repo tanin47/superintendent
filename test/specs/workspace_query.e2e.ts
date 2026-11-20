@@ -52,6 +52,17 @@ describe('Workspace query', () => {
         await expectTable({ columns: COLUMNS, rows: [HAR] })
     })
 
+    it('hides the row ids of the joined tables', async () => {
+        await runQuery('SELECT * FROM normal a JOIN normal b ON a.firstname = b.firstname ORDER BY a.firstname')
+        await expectTable({
+            columns: ['firstname', 'last_quote_name', 'email', 'firstname_1', 'last_quote_name_1', 'email_1'],
+            rows: [
+                ['Har', 'Wat', 'Har"quote"someone@yopmail.com', 'Har', 'Wat', 'Har"quote"someone@yopmail.com'],
+                ['Joy', 'something,another', 'another@yopmail.com', 'Joy', 'something,another', 'another@yopmail.com'],
+            ],
+        })
+    })
+
     it('edits the query and re-runs it into the same result', async () => {
         const name = await queryName()
         await expect(resultTab().$('button=Edit')).toBeDisabled()

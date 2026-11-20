@@ -422,6 +422,45 @@ export async function updateCell({connection, table, column, rowId, value}: {
   })
 }
 
+const DELETE_BATCH_SIZE = 1000
+
+export async function deleteRows({connection, table, rowIds}: {
+  connection: PostgresConnectionConfig
+  table: PostgresTableRef
+  rowIds: QueryRowId[]
+}): Promise<null> {
+  if (rowIds.length === 0) return null
+  const keyColumns = Object.keys(rowIds[0])
+  if (keyColumns.length === 0) throw new Error('These rows can\'t be deleted because their table has no primary key or unique index.')
+
+  const target = `${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)}`
+  const keys = `(${keyColumns.map((key) => `t.${quoteIdentifier(key)}`).join(', ')})`
+
+  return withClient(connection, async (client) => {
+    await client.query('BEGIN')
+    try {
+      let deleted = 0
+      for (let start = 0; start < rowIds.length; start += DELETE_BATCH_SIZE) {
+        const batch = rowIds.slice(start, start + DELETE_BATCH_SIZE)
+        const tuples = batch.map((_, row) => `(${keyColumns.map((_, col) => `$${row * keyColumns.length + col + 1}`).join(', ')})`)
+        const values = batch.flatMap((rowId) => keyColumns.map((key) => rowId[key]))
+        const result = await client.query({text: `DELETE FROM ${target} AS t WHERE ${keys} IN (${tuples.join(', ')})`, values})
+        deleted += result.rowCount ?? 0
+      }
+      if (deleted !== rowIds.length) {
+        throw new Error(deleted < rowIds.length
+          ? `Only ${deleted} of the ${rowIds.length} rows still exist. They may have been changed or deleted since they were loaded, so nothing was deleted.`
+          : `The delete matched ${deleted} rows instead of ${rowIds.length}, so it was rolled back.`)
+      }
+      await client.query('COMMIT')
+      return null
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined)
+      throw error
+    }
+  })
+}
+
 const STREAM_BATCH_SIZE = 5000
 
 const rawTextParsers = {

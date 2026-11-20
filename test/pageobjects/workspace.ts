@@ -102,6 +102,22 @@ export async function clickCell(row: number, column: string): Promise<void> {
     await resultTab().$$('[data-testid="result-row"]')[row].$$('[data-testid="result-cell"]')[index].click()
 }
 
+function rowNumber(row: number) {
+    return resultTab().$$('[data-testid="result-row-number"]')[row]
+}
+
+export async function selectRows(from: number, to: number = from): Promise<void> {
+    const start = await rowNumber(from)
+    const end = await rowNumber(to)
+    await browser.action('pointer').move({ origin: start }).down().move({ origin: end }).up().perform()
+}
+
+export async function deleteSelectedRows(count: string): Promise<void> {
+    await resultTab().$(`button=Delete ${count}`).click()
+    await expect($('dialog[open] h3')).toHaveText(`Delete ${count}`)
+    await $('dialog[open]').$('button=Delete').click()
+}
+
 export async function exportCsv(name: string, view: string, rows: number): Promise<string> {
     const exportPath = path.join(EXPORT_DIR, `${name}.csv`)
     fs.rmSync(exportPath, { force: true })

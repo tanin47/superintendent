@@ -44,6 +44,9 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
     case 'updateCell':
       await reply(data.id, () => updateCell(data.params))
       break
+    case 'deleteRows':
+      await reply(data.id, () => deleteRows(data.params))
+      break
     case 'renameTable':
       await reply(data.id, () => renameTable(data.params))
       break
@@ -64,6 +67,9 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
       break
     case 'postgres.updateCell':
       await reply(data.id, () => postgres.updateCell(data.params))
+      break
+    case 'postgres.deleteRows':
+      await reply(data.id, () => postgres.deleteRows(data.params))
       break
     case 'postgres.download':
       await reply(data.id, () => downloadPostgres(data.id, data.params))
@@ -145,13 +151,17 @@ async function importCsv(options: CsvImportOptions): Promise<QueryResult> {
   }
 
   const create = options.replaceTableName !== null ? 'CREATE OR REPLACE TABLE' : 'CREATE TABLE'
-  const sql = `${create} ${quoteIdentifier(tableName)} AS SELECT * FROM read_csv(${readCsvOptions.join(', ')})`
+  const sql = `${create} ${quoteIdentifier(tableName)} AS SELECT ${SUPER_ID_SELECT}, * FROM read_csv(${readCsvOptions.join(', ')})`
   await connection!.run(sql)
   await removeLastNullLine(tableName, detectionResult.columns)
   await detectAndChangeMoreColumns(tableName)
 
   return await queryAllFromTable(tableName, 'csv', [], [])
 }
+
+const SUPER_ID_COLUMN = '_super_id'
+const SUPER_ID_SELECT = `row_number() OVER () - 1 AS ${quoteIdentifier(SUPER_ID_COLUMN)}`
+const SUPER_ID_PATTERN = /^_super_id(_\d+)?$/i
 
 const MAX_ROW_INITIAL_LOAD = 1000
 const MAX_ROW_LOAD_MORE = 10000
@@ -215,8 +225,11 @@ async function loadWorkspace({path: filePath}: {path: string}): Promise<Workspac
       for (const [name] of existing.getRows()) {
         await connection!.run(`DROP TABLE ${memory}.main.${quoteIdentifier(String(name))}`)
       }
+      const tableNames = new Set(manifest.tables.map((table) => table.name))
       for (const name of workspaceTableNames(manifest)) {
-        await connection!.run(`CREATE TABLE ${memory}.main.${quoteIdentifier(name)} AS SELECT * FROM ${ws}.main.${quoteIdentifier(name)}`)
+        const source = `${ws}.main.${quoteIdentifier(name)}`
+        const select = tableNames.has(name) && !(await hasColumn(WORKSPACE_ALIAS, name, SUPER_ID_COLUMN)) ? `${SUPER_ID_SELECT}, *` : '*'
+        await connection!.run(`CREATE TABLE ${memory}.main.${quoteIdentifier(name)} AS SELECT ${select} FROM ${source}`)
       }
       await connection!.run('COMMIT')
     } catch (error) {
@@ -247,6 +260,14 @@ async function readWorkspaceManifest(filePath: string): Promise<WorkspaceManifes
   return manifest
 }
 
+async function hasColumn(database: string, table: string, column: string): Promise<boolean> {
+  const reader = await connection!.runAndReadAll(
+    `SELECT 1 FROM duckdb_columns() WHERE database_name = $1 AND schema_name = 'main' AND table_name = $2 AND column_name = $3`,
+    [database, table, column],
+  )
+  return reader.currentRowCount > 0
+}
+
 async function deleteTable({name}: {name: string}): Promise<null> {
   await connection!.run(`DROP TABLE ${quoteIdentifier(name)}`)
   return null
@@ -257,11 +278,33 @@ async function renameTable({from, to}: {from: string, to: string}): Promise<null
   return null
 }
 
-async function updateCell({table, column, rowId, value}: {table: string, column: string, rowId: QueryRowId, value: string | null}): Promise<null> {
-  await connection!.run(
-    `UPDATE ${quoteIdentifier(table)} SET ${quoteIdentifier(column)} = $1 WHERE rowid = $2`,
-    [value, rowId.rowid],
+async function updateCell({table, column, rowId, value}: {table: string, column: string, rowId: QueryRowId, value: string | null}): Promise<QueryRow> {
+  const reader = await connection!.runAndReadAll(
+    `UPDATE ${quoteIdentifier(table)} SET ${quoteIdentifier(column)} = $1 WHERE ${quoteIdentifier(SUPER_ID_COLUMN)} = $2 RETURNING *`,
+    [value, rowId[SUPER_ID_COLUMN]],
   )
+  const rows = toQueryRows(reader)
+  if (rows.length !== 1) throw new Error('The row no longer exists. It may have been deleted since it was loaded.')
+  return rows[0]
+}
+
+async function deleteRows({table, rowIds}: {table: string, rowIds: QueryRowId[]}): Promise<null> {
+  if (rowIds.length === 0) return null
+  const placeholders = rowIds.map((_, index) => `$${index + 1}`).join(', ')
+  await connection!.run('BEGIN TRANSACTION')
+  try {
+    const result = await connection!.run(
+      `DELETE FROM ${quoteIdentifier(table)} WHERE ${quoteIdentifier(SUPER_ID_COLUMN)} IN (${placeholders})`,
+      rowIds.map((rowId) => rowId[SUPER_ID_COLUMN]),
+    )
+    if (result.rowsChanged !== rowIds.length) {
+      throw new Error(`The delete matched ${result.rowsChanged} rows instead of ${rowIds.length}, so it was rolled back.`)
+    }
+    await connection!.run('COMMIT')
+  } catch (error) {
+    await connection!.run('ROLLBACK').catch(() => undefined)
+    throw error
+  }
   return null
 }
 
@@ -270,7 +313,21 @@ async function runQuery({sql, replaceTableName}: {sql: string, replaceTableName:
   const create = replaceTableName !== null ? 'CREATE OR REPLACE TABLE' : 'CREATE TABLE'
   const statement = sql.trim().replace(/;+$/, '')
   await connection!.run(`${create} ${quoteIdentifier(tableName)} AS ${statement}`)
+  await dropSuperIdColumns(tableName)
   return await queryAllFromTable(tableName, 'query', [], [])
+}
+
+// A query like `SELECT * FROM a JOIN b` copies each table's id, and DuckDB renames the duplicates to _super_id_1, _super_id_2, ...
+async function dropSuperIdColumns(table: string): Promise<void> {
+  const reader = await connection!.runAndReadAll(
+    `SELECT column_name FROM duckdb_columns() WHERE database_name = current_database() AND schema_name = 'main' AND table_name = $1`,
+    [table],
+  )
+  for (const [name] of reader.getRows()) {
+    if (SUPER_ID_PATTERN.test(String(name))) {
+      await connection!.run(`ALTER TABLE ${quoteIdentifier(table)} DROP COLUMN ${quoteIdentifier(String(name))}`)
+    }
+  }
 }
 
 async function queryTable({table, type, filters, sorts}: {table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]}): Promise<QueryResult> {
@@ -315,10 +372,16 @@ function buildFilteredSql(table: string, filters: Filter[]): {sql: string, value
   return {sql: `SELECT * FROM (${sqlWithRowId})${where.clause}`, values: where.values}
 }
 
+function isHiddenColumn(name: string): boolean {
+  return name === ROW_ID_COLUMN || name === SUPER_ID_COLUMN
+}
+
+const VISIBLE_COLUMNS = `COLUMNS(lambda c: c NOT IN (${quoteString(ROW_ID_COLUMN)}, ${quoteString(SUPER_ID_COLUMN)}))`
+
 function toQueryRows(reader: DuckDBResultReader): QueryRow[] {
-  const columnNames = reader.columnNames().filter((name) => name !== ROW_ID_COLUMN)
+  const columnNames = reader.columnNames().filter((name) => !isHiddenColumn(name))
   return reader.getRowObjectsJS().map((row) => ({
-    rowId: {rowid: String(row[ROW_ID_COLUMN])},
+    rowId: row[SUPER_ID_COLUMN] === undefined ? null : {[SUPER_ID_COLUMN]: String(row[SUPER_ID_COLUMN])},
     values: columnNames.map((name) => row[name] as QueryRow['values'][number]),
   }))
 }
@@ -346,7 +409,7 @@ async function queryAllFromTable(table: string, type: QueryResultType, filters: 
     return await queryAllFromTable(table, type, filters, sorts)
   }
 
-  const dataColumnIndices = result.columnNames().flatMap((name, index) => name === ROW_ID_COLUMN ? [] : [index])
+  const dataColumnIndices = result.columnNames().flatMap((name, index) => isHiddenColumn(name) ? [] : [index])
   const columnTypes = dataColumnIndices.map((index) => result.columnTypes()[index])
   const columnNames = dataColumnIndices.map((index) => result.columnNames()[index])
   const sampleSql = `SELECT * FROM "${table}" USING SAMPLE 100`
@@ -613,7 +676,8 @@ const DUCKDB_TYPES: Record<ColumnType, string> = {
 
 function uniqueColumnNames(names: string[]): string[] {
   const taken = new Set<string>(['rowid'])
-  return names.map((name) => {
+  return names.map((original) => {
+    const name = SUPER_ID_PATTERN.test(original) ? original.replace(/^_+/, '') : original
     let candidate = name
     for (let suffix = 2; taken.has(candidate.toLowerCase()); suffix++) candidate = `${name}_${suffix}`
     taken.add(candidate.toLowerCase())
@@ -695,17 +759,17 @@ async function downloadPostgres(requestId: number, {jobId, connection: postgresC
       onColumns: async (columns) => {
         types = columns.map((column) => column.tpe)
         const names = uniqueColumnNames(columns.map((column) => column.name))
-        const definitions = columns.map((column, index) => `${quoteIdentifier(names[index])} ${DUCKDB_TYPES[column.tpe]}`)
+        const definitions = [`${quoteIdentifier(SUPER_ID_COLUMN)} BIGINT`, ...columns.map((column, index) => `${quoteIdentifier(names[index])} ${DUCKDB_TYPES[column.tpe]}`)]
         await downloadConnection.run(`CREATE TABLE ${quoteIdentifier(stagingTable)} (${definitions.join(', ')})`)
         appender = await downloadConnection.createAppender(stagingTable)
       },
       onRows: async (rows) => {
         for (const row of rows) {
+          appender!.appendBigInt(BigInt(done++))
           types.forEach((tpe, index) => appendPostgresText(appender!, tpe, row[index]))
           appender!.endRow()
         }
         appender!.flushSync()
-        done += rows.length
         port!.postMessage({id: requestId, progress: done})
       },
     })
@@ -796,7 +860,7 @@ async function exportWorkspaceCsv(table: string, filters: Filter[], sorts: Sort[
       if (percentage >= 0) onProgress(Math.min(total, Math.floor(total * percentage / 100)))
     }, EXPORT_PROGRESS_INTERVAL_MS)
 
-    const select = `SELECT * EXCLUDE (${quoteIdentifier(ROW_ID_COLUMN)}) FROM (${filtered.sql})${buildOrderByClause(sorts)}`
+    const select = `SELECT ${VISIBLE_COLUMNS} FROM (${filtered.sql})${buildOrderByClause(sorts)}`
     await exportConnection.run(`COPY (${select}) TO ${quoteString(partPath)} (FORMAT CSV, HEADER)`, filtered.values)
     if (signal.aborted) throw new Error('Canceled')
     onProgress(total)

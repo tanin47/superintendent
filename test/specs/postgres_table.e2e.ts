@@ -1,5 +1,5 @@
 import { $, expect } from '@wdio/globals'
-import { applyFilter, clearFilter, clickCell, clickSort, expectTable, exportCsv, openFilter, resultTab } from '../pageobjects/workspace.ts'
+import { applyFilter, clearFilter, clickCell, clickSort, deleteSelectedRows, expectTable, exportCsv, openFilter, resultTab, selectRows } from '../pageobjects/workspace.ts'
 import { addPostgres, restartWithoutDatabases, openDatabaseTable, withPostgres } from '../pageobjects/postgres.ts'
 
 const DATABASE = 'test_pg'
@@ -112,6 +112,33 @@ describe('PostgreSQL table', () => {
         await $('dialog[open]').$('button=Cancel').click()
         await expect($('dialog[open]')).not.toBeExisting()
         await expectTable({ columns: COLUMNS, rows: [HAR, JOY, ANN] })
+    })
+
+    it('deletes the selected rows from the database', async () => {
+        await resultTab().$('button=Edit').click()
+        await selectRows(0, 1)
+        await deleteSelectedRows('2 rows')
+        await expect($('dialog[open]')).not.toBeExisting()
+        await expectTable({ columns: COLUMNS, rows: [ANN] })
+        await expect(resultTab()).toHaveText(expect.stringContaining('1 row'))
+
+        const rows = await withPostgres((client) => client.query('SELECT id FROM users ORDER BY id'))
+        expect(rows.rows).toEqual([{ id: 3 }])
+    })
+
+    it('deletes nothing when a selected row no longer exists', async () => {
+        await withPostgres((client) => client.query('DELETE FROM users WHERE id = 2'))
+
+        await resultTab().$('button=Edit').click()
+        await selectRows(0, 1)
+        await deleteSelectedRows('2 rows')
+        await expect($('dialog[open] textarea.text-error')).toHaveValue(expect.stringContaining('Only 1 of the 2 rows still exist'))
+        await $('dialog[open]').$('button=Cancel').click()
+        await expect($('dialog[open]')).not.toBeExisting()
+        await expectTable({ columns: COLUMNS, rows: [HAR, JOY, ANN] })
+
+        const rows = await withPostgres((client) => client.query('SELECT id FROM users ORDER BY id'))
+        expect(rows.rows).toEqual([{ id: 1 }, { id: 3 }])
     })
 
     it('disables editing a table without a primary key or unique index', async () => {

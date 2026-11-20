@@ -56,8 +56,12 @@ export class DatabaseApi {
     await this.makeRequest('renameTable', {from, to})
   }
 
-  async updateCell(table: string, column: string, rowId: QueryRowId, value: string | null): Promise<void> {
-    await this.makeRequest('updateCell', {table, column, rowId, value})
+  async updateCell(table: string, column: string, rowId: QueryRowId, value: string | null): Promise<QueryRow> {
+    return await this.makeRequest('updateCell', {table, column, rowId, value})
+  }
+
+  async deleteRows(table: string, rowIds: QueryRowId[]): Promise<void> {
+    await this.makeRequest('deleteRows', {table, rowIds})
   }
 
   async runQuery(sql: string, replaceTableName: string | null): Promise<QueryResult> {
@@ -74,6 +78,10 @@ export class DatabaseApi {
 
   async postgresUpdateCell(connection: PostgresConnectionConfig, table: PostgresTableRef, column: string, rowId: QueryRowId, value: string | null): Promise<QueryRow> {
     return await this.makeRequest('postgres.updateCell', {connection, table, column, rowId, value})
+  }
+
+  async postgresDeleteRows(connection: PostgresConnectionConfig, table: PostgresTableRef, rowIds: QueryRowId[]): Promise<void> {
+    await this.makeRequest('postgres.deleteRows', {connection, table, rowIds})
   }
 
   async postgresViewTable(connection: PostgresConnectionConfig, table: PostgresTableRef, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> {
