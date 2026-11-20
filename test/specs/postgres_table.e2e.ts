@@ -1,5 +1,5 @@
 import { $, expect } from '@wdio/globals'
-import { applyFilter, clearFilter, clickCell, clickSort, expectTable, exportCsv, openFilter, resultTab } from '../pageobjects/workspace.ts'
+import { applyFilter, clearFilter, clickCell, clickSort, deleteRow, expectTable, exportCsv, openFilter, resultTab } from '../pageobjects/workspace.ts'
 import { addPostgres, restartWithoutDatabases, openDatabaseTable, withPostgres } from '../pageobjects/postgres.ts'
 
 const DATABASE = 'test_pg'
@@ -109,6 +109,28 @@ describe('PostgreSQL table', () => {
         await $('dialog[open]').$('button=Update').click()
 
         await expect($('dialog[open] textarea.text-error')).toHaveValue(expect.stringContaining('null value in column "name"'))
+        await $('dialog[open]').$('button=Cancel').click()
+        await expect($('dialog[open]')).not.toBeExisting()
+        await expectTable({ columns: COLUMNS, rows: [HAR, JOY, ANN] })
+    })
+
+    it('deletes a row from the database', async () => {
+        await resultTab().$('button=Edit').click()
+        await deleteRow(1)
+        await expect($('dialog[open]')).not.toBeExisting()
+        await expectTable({ columns: COLUMNS, rows: [HAR, ANN] })
+        await expect(resultTab()).toHaveText(expect.stringContaining('2 rows'))
+
+        const rows = await withPostgres((client) => client.query('SELECT id FROM users ORDER BY id'))
+        expect(rows.rows).toEqual([{ id: 1 }, { id: 3 }])
+    })
+
+    it('shows an error when the row no longer exists', async () => {
+        await withPostgres((client) => client.query('DELETE FROM users WHERE id = 2'))
+
+        await resultTab().$('button=Edit').click()
+        await deleteRow(1)
+        await expect($('dialog[open] textarea.text-error')).toHaveValue(expect.stringContaining('The row no longer exists'))
         await $('dialog[open]').$('button=Cancel').click()
         await expect($('dialog[open]')).not.toBeExisting()
         await expectTable({ columns: COLUMNS, rows: [HAR, JOY, ANN] })

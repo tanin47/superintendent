@@ -1,5 +1,5 @@
 import { $, browser, expect } from '@wdio/globals'
-import { applyFilter, clearFilter, clickCell, clickSort, expectTable, exportCsv, importCsv, resultTab } from '../pageobjects/workspace.ts'
+import { applyFilter, clearFilter, clickCell, clickSort, clickDeleteRow, deleteRow, expectTable, exportCsv, importCsv, resultTab, rowDeleteButton, workspaceDirty } from '../pageobjects/workspace.ts'
 
 const COLUMNS = ['firstname', 'last_quote_name', 'email']
 const HAR = ['Har', 'Wat', 'Har"quote"someone@yopmail.com']
@@ -57,6 +57,29 @@ describe('Workspace table', () => {
 
         await resultTab().$('button=Done editing').click()
         await expect(resultTab().$('button=Edit')).toBeDisplayed()
+    })
+
+    it('deletes rows one at a time', async () => {
+        await resultTab().$$('[data-testid="result-row-number"]')[0].moveTo()
+        await expect(rowDeleteButton(0)).not.toBeExisting()
+
+        await resultTab().$('button=Edit').click()
+        await deleteRow(0)
+        await expect($('dialog[open]')).not.toBeExisting()
+        await expectTable({ columns: COLUMNS, rows: [JOY] })
+        await expect(workspaceDirty()).toBeExisting()
+
+        await deleteRow(0)
+        await expect($('dialog[open]')).not.toBeExisting()
+        await expectTable({ columns: COLUMNS, rows: [] })
+    })
+
+    it('keeps the row when the delete is canceled', async () => {
+        await resultTab().$('button=Edit').click()
+        await clickDeleteRow(1)
+        await $('dialog[open]').$('button=Cancel').click()
+        await expect($('dialog[open]')).not.toBeExisting()
+        await expectTable({ columns: COLUMNS, rows: [HAR, JOY] })
     })
 
     it('exports to CSV', async () => {

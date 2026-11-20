@@ -422,6 +422,36 @@ export async function updateCell({connection, table, column, rowId, value}: {
   })
 }
 
+export async function deleteRow({connection, table, rowId}: {
+  connection: PostgresConnectionConfig
+  table: PostgresTableRef
+  rowId: QueryRowId
+}): Promise<null> {
+  const keyColumns = Object.keys(rowId)
+  if (keyColumns.length === 0) throw new Error('This row can\'t be deleted because its table has no primary key or unique index.')
+
+  const where = keyColumns.map((key, index) => `t.${quoteIdentifier(key)} = $${index + 1}`).join(' AND ')
+  const text = `DELETE FROM ${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)} AS t WHERE ${where}`
+  const values = keyColumns.map((key) => rowId[key])
+
+  return withClient(connection, async (client) => {
+    await client.query('BEGIN')
+    try {
+      const result = await client.query({text, values})
+      if (result.rowCount !== 1) {
+        throw new Error(result.rowCount === 0
+          ? 'The row no longer exists. It may have been changed or deleted since it was loaded.'
+          : `The delete matched ${result.rowCount} rows instead of one, so it was rolled back.`)
+      }
+      await client.query('COMMIT')
+      return null
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined)
+      throw error
+    }
+  })
+}
+
 const STREAM_BATCH_SIZE = 5000
 
 const rawTextParsers = {

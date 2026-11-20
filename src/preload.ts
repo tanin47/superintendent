@@ -18,8 +18,9 @@ const electron = {
   importCsv: (options: CsvImportOptions): Promise<QueryResult> => ipcRenderer.invoke('import-csv', options),
   deleteTable: (name: string): Promise<void> => ipcRenderer.invoke('delete-table', name),
   renameTable: (from: string, to: string): Promise<void> => ipcRenderer.invoke('rename-table', from, to),
-  updateCell: (table: string, column: string, rowId: QueryRowId, value: string | null): Promise<void> =>
+  updateCell: (table: string, column: string, rowId: QueryRowId, value: string | null): Promise<QueryRow> =>
     ipcRenderer.invoke('update-cell', table, column, rowId, value),
+  deleteRow: (table: string, rowId: QueryRowId): Promise<void> => ipcRenderer.invoke('delete-row', table, rowId),
   runQuery: (sql: string, replaceTableName: string | null): Promise<QueryResult> =>
     ipcRenderer.invoke('run-query', sql, replaceTableName),
   queryTable: (table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]): Promise<QueryResult> =>
@@ -34,6 +35,8 @@ const electron = {
     ipcRenderer.invoke('postgres-run-query', connection, sql, filters, sorts, offset),
   postgresUpdateCell: (connection: PostgresConnectionConfig, table: PostgresTableRef, column: string, rowId: QueryRowId, value: string | null): Promise<QueryRow> =>
     ipcRenderer.invoke('postgres-update-cell', connection, table, column, rowId, value),
+  postgresDeleteRow: (connection: PostgresConnectionConfig, table: PostgresTableRef, rowId: QueryRowId): Promise<void> =>
+    ipcRenderer.invoke('postgres-delete-row', connection, table, rowId),
   postgresViewTable: (connection: PostgresConnectionConfig, table: PostgresTableRef, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> =>
     ipcRenderer.invoke('postgres-view-table', connection, table, filters, sorts, offset),
   postgresDownload: (jobId: string, connection: PostgresConnectionConfig, source: PostgresSource, filters: Filter[], sorts: Sort[], table: string, replace: boolean): Promise<QueryResult> =>
