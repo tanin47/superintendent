@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import type {QueryResult} from "../common/types";
+  import { CSV_DELIMITERS } from '../common/csv';
+  import { preferredDelimiter, rememberDelimiter } from './preferencesStore.svelte';
 
   type Status = 'Not imported' | 'In progress' | 'Imported' | 'Failed';
   type Entry = { file: File; status: Status; error: string | null; replacing: string | null };
@@ -19,19 +21,11 @@
 
   const MIN_IN_PROGRESS_MS = 300;
 
-  const DELIMITERS = [
-    { label: 'Comma (,)', value: ',' },
-    { label: 'Tab', value: '\t' },
-    { label: 'Pipe (|)', value: '|' },
-    { label: 'Semicolon (;)', value: ';' },
-    { label: 'Colon (:)', value: ':' },
-    { label: 'Tilde (~)', value: '~' },
-  ];
 
   let entries = $state<Entry[]>(untrack(() => files).map((file) => ({ file, status: 'Not imported', error: null, replacing: null })));
   let withHeader = $state(true);
   let autoDetectTypes = $state(true);
-  let delimiter = $state(',');
+  let delimiter = $state(preferredDelimiter('importDelimiter'));
   let importing = $state(false);
   let imported = $state(false);
 
@@ -43,6 +37,7 @@
 
   async function importFiles(): Promise<void> {
     importing = true;
+    rememberDelimiter('importDelimiter', delimiter);
     for (const entry of remaining) {
       entry.status = 'In progress';
       entry.error = null;
@@ -157,7 +152,7 @@
 
       <span class="opacity-70">Delimiter</span>
       <select class="select select-sm w-48" bind:value={delimiter}>
-        {#each DELIMITERS as option (option.value)}
+        {#each CSV_DELIMITERS as option (option.value)}
           <option value={option.value}>{option.label}</option>
         {/each}
       </select>

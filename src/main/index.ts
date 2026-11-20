@@ -2,8 +2,9 @@ import {app, BrowserWindow, dialog, ipcMain, Menu, shell, type MenuItemConstruct
 import * as path from 'node:path';
 import {DatabaseApi} from "./databaseApi";
 import {loadDatabases, saveDatabases} from "./savedDatabases";
+import {loadPreferences, savePreferences} from "./preferences";
 import type {CsvImportOptions} from "../common/csv";
-import type {CsvExportSource, Filter, InsertValues, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResultType, QueryRowId, SavedDatabase, Sort, WorkspaceManifest} from "../common/types";
+import type {CsvExportSource, Filter, InsertValues, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResultType, QueryRowId, Preferences, SavedDatabase, Sort, WorkspaceManifest} from "../common/types";
 
 // Injected by @electron-forge/plugin-webpack, named after the "main_window" entry point
 declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
@@ -108,8 +109,8 @@ app.whenReady().then(() => {
     const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
     return result.canceled || !result.filePath ? null : result.filePath;
   });
-  ipcMain.handle('export-csv', (event, jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], filePath: string) =>
-    databaseApi.exportCsv(jobId, source, filters, sorts, filePath, (done) => {
+  ipcMain.handle('export-csv', (event, jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], filePath: string, delimiter: string) =>
+    databaseApi.exportCsv(jobId, source, filters, sorts, filePath, delimiter, (done) => {
       if (!event.sender.isDestroyed()) event.sender.send('job-progress', jobId, done)
     }));
   ipcMain.handle('choose-workspace-save-path', async (event, name: string) => {
@@ -149,6 +150,8 @@ app.whenReady().then(() => {
   ipcMain.handle('cancel-job', (_event, jobId: string) => databaseApi.cancelJob(jobId));
   ipcMain.handle('load-databases', () => loadDatabases());
   ipcMain.handle('save-databases', (_event, databases: SavedDatabase[]) => saveDatabases(databases));
+  ipcMain.handle('load-preferences', () => loadPreferences());
+  ipcMain.handle('save-preferences', (_event, preferences: Preferences) => savePreferences(preferences));
   ipcMain.handle('postgres-load-tables', (_event, connection: PostgresConnectionConfig) => databaseApi.postgresLoadTables(connection));
   ipcMain.handle('query-table', (_event, table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]) => databaseApi.queryTable(table, type, filters, sorts));
   Menu.setApplicationMenu(buildMenu());

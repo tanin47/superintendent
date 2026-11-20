@@ -2,7 +2,8 @@
   import { onMount } from 'svelte';
   import { basicSetup } from 'codemirror';
   import { EditorView, keymap } from '@codemirror/view';
-  import { Prec } from '@codemirror/state';
+  import { Compartment, Prec } from '@codemirror/state';
+  import { vim } from '@replit/codemirror-vim';
   import { PostgreSQL, schemaCompletionSource, SQLDialect } from '@codemirror/lang-sql';
   import type { Completion, CompletionSource } from '@codemirror/autocomplete';
   import { HighlightStyle, LanguageSupport, syntaxHighlighting, syntaxTree } from '@codemirror/language';
@@ -13,6 +14,7 @@
   import { csvTables } from '../tableStore.svelte';
   import { crossSourceHint, databases, ENGINES, findDatabase, runDatabaseQuery } from '../databaseStore.svelte';
   import SourceChip from '../SourceChip.svelte';
+  import { preferences, setVimMode } from '../preferencesStore.svelte';
 
   let { tab }: { tab: Tab } = $props();
 
@@ -164,6 +166,14 @@
     view.focus();
   }
 
+  const vimMode = new Compartment();
+  const vimExtension = () => (preferences.vimMode ? vim({ status: true }) : []);
+
+  $effect(() => {
+    const extension = vimExtension();
+    view?.dispatch({ effects: vimMode.reconfigure(extension) });
+  });
+
   onMount(() => {
     const runKeymap = Prec.highest(
       keymap.of([
@@ -176,7 +186,7 @@
         },
       ]),
     );
-    view = new EditorView({ parent: container, doc: tab.sql, extensions: [runKeymap, basicSetup, new LanguageSupport(DuckDB.language), DuckDB.language.data.of({ autocomplete: schemaCompletion }), DuckDB.language.data.of({ autocomplete: columnCompletion }), syntaxHighlighting(highlightStyle), theme] });
+    view = new EditorView({ parent: container, doc: tab.sql, extensions: [vimMode.of(vimExtension()), runKeymap, basicSetup, new LanguageSupport(DuckDB.language), DuckDB.language.data.of({ autocomplete: schemaCompletion }), DuckDB.language.data.of({ autocomplete: columnCompletion }), syntaxHighlighting(highlightStyle), theme] });
     return () => view.destroy();
   });
 </script>
@@ -226,6 +236,16 @@
       </button>
     {/if}
     <button class="btn btn-ghost btn-xs" onclick={formatSql}><i class="ph ph-magic-wand text-sm"></i>Format</button>
+    <button
+      class="btn btn-ghost btn-xs ml-auto {preferences.vimMode ? 'btn-active text-primary' : ''}"
+      title="Vim keybindings in every query editor"
+      onclick={() => {
+        setVimMode(!preferences.vimMode);
+        view.focus();
+      }}
+    >
+      <i class="ph ph-keyboard text-sm"></i>Vim
+    </button>
   </div>
   {#if errorMessage}
     <pre class="max-h-24 shrink-0 overflow-auto border-b border-base-300 px-2 py-1 font-mono text-xs whitespace-pre text-error select-text">{errorMessage}</pre>

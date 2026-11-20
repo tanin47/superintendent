@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { CsvImportOptions } from './common/csv';
-import type {CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, WorkspaceManifest} from "./common/types";
+import type {CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, PostgresSource, PostgresTableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, WorkspaceManifest} from "./common/types";
 
 export type WorkspaceCommand = 'open' | 'save' | 'save-as';
 
@@ -30,6 +30,8 @@ const electron = {
     ipcRenderer.invoke('load-more', table, filters, sorts, offset),
   loadDatabases: (): Promise<SavedDatabase[]> => ipcRenderer.invoke('load-databases'),
   saveDatabases: (databases: SavedDatabase[]): Promise<void> => ipcRenderer.invoke('save-databases', databases),
+  loadPreferences: (): Promise<Preferences> => ipcRenderer.invoke('load-preferences'),
+  savePreferences: (preferences: Preferences): Promise<void> => ipcRenderer.invoke('save-preferences', preferences),
   postgresLoadTables: (connection: PostgresConnectionConfig): Promise<DatabaseTableInfo[]> =>
     ipcRenderer.invoke('postgres-load-tables', connection),
   postgresRunQuery: (connection: PostgresConnectionConfig, sql: string, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> =>
@@ -45,8 +47,8 @@ const electron = {
   postgresDownload: (jobId: string, connection: PostgresConnectionConfig, source: PostgresSource, filters: Filter[], sorts: Sort[], table: string, replace: boolean): Promise<QueryResult> =>
     ipcRenderer.invoke('postgres-download', jobId, connection, source, filters, sorts, table, replace),
   chooseCsvPath: (name: string): Promise<string | null> => ipcRenderer.invoke('choose-csv-path', name),
-  exportCsv: (jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], path: string): Promise<CsvExportResult> =>
-    ipcRenderer.invoke('export-csv', jobId, source, filters, sorts, path),
+  exportCsv: (jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], path: string, delimiter: string): Promise<CsvExportResult> =>
+    ipcRenderer.invoke('export-csv', jobId, source, filters, sorts, path, delimiter),
   showItemInFolder: (path: string): Promise<void> => ipcRenderer.invoke('show-item-in-folder', path),
   chooseWorkspaceSavePath: (name: string): Promise<string | null> => ipcRenderer.invoke('choose-workspace-save-path', name),
   chooseWorkspaceOpenPath: (): Promise<string | null> => ipcRenderer.invoke('choose-workspace-open-path'),

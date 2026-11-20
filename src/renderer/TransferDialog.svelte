@@ -1,11 +1,13 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import type { QueryResult } from '../common/types';
+  import { CSV_DELIMITERS } from '../common/csv';
   import SourceChip from './SourceChip.svelte';
   import { chooseCsvPath, downloadToWorkspace, exportCsv } from './databaseStore.svelte';
   import { queries } from './queryStore.svelte';
   import { csvTables } from './tableStore.svelte';
   import { bottomTabs } from './tabStore.svelte';
+  import { preferredDelimiter, rememberDelimiter } from './preferencesStore.svelte';
 
   let {
     mode,
@@ -35,6 +37,7 @@
   let target = $state<'new' | 'replace'>(previous ? 'replace' : 'new');
   let newName = $state(uniqueTableName(source.name));
   let replaceName = $state(previous?.name ?? csvTables[0]?.name ?? '');
+  let delimiter = $state(preferredDelimiter('exportDelimiter'));
   let running = $state(false);
   let done = $state(0);
   let savedPath = $state<string | null>(null);
@@ -108,7 +111,8 @@
     const signal = controller.signal;
     try {
       if (mode === 'export') {
-        const exported = await exportCsv(database, source, exportPath!, (count) => (done = count), signal);
+        rememberDelimiter('exportDelimiter', delimiter);
+        const exported = await exportCsv(database, source, exportPath!, delimiter, (count) => (done = count), signal);
         savedRows = exported.rows;
         savedPath = exported.path;
       } else {
@@ -161,6 +165,17 @@
       </div>
       <div class="text-xs opacity-70">{pluralize(source.count, 'row')} · {describeView()}</div>
     </div>
+
+    {#if mode === 'export'}
+      <label class="flex flex-col gap-1 text-xs">
+        <span class="opacity-70">Delimiter</span>
+        <select class="select select-sm w-full" bind:value={delimiter} disabled={running || savedPath !== null}>
+          {#each CSV_DELIMITERS as option (option.value)}
+            <option value={option.value}>{option.label}</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
 
     {#if mode === 'download'}
       <label class="flex flex-col gap-1 text-xs">

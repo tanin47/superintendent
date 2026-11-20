@@ -1,6 +1,6 @@
 import {MessageEvent, MessagePortMain} from 'electron';
 import {DuckDBAppender, DuckDBArrayType, DuckDBConnection, DuckDBInstance, DuckDBResultReader, DuckDBTimestampValue, DuckDBTypeId, timestampValue} from "@duckdb/node-api";
-import type {CsvImportOptions} from "../common/csv";
+import {CSV_DELIMITERS, type CsvImportOptions} from "../common/csv";
 import * as fs from "node:fs";
 import {Parser} from "csv-parse";
 import {getRandomName} from "./randomName";
@@ -832,21 +832,23 @@ function temporaryExportPath(target: string, jobId: string): string {
   return path.join(path.dirname(target), `.${path.basename(target)}.${jobId.replace(/[^a-zA-Z0-9]/g, '_')}.part`)
 }
 
-async function exportCsv(requestId: number, {jobId, source, filters, sorts, path: target}: {
+async function exportCsv(requestId: number, {jobId, source, filters, sorts, path: target, delimiter}: {
   jobId: string
   source: CsvExportSource
   filters: Filter[]
   sorts: Sort[]
   path: string
+  delimiter: string
 }): Promise<CsvExportResult> {
+  if (!CSV_DELIMITERS.some((option) => option.value === delimiter)) throw new Error(`Unsupported delimiter: ${JSON.stringify(delimiter)}`)
   const controller = new AbortController()
   jobs.set(jobId, controller)
   const partPath = temporaryExportPath(target, jobId)
   const onProgress = (done: number): void => port!.postMessage({id: requestId, progress: done})
   try {
     const rows = source.kind === 'workspace'
-      ? await exportWorkspaceCsv(source.table, filters, sorts, partPath, controller.signal, onProgress)
-      : await exportPostgresCsv(source, filters, sorts, partPath, controller.signal, onProgress)
+      ? await exportWorkspaceCsv(source.table, filters, sorts, partPath, delimiter, controller.signal, onProgress)
+      : await exportPostgresCsv(source, filters, sorts, partPath, delimiter, controller.signal, onProgress)
     await fs.promises.rename(partPath, target)
     return {path: target, rows}
   } catch (error) {
@@ -859,7 +861,7 @@ async function exportCsv(requestId: number, {jobId, source, filters, sorts, path
 
 const EXPORT_PROGRESS_INTERVAL_MS = 200
 
-async function exportWorkspaceCsv(table: string, filters: Filter[], sorts: Sort[], partPath: string, signal: AbortSignal, onProgress: (done: number) => void): Promise<number> {
+async function exportWorkspaceCsv(table: string, filters: Filter[], sorts: Sort[], partPath: string, delimiter: string, signal: AbortSignal, onProgress: (done: number) => void): Promise<number> {
   const exportConnection = await instance!.connect()
   const interrupt = (): void => exportConnection.interrupt()
   signal.addEventListener('abort', interrupt)
@@ -878,7 +880,7 @@ async function exportWorkspaceCsv(table: string, filters: Filter[], sorts: Sort[
     }, EXPORT_PROGRESS_INTERVAL_MS)
 
     const select = `SELECT ${VISIBLE_COLUMNS} FROM (${filtered.sql})${buildOrderByClause(sorts)}`
-    await exportConnection.run(`COPY (${select}) TO ${quoteString(partPath)} (FORMAT CSV, HEADER)`, filtered.values)
+    await exportConnection.run(`COPY (${select}) TO ${quoteString(partPath)} (FORMAT CSV, HEADER, DELIMITER ${quoteString(delimiter)})`, filtered.values)
     if (signal.aborted) throw new Error('Canceled')
     onProgress(total)
     return total
@@ -889,10 +891,10 @@ async function exportWorkspaceCsv(table: string, filters: Filter[], sorts: Sort[
   }
 }
 
-function toCsvField(text: string | null, tpe: ColumnType): string {
+function toCsvField(text: string | null, tpe: ColumnType, delimiter: string): string {
   if (text === null) return ''
   if (tpe === 'boolean') return text === 't' ? 'true' : 'false'
-  if (text === '' || /[",\r\n]/.test(text)) return `"${text.replaceAll('"', '""')}"`
+  if (text === '' || /["\r\n]/.test(text) || text.includes(delimiter)) return `"${text.replaceAll('"', '""')}"`
   return text
 }
 
@@ -901,6 +903,7 @@ async function exportPostgresCsv(
   filters: Filter[],
   sorts: Sort[],
   partPath: string,
+  delimiter: string,
   signal: AbortSignal,
   onProgress: (done: number) => void,
 ): Promise<number> {
@@ -916,10 +919,10 @@ async function exportPostgresCsv(
       signal,
       onColumns: async (columns) => {
         types = columns.map((column) => column.tpe)
-        await file.write(`${columns.map((column) => toCsvField(column.name, 'varchar')).join(',')}\n`)
+        await file.write(`${columns.map((column) => toCsvField(column.name, 'varchar', delimiter)).join(delimiter)}\n`)
       },
       onRows: async (rows) => {
-        await file.write(rows.map((row) => `${types.map((tpe, index) => toCsvField(row[index], tpe)).join(',')}\n`).join(''))
+        await file.write(rows.map((row) => `${types.map((tpe, index) => toCsvField(row[index], tpe, delimiter)).join(delimiter)}\n`).join(''))
         done += rows.length
         onProgress(done)
       },

@@ -198,6 +198,16 @@ describe('PostgreSQL table', () => {
         )
     })
 
+    it('exports to CSV with another delimiter', async () => {
+        await withPostgres((client) => client.query(`UPDATE users SET name = 'Joy|Ann' WHERE id = 2`))
+        expect(await exportCsv('users', 'No filters or sorts', 3, 'Pipe (|)')).toBe(
+            'id|name|email\n' +
+            '1|Har|har@example.com\n' +
+            '2|"Joy|Ann"|joy@example.com\n' +
+            '3|Ann|\n'
+        )
+    })
+
     it('exports to CSV in the sorted order', async () => {
         await clickSort('name')
         await expectTable({ columns: COLUMNS, rows: [ANN, HAR, JOY] })
