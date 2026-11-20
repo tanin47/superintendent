@@ -13,6 +13,13 @@
 
 - Use [Phosphor icons](https://phosphoricons.com) via the icon font in `src/renderer/assets/phosphor`, e.g. `<i class="ph ph-file-csv"></i>`. Only the regular weight (`ph`) is loaded, imported in `src/renderer/index.svelte`. Size icons with font-size utilities (`text-base`) and color them with text color utilities. Don't hand-write SVG icons or use text glyphs like `✕`/`+`.
 
+## Tests
+
+- Run `npm run package` before end-to-end tests so they use the current app.
+- While working, run only the relevant tests: a spec file with `npx wdio run ./wdio.conf.ts --spec test/specs/<file>.e2e.ts`, or a single test by adding `--jasmineOpts.grep "<test name>"`.
+- Run the full suite (`npx wdio run ./wdio.conf.ts`) only before publishing a PR.
+- If a test fails in the full suite but not because of the change, run it individually. If it passes on its own, treat it as flaky and move on.
+
 ## Git
 
 - Don't use the local `main` branch. Always use `origin/main` instead (e.g. branch from `origin/main`, diff against `origin/main`, rebase onto `origin/main`). Run `git fetch origin` first so it's up to date.
