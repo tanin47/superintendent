@@ -525,11 +525,11 @@ export function updateStoreCell(database: string | null, name: string, column: s
   });
 }
 
-export function deleteStoreRows(database: string | null, name: string, rowIds: QueryRowId[]): Promise<void> | null {
+export function deleteStoreRow(database: string | null, name: string, rowId: QueryRowId): Promise<void> | null {
   const source = remoteSources.get(mockKey(database, name));
   const db = findDatabase(database);
   if (source?.kind !== 'table' || !db?.connection) return null;
-  return window.electron.postgresDeleteRows($state.snapshot(db.connection), source.table, rowIds).catch((error: unknown) => {
+  return window.electron.postgresDeleteRow($state.snapshot(db.connection), source.table, rowId).catch((error: unknown) => {
     throw cleanIpcError(error);
   });
 }

@@ -77,7 +77,7 @@ app.whenReady().then(() => {
   ipcMain.handle('rename-table', (_event, from: string, to: string) => databaseApi.renameTable(from, to));
   ipcMain.handle('update-cell', (_event, table: string, column: string, rowId: QueryRowId, value: string | null) =>
     databaseApi.updateCell(table, column, rowId, value));
-  ipcMain.handle('delete-rows', (_event, table: string, rowIds: QueryRowId[]) => databaseApi.deleteRows(table, rowIds));
+  ipcMain.handle('delete-row', (_event, table: string, rowId: QueryRowId) => databaseApi.deleteRow(table, rowId));
   ipcMain.handle('run-query', (_event, sql: string, replaceTableName: string | null) => databaseApi.runQuery(sql, replaceTableName));
   ipcMain.handle('load-more', (_event, table: string, filters: Filter[], sorts: Sort[], offset: number) =>
     databaseApi.loadMore(table, filters, sorts, offset));
@@ -85,8 +85,8 @@ app.whenReady().then(() => {
     databaseApi.postgresRunQuery(connection, sql, filters, sorts, offset));
   ipcMain.handle('postgres-update-cell', (_event, connection: PostgresConnectionConfig, table: PostgresTableRef, column: string, rowId: QueryRowId, value: string | null) =>
     databaseApi.postgresUpdateCell(connection, table, column, rowId, value));
-  ipcMain.handle('postgres-delete-rows', (_event, connection: PostgresConnectionConfig, table: PostgresTableRef, rowIds: QueryRowId[]) =>
-    databaseApi.postgresDeleteRows(connection, table, rowIds));
+  ipcMain.handle('postgres-delete-row', (_event, connection: PostgresConnectionConfig, table: PostgresTableRef, rowId: QueryRowId) =>
+    databaseApi.postgresDeleteRow(connection, table, rowId));
   ipcMain.handle('postgres-view-table', (_event, connection: PostgresConnectionConfig, table: PostgresTableRef, filters: Filter[], sorts: Sort[], offset: number) =>
     databaseApi.postgresViewTable(connection, table, filters, sorts, offset));
   ipcMain.handle('postgres-download', (event, jobId: string, connection: PostgresConnectionConfig, source: PostgresSource, filters: Filter[], sorts: Sort[], table: string, replace: boolean) =>

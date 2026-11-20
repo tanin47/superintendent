@@ -44,8 +44,8 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
     case 'updateCell':
       await reply(data.id, () => updateCell(data.params))
       break
-    case 'deleteRows':
-      await reply(data.id, () => deleteRows(data.params))
+    case 'deleteRow':
+      await reply(data.id, () => deleteRow(data.params))
       break
     case 'renameTable':
       await reply(data.id, () => renameTable(data.params))
@@ -68,8 +68,8 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
     case 'postgres.updateCell':
       await reply(data.id, () => postgres.updateCell(data.params))
       break
-    case 'postgres.deleteRows':
-      await reply(data.id, () => postgres.deleteRows(data.params))
+    case 'postgres.deleteRow':
+      await reply(data.id, () => postgres.deleteRow(data.params))
       break
     case 'postgres.download':
       await reply(data.id, () => downloadPostgres(data.id, data.params))
@@ -288,17 +288,17 @@ async function updateCell({table, column, rowId, value}: {table: string, column:
   return rows[0]
 }
 
-async function deleteRows({table, rowIds}: {table: string, rowIds: QueryRowId[]}): Promise<null> {
-  if (rowIds.length === 0) return null
-  const placeholders = rowIds.map((_, index) => `$${index + 1}`).join(', ')
+async function deleteRow({table, rowId}: {table: string, rowId: QueryRowId}): Promise<null> {
   await connection!.run('BEGIN TRANSACTION')
   try {
     const result = await connection!.run(
-      `DELETE FROM ${quoteIdentifier(table)} WHERE ${quoteIdentifier(SUPER_ID_COLUMN)} IN (${placeholders})`,
-      rowIds.map((rowId) => rowId[SUPER_ID_COLUMN]),
+      `DELETE FROM ${quoteIdentifier(table)} WHERE ${quoteIdentifier(SUPER_ID_COLUMN)} = $1`,
+      [rowId[SUPER_ID_COLUMN]],
     )
-    if (result.rowsChanged !== rowIds.length) {
-      throw new Error(`The delete matched ${result.rowsChanged} rows instead of ${rowIds.length}, so it was rolled back.`)
+    if (result.rowsChanged !== 1) {
+      throw new Error(result.rowsChanged === 0
+        ? 'The row no longer exists. It may have been deleted since it was loaded.'
+        : `The delete matched ${result.rowsChanged} rows instead of one, so it was rolled back.`)
     }
     await connection!.run('COMMIT')
   } catch (error) {

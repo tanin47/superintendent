@@ -2,20 +2,18 @@
   import { onMount } from 'svelte';
 
   let {
-    count,
+    rowNumber,
     table,
     database,
     ondelete,
     onclose,
   }: {
-    count: number;
+    rowNumber: number;
     table: string;
     database: string | null;
     ondelete: () => Promise<void>;
     onclose: () => void;
   } = $props();
-
-  const rows = $derived(`${count.toLocaleString()} ${count === 1 ? 'row' : 'rows'}`);
 
   let deleting = $state(false);
   let errorMessage = $state<string | null>(null);
@@ -63,14 +61,14 @@
   >
     <h3 class="flex items-center gap-2 text-lg font-semibold">
       <i class="ph ph-trash text-xl text-error"></i>
-      <span class="min-w-0 truncate">Delete {rows}</span>
+      <span class="min-w-0 truncate">Delete row {rowNumber.toLocaleString()}</span>
     </h3>
 
     <p class="text-sm">
       {#if database === null}
-        This deletes {rows} from <span class="font-mono">{table}</span>. The Workspace file keeps them until you save it.
+        This deletes row {rowNumber.toLocaleString()} from <span class="font-mono">{table}</span>. The Workspace file keeps it until you save it.
       {:else}
-        This deletes {rows} from <span class="font-mono">{table}</span> on {database} right away. It can't be undone.
+        This deletes row {rowNumber.toLocaleString()} from <span class="font-mono">{table}</span> on {database} right away. It can't be undone.
       {/if}
     </p>
 

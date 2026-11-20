@@ -1,6 +1,5 @@
 import { $, browser, expect } from '@wdio/globals'
-import { Key } from 'webdriverio'
-import { applyFilter, clearFilter, clickCell, clickSort, deleteSelectedRows, expectTable, exportCsv, importCsv, resultTab, selectRows, workspaceDirty } from '../pageobjects/workspace.ts'
+import { applyFilter, clearFilter, clickCell, clickSort, clickDeleteRow, deleteRow, expectTable, exportCsv, importCsv, resultTab, rowDeleteButton, workspaceDirty } from '../pageobjects/workspace.ts'
 
 const COLUMNS = ['firstname', 'last_quote_name', 'email']
 const HAR = ['Har', 'Wat', 'Har"quote"someone@yopmail.com']
@@ -60,32 +59,24 @@ describe('Workspace table', () => {
         await expect(resultTab().$('button=Edit')).toBeDisplayed()
     })
 
-    it('deletes the selected row', async () => {
-        await selectRows(0)
-        await expect(resultTab().$('button*=Delete')).not.toBeExisting()
+    it('deletes rows one at a time', async () => {
+        await resultTab().$$('[data-testid="result-row-number"]')[0].moveTo()
+        await expect(rowDeleteButton(0)).not.toBeExisting()
 
         await resultTab().$('button=Edit').click()
-        await selectRows(0)
-        await deleteSelectedRows('1 row')
+        await deleteRow(0)
         await expect($('dialog[open]')).not.toBeExisting()
         await expectTable({ columns: COLUMNS, rows: [JOY] })
         await expect(workspaceDirty()).toBeExisting()
-    })
 
-    it('deletes the selected rows with the Delete key', async () => {
-        await resultTab().$('button=Edit').click()
-        await selectRows(0, 1)
-        await browser.keys(Key.Delete)
-        await expect($('dialog[open] h3')).toHaveText('Delete 2 rows')
-        await $('dialog[open]').$('button=Delete').click()
+        await deleteRow(0)
         await expect($('dialog[open]')).not.toBeExisting()
         await expectTable({ columns: COLUMNS, rows: [] })
     })
 
-    it('keeps the rows when the delete is canceled', async () => {
+    it('keeps the row when the delete is canceled', async () => {
         await resultTab().$('button=Edit').click()
-        await selectRows(1)
-        await resultTab().$('button=Delete 1 row').click()
+        await clickDeleteRow(1)
         await $('dialog[open]').$('button=Cancel').click()
         await expect($('dialog[open]')).not.toBeExisting()
         await expectTable({ columns: COLUMNS, rows: [HAR, JOY] })

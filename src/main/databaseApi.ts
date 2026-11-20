@@ -60,8 +60,8 @@ export class DatabaseApi {
     return await this.makeRequest('updateCell', {table, column, rowId, value})
   }
 
-  async deleteRows(table: string, rowIds: QueryRowId[]): Promise<void> {
-    await this.makeRequest('deleteRows', {table, rowIds})
+  async deleteRow(table: string, rowId: QueryRowId): Promise<void> {
+    await this.makeRequest('deleteRow', {table, rowId})
   }
 
   async runQuery(sql: string, replaceTableName: string | null): Promise<QueryResult> {
@@ -80,8 +80,8 @@ export class DatabaseApi {
     return await this.makeRequest('postgres.updateCell', {connection, table, column, rowId, value})
   }
 
-  async postgresDeleteRows(connection: PostgresConnectionConfig, table: PostgresTableRef, rowIds: QueryRowId[]): Promise<void> {
-    await this.makeRequest('postgres.deleteRows', {connection, table, rowIds})
+  async postgresDeleteRow(connection: PostgresConnectionConfig, table: PostgresTableRef, rowId: QueryRowId): Promise<void> {
+    await this.makeRequest('postgres.deleteRow', {connection, table, rowId})
   }
 
   async postgresViewTable(connection: PostgresConnectionConfig, table: PostgresTableRef, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> {

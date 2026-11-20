@@ -2,14 +2,14 @@
 import VirtualTable, {type Item} from "svelte-virtual-table-by-tanin";
 import {onDestroy} from "svelte";
 import {fade} from "svelte/transition";
-import type {Filter, QueryColumn, QueryResult, Sort, SortDirection} from "../../common/types";
+import type {Filter, QueryColumn, QueryResult, QueryRow, Sort, SortDirection} from "../../common/types";
 import ColumnFilterDialog from "../ColumnFilterDialog.svelte";
 import CellEditDialog from "../CellEditDialog.svelte";
 import CellTextDialog from "../CellTextDialog.svelte";
-import DeleteRowsDialog from "../DeleteRowsDialog.svelte";
+import DeleteRowDialog from "../DeleteRowDialog.svelte";
 import TransferDialog from "../TransferDialog.svelte";
 import SourceChip from "../SourceChip.svelte";
-import {deleteStoreRows, isDatabaseTable, isMockResult, loadMoreStoreResult, requeryStoreResult, updateStoreCell} from "../databaseStore.svelte";
+import {deleteStoreRow, isDatabaseTable, isMockResult, loadMoreStoreResult, requeryStoreResult, updateStoreCell} from "../databaseStore.svelte";
 import {markDirty} from "../workspaceStore.svelte";
 
 export let result: QueryResult
@@ -60,26 +60,17 @@ async function updateCell(row: number, col: number, value: string | null) {
   onchange({...base, rows: base.rows.map((existing, index) => index === row ? updated : existing)})
 }
 
-let deletableRows: SelectionRange | null = null
-$: deletableRows = editing && selection !== null && selection.selectedColRange === null && selection.selectedRowRange !== null && selection.selectedRowRange.start < result.rows.length
-  ? toRange(selection.selectedRowRange.start, Math.min(selection.selectedRowRange.end, result.rows.length - 1))
-  : null
-let deletingRows: SelectionRange | null = null
+let deletingRow: {row: QueryRow, number: number} | null = null
 
-async function deleteRows(range: SelectionRange) {
+async function deleteRow(deleted: QueryRow) {
   const base = result
-  const deleted = new Set(base.rows.slice(range.start, range.end + 1))
-  const rowIds = [...deleted].map((row) => {
-    if (row.rowId === null) throw new Error(NO_KEY_MESSAGE)
-    return row.rowId
-  })
+  if (deleted.rowId === null) throw new Error(NO_KEY_MESSAGE)
 
-  const remote = deleteStoreRows(database, base.name, rowIds)
-  await (remote ?? window.electron.deleteRows(base.name, rowIds))
+  const remote = deleteStoreRow(database, base.name, deleted.rowId)
+  await (remote ?? window.electron.deleteRow(base.name, deleted.rowId))
   if (!remote) markDirty()
   if (result !== base) return
-  selection = null
-  onchange({...base, rows: base.rows.filter((row) => !deleted.has(row)), count: base.count - deleted.size})
+  onchange({...base, rows: base.rows.filter((row) => row !== deleted), count: base.count - 1})
 }
 
 let errorMessage: string | null = null
@@ -310,12 +301,6 @@ function isEditing(): boolean {
 }
 
 function handleKeydown(event: KeyboardEvent) {
-  if (event.key === 'Delete' || event.key === 'Backspace') {
-    if (deletableRows === null || deletingRows !== null || editingCell !== null || root.offsetParent === null || isEditing()) return
-    event.preventDefault()
-    deletingRows = deletableRows
-    return
-  }
   if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'c') return
   if (selection === null || textSelectCell !== null || root.offsetParent === null || isEditing()) return
 
@@ -560,12 +545,6 @@ function handleResize(event: MouseEvent) {
           </button>
         </span>
       {/if}
-      {#if deletableRows !== null}
-        {@const range = deletableRows}
-        <button class="btn btn-error btn-xs" onclick={() => (deletingRows = range)}>
-          <i class="ph ph-trash text-sm"></i>Delete {pluralize(rangeSize(range), 'row')}
-        </button>
-      {/if}
       {#if database !== null}
         <button class="btn btn-ghost btn-xs" onclick={() => (transferMode = 'download')}>
           <i class="ph ph-cloud-arrow-down text-sm"></i>Download to Workspace
@@ -663,7 +642,17 @@ function handleResize(event: MouseEvent) {
           style:min-width="{numberColumnWidth}px"
           style:max-width="{numberColumnWidth}px"
         >
-          <span class="truncate {isRowSelected(selection, index) ? 'opacity-90' : 'opacity-50'}">
+          {#if editing}
+            <button
+              class="hidden cursor-pointer items-center text-error group-hover:flex"
+              onmousedown={(event) => event.stopPropagation()}
+              onclick={() => (deletingRow = {row: result.rows[index], number: index + 1})}
+              data-testid="result-row-delete"
+            >
+              <i class="ph ph-trash text-sm"></i>
+            </button>
+          {/if}
+          <span class="truncate {isRowSelected(selection, index) ? 'opacity-90' : 'opacity-50'} {editing ? 'group-hover:hidden' : ''}">
             {index + 1}
           </span>
         </div>
@@ -728,14 +717,14 @@ function handleResize(event: MouseEvent) {
       onclose={() => (editingCell = null)}
     />
   {/if}
-  {#if deletingRows !== null}
-    {@const range = deletingRows}
-    <DeleteRowsDialog
-      count={rangeSize(range)}
+  {#if deletingRow !== null}
+    {@const target = deletingRow}
+    <DeleteRowDialog
+      rowNumber={target.number}
       table={result.name}
       {database}
-      ondelete={() => deleteRows(range)}
-      onclose={() => (deletingRows = null)}
+      ondelete={() => deleteRow(target.row)}
+      onclose={() => (deletingRow = null)}
     />
   {/if}
   {#if transferMode !== null}
