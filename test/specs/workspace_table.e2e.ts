@@ -1,5 +1,5 @@
 import { $, browser, expect } from '@wdio/globals'
-import { applyFilter, clearFilter, clickCell, clickSort, clickDeleteRow, deleteRow, expectTable, exportCsv, importCsv, resultTab, rowDeleteButton, workspaceDirty } from '../pageobjects/workspace.ts'
+import { applyFilter, clearFilter, clickCell, clickSort, clickDeleteRow, deleteRow, expectTable, exportCsv, importCsv, openInsertRow, pinnedWarning, resultTab, rowDeleteButton, setInsertMode, setInsertValue, submitInsertRow, workspaceDirty } from '../pageobjects/workspace.ts'
 
 const COLUMNS = ['firstname', 'last_quote_name', 'email']
 const HAR = ['Har', 'Wat', 'Har"quote"someone@yopmail.com']
@@ -80,6 +80,53 @@ describe('Workspace table', () => {
         await $('dialog[open]').$('button=Cancel').click()
         await expect($('dialog[open]')).not.toBeExisting()
         await expectTable({ columns: COLUMNS, rows: [HAR, JOY] })
+    })
+
+    it('adds a row pinned at the top until the table is reloaded', async () => {
+        await expect(resultTab().$('button=Add row')).not.toBeExisting()
+
+        await resultTab().$('button=Edit').click()
+        await openInsertRow('normal')
+        await setInsertValue('firstname', 'Ann')
+        await setInsertValue('email', 'ann@example.com')
+        await submitInsertRow()
+        await expect($('dialog[open]')).not.toBeExisting()
+
+        const ANN = ['Ann', null, 'ann@example.com']
+        await expectTable({ columns: COLUMNS, rows: [ANN, HAR, JOY] })
+        await expect(pinnedWarning()).toHaveText(expect.stringContaining('1 new row pinned at the top'))
+        await expect(workspaceDirty()).toBeExisting()
+
+        await pinnedWarning().$('button=Reload').click()
+        await expect(pinnedWarning()).not.toBeExisting()
+        await expectTable({ columns: COLUMNS, rows: [HAR, JOY, ANN] })
+    })
+
+    it('deletes a row that was just added', async () => {
+        await resultTab().$('button=Edit').click()
+        await openInsertRow('normal')
+        await setInsertValue('firstname', 'Ann')
+        await submitInsertRow()
+        await expectTable({ columns: COLUMNS, rows: [['Ann', null, null], HAR, JOY] })
+
+        await deleteRow(0)
+        await expect($('dialog[open]')).not.toBeExisting()
+        await expectTable({ columns: COLUMNS, rows: [HAR, JOY] })
+        await expect(pinnedWarning()).not.toBeExisting()
+    })
+
+    it('fills a timestamp with the current time', async () => {
+        await importCsv('dates.csv')
+        await resultTab().$('button=Edit').click()
+        await openInsertRow('dates')
+        await setInsertMode('date1', 'Now')
+        const before = Date.now()
+        await submitInsertRow()
+        await expect($('dialog[open]')).not.toBeExisting()
+
+        const cell = await resultTab().$$('[data-testid="result-row"]')[0].$$('[data-testid="result-cell"]')[0]
+        const inserted = Date.parse(String(await cell.getProperty('textContent')))
+        expect(Math.abs(inserted - before)).toBeLessThan(60_000)
     })
 
     it('exports to CSV', async () => {

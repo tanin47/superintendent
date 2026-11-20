@@ -2,14 +2,15 @@
 import VirtualTable, {type Item} from "svelte-virtual-table-by-tanin";
 import {onDestroy} from "svelte";
 import {fade} from "svelte/transition";
-import type {Filter, QueryColumn, QueryResult, QueryRow, Sort, SortDirection} from "../../common/types";
+import type {Filter, InsertValues, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort, SortDirection} from "../../common/types";
 import ColumnFilterDialog from "../ColumnFilterDialog.svelte";
 import CellEditDialog from "../CellEditDialog.svelte";
 import CellTextDialog from "../CellTextDialog.svelte";
 import DeleteRowDialog from "../DeleteRowDialog.svelte";
+import InsertRowDialog from "../InsertRowDialog.svelte";
 import TransferDialog from "../TransferDialog.svelte";
 import SourceChip from "../SourceChip.svelte";
-import {deleteStoreRow, isDatabaseTable, isMockResult, loadMoreStoreResult, requeryStoreResult, updateStoreCell} from "../databaseStore.svelte";
+import {deleteStoreRow, insertStoreRow, isDatabaseTable, isMockResult, loadMoreStoreResult, requeryStoreResult, updateStoreCell} from "../databaseStore.svelte";
 import {markDirty} from "../workspaceStore.svelte";
 
 export let result: QueryResult
@@ -47,9 +48,18 @@ const QUERY_RESULT_MESSAGE = 'A query result can\'t be edited. Open the table fr
 
 let editingCell: {row: number, col: number} | null = null
 
-async function updateCell(row: number, col: number, value: string | null) {
+let rows: QueryRow[] = []
+$: rows = result.insertedRows ? [...result.insertedRows, ...result.rows] : result.rows
+let pinnedCount = 0
+$: pinnedCount = result.insertedRows?.length ?? 0
+
+function sameRowId(a: QueryRowId | null, b: QueryRowId | null): boolean {
+  return a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b)
+}
+
+async function updateCell(target: QueryRow, col: number, value: string | null) {
   const base = result
-  const rowId = base.rows[row].rowId
+  const rowId = target.rowId
   if (rowId === null) throw new Error(NO_KEY_MESSAGE)
   const column = base.columns[col].name
 
@@ -57,7 +67,21 @@ async function updateCell(row: number, col: number, value: string | null) {
   const updated = await (remote ?? window.electron.updateCell(base.name, column, rowId, value))
   if (!remote) markDirty()
   if (result !== base) return
-  onchange({...base, rows: base.rows.map((existing, index) => index === row ? updated : existing)})
+  const swap = (list: QueryRow[]) => list.map((existing) => existing === target ? updated : existing)
+  onchange({...base, rows: swap(base.rows), insertedRows: base.insertedRows && swap(base.insertedRows)})
+}
+
+let insertingRow = false
+
+async function insertRow(values: InsertValues) {
+  const base = result
+  const remote = insertStoreRow(database, base.name, values)
+  const inserted = await (remote ?? window.electron.insertRow(base.name, values))
+  if (!remote) markDirty()
+  if (result !== base) return
+  selection = null
+  scrollTop = 0
+  onchange({...base, insertedRows: [inserted, ...(base.insertedRows ?? [])]})
 }
 
 let deletingRow: {row: QueryRow, number: number} | null = null
@@ -70,7 +94,11 @@ async function deleteRow(deleted: QueryRow) {
   await (remote ?? window.electron.deleteRow(base.name, deleted.rowId))
   if (!remote) markDirty()
   if (result !== base) return
-  onchange({...base, rows: base.rows.filter((row) => row !== deleted), count: base.count - 1})
+  if (base.insertedRows?.includes(deleted)) {
+    onchange({...base, insertedRows: base.insertedRows.filter((row) => row !== deleted)})
+  } else {
+    onchange({...base, rows: base.rows.filter((row) => row !== deleted), count: base.count - 1})
+  }
 }
 
 let errorMessage: string | null = null
@@ -110,7 +138,8 @@ async function loadMore() {
       ? await remote
       : {rows: await window.electron.loadMore(base.name, plainFilters, plainSorts, base.rows.length), hasMore: undefined}
     if (result !== base) return
-    onchange({...base, rows: [...base.rows, ...more.rows], hasMore: more.hasMore})
+    const insertedRows = base.insertedRows?.filter((pinned) => !more.rows.some((row) => sameRowId(row.rowId, pinned.rowId)))
+    onchange({...base, rows: [...base.rows, ...more.rows], hasMore: more.hasMore, insertedRows})
   } catch (error) {
     console.error(error)
     if (result === base) errorMessage = error instanceof Error ? error.message : String(error)
@@ -351,7 +380,7 @@ function isCapped(value: unknown): boolean {
 let fullTextCell: {row: number, col: number} | null = null
 
 function openCell(event: MouseEvent, row: number, col: number) {
-  if (!editing && (isCapped(result.rows[row].values[col]) || isTextSelectCell(textSelectCell, row, col))) {
+  if (!editing && (isCapped(rows[row].values[col]) || isTextSelectCell(textSelectCell, row, col))) {
     textSelectCell = null
     window.getSelection()?.removeAllRanges()
     fullTextCell = {row, col}
@@ -361,7 +390,7 @@ function openCell(event: MouseEvent, row: number, col: number) {
 }
 
 let cellDisplays: CellDisplay[][] = []
-$: cellDisplays = result.rows.map((row) => row.values.map(toCellDisplay))
+$: cellDisplays = rows.map((row) => row.values.map(toCellDisplay))
 
 let items: Item[] = []
 $: items = lineHeight > 0
@@ -521,6 +550,15 @@ function handleResize(event: MouseEvent) {
         <span class="truncate">Filtered by {result.filters.map((filter) => filter.name).join(', ')}</span>
       </span>
     {/if}
+    {#if pinnedCount > 0}
+      <span class="flex shrink-0 items-center gap-1 text-warning" data-testid="result-pinned-warning">
+        <i class="ph ph-warning text-sm"></i>
+        {pluralize(pinnedCount, 'new row')} pinned at the top
+        <button class="btn btn-ghost btn-xs" disabled={loading} onclick={() => void requery(result.filters, result.sorts)}>
+          <i class="ph ph-arrow-clockwise text-sm"></i>Reload
+        </button>
+      </span>
+    {/if}
     {#if loadingMore}
       <span class="flex items-center gap-1 opacity-70">
         <span class="loading loading-spinner loading-xs"></span>
@@ -534,6 +572,11 @@ function handleResize(event: MouseEvent) {
       <span class="min-w-0 truncate text-error" title={errorMessage}>{errorMessage}</span>
     {/if}
     <div class="ml-auto -mr-2 flex items-center gap-1">
+      {#if editing}
+        <button class="btn btn-ghost btn-xs" onclick={() => (insertingRow = true)}>
+          <i class="ph ph-plus text-sm"></i>Add row
+        </button>
+      {/if}
       {#if isEditableTable || canEdit || isQueryResult}
         <span title={canEdit ? undefined : isQueryResult ? QUERY_RESULT_MESSAGE : NO_KEY_MESSAGE}>
           <button
@@ -630,7 +673,11 @@ function handleResize(event: MouseEvent) {
           </div>
         {/each}
       </div>
-      <div class="group flex h-full items-stretch font-mono text-xs" style:width="{totalWidth}px" data-testid="result-row">
+      <div
+        class="group flex h-full items-stretch font-mono text-xs {index < pinnedCount ? 'bg-[color-mix(in_oklch,var(--color-warning)_12%,var(--tab-surface))]' : ''}"
+        style:width="{totalWidth}px"
+        data-testid="result-row"
+      >
         <div
           class="sticky left-0 z-10 flex items-start justify-end truncate border-r border-b border-(--grid-line) px-1 py-1 whitespace-pre tabular-nums {isRowSelected(selection, index)
             ? 'bg-[color-mix(in_oklch,var(--color-primary)_18%,var(--tab-bar))]'
@@ -646,7 +693,7 @@ function handleResize(event: MouseEvent) {
             <button
               class="hidden cursor-pointer items-center text-error group-hover:flex"
               onmousedown={(event) => event.stopPropagation()}
-              onclick={() => (deletingRow = {row: result.rows[index], number: index + 1})}
+              onclick={() => (deletingRow = {row: rows[index], number: index + 1})}
               data-testid="result-row-delete"
             >
               <i class="ph ph-trash text-sm"></i>
@@ -704,7 +751,7 @@ function handleResize(event: MouseEvent) {
     {@const cell = fullTextCell}
     <CellTextDialog
       columnName={result.columns[cell.col].name}
-      text={formatValue(result.rows[cell.row].values[cell.col]) ?? ''}
+      text={formatValue(rows[cell.row].values[cell.col]) ?? ''}
       onclose={() => (fullTextCell = null)}
     />
   {/if}
@@ -712,9 +759,18 @@ function handleResize(event: MouseEvent) {
     {@const cell = editingCell}
     <CellEditDialog
       column={result.columns[cell.col]}
-      value={result.rows[cell.row].values[cell.col]}
-      onupdate={(value) => updateCell(cell.row, cell.col, value)}
+      value={rows[cell.row].values[cell.col]}
+      onupdate={(value) => updateCell(rows[cell.row], cell.col, value)}
       onclose={() => (editingCell = null)}
+    />
+  {/if}
+  {#if insertingRow}
+    <InsertRowDialog
+      columns={result.columns}
+      table={result.name}
+      {database}
+      oninsert={insertRow}
+      onclose={() => (insertingRow = false)}
     />
   {/if}
   {#if deletingRow !== null}

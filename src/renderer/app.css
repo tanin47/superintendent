@@ -69,6 +69,29 @@
   background: color-mix(in oklch, currentColor 45%, transparent);
 }
 
+.visible-scrollbar {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+
+.visible-scrollbar::-webkit-scrollbar {
+  width: 8px;
+}
+
+.visible-scrollbar::-webkit-scrollbar-track {
+  background: color-mix(in oklch, currentColor 8%, transparent);
+  border-radius: 9999px;
+}
+
+.visible-scrollbar::-webkit-scrollbar-thumb {
+  background: color-mix(in oklch, currentColor 35%, transparent);
+  border-radius: 9999px;
+}
+
+.visible-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklch, currentColor 55%, transparent);
+}
+
 /* Flipping the scroller and its tabs moves the scrollbar to the top edge, away from the tab content. */
 .tab-scroller-flipped,
 .tab-scroller-flipped > * {

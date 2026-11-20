@@ -6,6 +6,9 @@ export interface QueryColumn {
   name: string
   maxCharWidthCount: number
   tpe: ColumnType
+  nullable?: boolean
+  defaultValue?: string | null
+  generated?: boolean
 }
 
 export type QueryRowId = {[column: string]: any}
@@ -43,7 +46,12 @@ export interface QueryResult {
   sorts: Sort[]
   hasMore?: boolean
   keyColumns?: string[] | null
+  insertedRows?: QueryRow[]
 }
+
+export type InsertValue = string | null | {now: true}
+
+export type InsertValues = {[column: string]: InsertValue}
 
 export type PostgresSslMode = 'disable' | 'prefer' | 'require' | 'verify-full'
 
