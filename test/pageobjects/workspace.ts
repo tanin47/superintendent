@@ -200,12 +200,12 @@ export function workspaceDirty() {
 }
 
 export async function saveWorkspace(): Promise<void> {
-    await $('aside button[title^="Save workspace"]').click()
+    await $('aside [data-tip^="Save workspace"] button').click()
     await expect(workspaceDirty()).not.toBeExisting()
 }
 
 export async function clickOpenWorkspace(): Promise<void> {
-    await $('aside button[title^="Open workspace"]').click()
+    await $('aside [data-tip^="Open workspace"] button').click()
 }
 
 export function workspaceItem(name: string) {

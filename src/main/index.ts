@@ -4,6 +4,7 @@ import {DatabaseApi} from "./databaseApi";
 import {loadDatabases, saveDatabases} from "./savedDatabases";
 import {loadPreferences, savePreferences} from "./preferences";
 import type {CsvImportOptions} from "../common/csv";
+import type {MenuCommand} from "../preload";
 import type {CsvExportSource, Filter, InsertValues, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResultType, QueryRowId, Preferences, SavedDatabase, Sort, WorkspaceManifest} from "../common/types";
 
 // Injected by @electron-forge/plugin-webpack, named after the "main_window" entry point
@@ -40,9 +41,9 @@ ipcMain.on('get-preload-path', (e) => {
 const WORKSPACE_EXTENSION = 'superdb';
 const WORKSPACE_FILTERS = [{name: 'Super workspace', extensions: [WORKSPACE_EXTENSION]}];
 
-function sendWorkspaceCommand(command: 'open' | 'save' | 'save-as'): void {
+function sendMenuCommand(command: MenuCommand): void {
   const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
-  window?.webContents.send('workspace-command', command);
+  window?.webContents.send('menu-command', command);
 }
 
 function buildMenu(): Menu {
@@ -52,10 +53,12 @@ function buildMenu(): Menu {
     {
       label: 'File',
       submenu: [
-        {label: 'Open Workspace…', accelerator: 'CmdOrCtrl+O', click: () => sendWorkspaceCommand('open')},
+        {label: 'Open Workspace…', accelerator: 'CmdOrCtrl+O', click: () => sendMenuCommand('open')},
         {type: 'separator'},
-        {label: 'Save Workspace', accelerator: 'CmdOrCtrl+S', click: () => sendWorkspaceCommand('save')},
-        {label: 'Save Workspace As…', accelerator: 'CmdOrCtrl+Shift+S', click: () => sendWorkspaceCommand('save-as')},
+        {label: 'Save Workspace', accelerator: 'CmdOrCtrl+S', click: () => sendMenuCommand('save')},
+        {label: 'Save Workspace As…', accelerator: 'CmdOrCtrl+Shift+S', click: () => sendMenuCommand('save-as')},
+        {type: 'separator'},
+        {label: 'Import CSV…', accelerator: 'CmdOrCtrl+P', click: () => sendMenuCommand('import-csv')},
         {type: 'separator'},
         isMac ? {role: 'close'} : {role: 'quit'},
       ],

@@ -3,6 +3,16 @@
   themes: sunset;
 }
 
+.tooltip {
+  --tt-bg: var(--color-base-content);
+}
+
+.tooltip[data-tip]::before {
+  color: var(--color-base-100);
+  font-size: var(--text-xs);
+  max-width: 14rem;
+}
+
 .pane-top {
   --tab-bar: var(--color-base-300);
   --tab-surface: color-mix(in oklch, var(--color-base-100), var(--color-base-content) 6%);

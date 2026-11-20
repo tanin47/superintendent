@@ -15,6 +15,7 @@
   import { crossSourceHint, databases, ENGINES, findDatabase, runDatabaseQuery } from '../databaseStore.svelte';
   import SourceChip from '../SourceChip.svelte';
   import { preferences, setVimMode } from '../preferencesStore.svelte';
+  import { shortcutLabel } from '../shortcuts';
 
   let { tab }: { tab: Tab } = $props();
 
@@ -184,6 +185,13 @@
             return true;
           },
         },
+        {
+          key: 'Alt-Enter',
+          run: () => {
+            formatSql();
+            return true;
+          },
+        },
       ]),
     );
     view = new EditorView({ parent: container, doc: tab.sql, extensions: [vimMode.of(vimExtension()), runKeymap, basicSetup, new LanguageSupport(DuckDB.language), DuckDB.language.data.of({ autocomplete: schemaCompletion }), DuckDB.language.data.of({ autocomplete: columnCompletion }), syntaxHighlighting(highlightStyle), theme] });
@@ -192,7 +200,7 @@
 </script>
 
 <div class="flex h-full w-full flex-col" data-testid="query-tab">
-  <div class="flex shrink-0 items-center gap-1 border-b border-base-300 px-2 py-1">
+  <div class="relative z-10 flex shrink-0 items-center gap-1 border-b border-base-300 px-2 py-1">
     <div class="dropdown shrink-0">
       <div tabindex="0" role="button" class="btn btn-ghost btn-xs gap-1 font-normal" title="Where this query runs">
         <SourceChip database={tab.database} />
@@ -226,29 +234,34 @@
       </button>
       <span class="text-xs tabular-nums opacity-60">{((now - startedAt) / 1000).toFixed(1)}s</span>
     {:else}
-      <button class="btn btn-ghost btn-xs" onclick={run} disabled={running}>
-        {#if running}
-          <span class="loading loading-spinner loading-xs"></span>
-        {:else}
-          <i class="ph ph-play text-sm"></i>
-        {/if}
-        Run
-      </button>
+      <div class="tooltip tooltip-bottom" data-tip="Run ({shortcutLabel('Mod', 'Enter')})">
+        <button class="btn btn-ghost btn-xs" onclick={run} disabled={running}>
+          {#if running}
+            <span class="loading loading-spinner loading-xs"></span>
+          {:else}
+            <i class="ph ph-play text-sm"></i>
+          {/if}
+          Run
+        </button>
+      </div>
     {/if}
-    <button class="btn btn-ghost btn-xs" onclick={formatSql}><i class="ph ph-magic-wand text-sm"></i>Format</button>
-    <button
-      class="btn btn-ghost btn-xs ml-auto {preferences.vimMode ? 'btn-active text-primary' : ''}"
-      title="Vim keybindings in every query editor"
-      onclick={() => {
-        setVimMode(!preferences.vimMode);
-        view.focus();
-      }}
-    >
-      <i class="ph ph-keyboard text-sm"></i>Vim
-    </button>
+    <div class="tooltip tooltip-bottom" data-tip="Format ({shortcutLabel('Alt', 'Enter')})">
+      <button class="btn btn-ghost btn-xs" onclick={formatSql}><i class="ph ph-magic-wand text-sm"></i>Format</button>
+    </div>
+    <div class="tooltip tooltip-bottom tooltip-end ml-auto" data-tip="Vim keybindings in every query editor">
+      <button
+        class="btn btn-ghost btn-xs {preferences.vimMode ? 'btn-active text-primary' : ''}"
+        onclick={() => {
+          setVimMode(!preferences.vimMode);
+          view.focus();
+        }}
+      >
+        <i class="ph ph-keyboard text-sm"></i>Vim
+      </button>
+    </div>
   </div>
   {#if errorMessage}
     <pre class="max-h-24 shrink-0 overflow-auto border-b border-base-300 px-2 py-1 font-mono text-xs whitespace-pre text-error select-text">{errorMessage}</pre>
   {/if}
-  <div bind:this={container} class="min-h-0 flex-1"></div>
+  <div bind:this={container} class="isolate min-h-0 flex-1"></div>
 </div>

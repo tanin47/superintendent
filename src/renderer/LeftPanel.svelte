@@ -5,7 +5,8 @@
   import UnsavedChangesDialog from './UnsavedChangesDialog.svelte';
   import { workspace, workspaceName } from './workspaceStore.svelte';
   import { openWorkspace, saveWorkspace } from './workspaceFile.svelte';
-  import type { WorkspaceCommand } from '../preload';
+  import type { MenuCommand } from '../preload';
+  import { shortcutLabel } from './shortcuts';
   import type { QueryResult } from '../common/types';
   import { bottomTabs, topTabs } from './tabStore.svelte';
   import { deleteQuery, queries, renameQuery, type SavedQuery } from './queryStore.svelte';
@@ -257,8 +258,9 @@
   $effect(() => window.electron.setWorkspaceState(workspace.path, workspace.dirty));
 
   $effect(() =>
-    window.electron.onWorkspaceCommand((command: WorkspaceCommand) => {
-      if (command === 'open') void requestOpenWorkspace();
+    window.electron.onMenuCommand((command: MenuCommand) => {
+      if (command === 'import-csv') fileInput.click();
+      else if (command === 'open') void requestOpenWorkspace();
       else void runSaveWorkspace(command === 'save-as');
     }),
   );
@@ -441,26 +443,28 @@
         {#if workspaceBusy === 'opening'}
           <span class="flex size-6 items-center justify-center"><span class="loading loading-spinner loading-xs opacity-70"></span></span>
         {:else}
-          <button
-            class="flex size-6 cursor-pointer items-center justify-center opacity-60 hover:opacity-100 disabled:cursor-default disabled:opacity-30"
-            title="Open workspace (⌘O)"
-            disabled={workspaceBusy !== null}
-            onclick={requestOpenWorkspace}
-          >
-            <i class="ph ph-folder-open text-base"></i>
-          </button>
+          <div class="tooltip tooltip-bottom tooltip-end z-10 flex" data-tip="Open workspace ({shortcutLabel('Mod', 'O')})">
+            <button
+              class="flex size-6 cursor-pointer items-center justify-center opacity-60 hover:opacity-100 disabled:cursor-default disabled:opacity-30"
+              disabled={workspaceBusy !== null}
+              onclick={requestOpenWorkspace}
+            >
+              <i class="ph ph-folder-open text-base"></i>
+            </button>
+          </div>
         {/if}
         {#if workspaceBusy === 'saving'}
           <span class="flex size-6 items-center justify-center"><span class="loading loading-spinner loading-xs opacity-70"></span></span>
         {:else}
-          <button
-            class="flex size-6 cursor-pointer items-center justify-center opacity-60 hover:opacity-100 disabled:cursor-default disabled:opacity-30"
-            title="Save workspace (⌘S) · Alt-click to save as"
-            disabled={workspaceBusy !== null}
-            onclick={(event) => runSaveWorkspace(event.altKey)}
-          >
-            <i class="ph ph-floppy-disk text-base"></i>
-          </button>
+          <div class="tooltip tooltip-bottom tooltip-end z-10 flex" data-tip="Save workspace ({shortcutLabel('Mod', 'S')})">
+            <button
+              class="flex size-6 cursor-pointer items-center justify-center opacity-60 hover:opacity-100 disabled:cursor-default disabled:opacity-30"
+              disabled={workspaceBusy !== null}
+              onclick={() => runSaveWorkspace(false)}
+            >
+              <i class="ph ph-floppy-disk text-base"></i>
+            </button>
+          </div>
         {/if}
       </div>
     </div>
@@ -470,13 +474,15 @@
         <h3 class="text-xs font-medium uppercase tracking-wide opacity-50">Tables</h3>
       </div>
       <div class="pl-4 pr-2">
-        <button
-          class="flex h-6 cursor-pointer items-center gap-1 text-xs text-success opacity-80 hover:opacity-100"
-          onclick={() => fileInput.click()}
-        >
-          <i class="ph ph-plus text-xs"></i>
-          Import CSV
-        </button>
+        <div class="tooltip tooltip-bottom tooltip-start z-10 flex w-fit" data-tip="Import CSV ({shortcutLabel('Mod', 'P')})">
+          <button
+            class="flex h-6 cursor-pointer items-center gap-1 text-xs text-success opacity-80 hover:opacity-100"
+            onclick={() => fileInput.click()}
+          >
+            <i class="ph ph-plus text-xs"></i>
+            Import CSV
+          </button>
+        </div>
         <input bind:this={fileInput} type="file" accept=".csv,text/csv" multiple hidden onchange={addCsvFiles} />
         {#if filesToImport.length > 0}
           <CsvImportDialog
