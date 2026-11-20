@@ -1,11 +1,11 @@
-import {app, BrowserWindow, dialog, ipcMain, Menu, shell, type MenuItemConstructorOptions} from 'electron';
+import {app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, shell, type MenuItemConstructorOptions} from 'electron';
 import * as path from 'node:path';
 import {DatabaseApi} from "./databaseApi";
 import {loadDatabases, saveDatabases} from "./savedDatabases";
 import {loadPreferences, savePreferences} from "./preferences";
 import type {CsvImportOptions} from "../common/csv";
 import type {MenuCommand} from "../preload";
-import type {CsvExportSource, Filter, InsertValues, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResultType, QueryRowId, Preferences, SavedDatabase, Sort, WorkspaceManifest} from "../common/types";
+import type {CopySelection, CsvExportSource, Filter, InsertValues, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResultType, QueryRowId, Preferences, SavedDatabase, Sort, WorkspaceManifest} from "../common/types";
 
 // Injected by @electron-forge/plugin-webpack, named after the "main_window" entry point
 declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
@@ -116,6 +116,12 @@ app.whenReady().then(() => {
     databaseApi.exportCsv(jobId, source, filters, sorts, filePath, delimiter, (done) => {
       if (!event.sender.isDestroyed()) event.sender.send('job-progress', jobId, done)
     }));
+  ipcMain.handle('copy-cells', async (event, jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], selection: CopySelection) => {
+    const content = await databaseApi.copyCells(jobId, source, filters, sorts, selection, (done) => {
+      if (!event.sender.isDestroyed()) event.sender.send('job-progress', jobId, done)
+    });
+    await clipboard.write([new ClipboardItem({'text/plain': content.text, 'text/html': content.html})]);
+  });
   ipcMain.handle('choose-workspace-save-path', async (event, name: string) => {
     // End-to-end tests can't drive the native file dialogs, so they pass the workspace file to use instead.
     const e2eWorkspaceFile = app.commandLine.getSwitchValue('e2e-workspace-file');

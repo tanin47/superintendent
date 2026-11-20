@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { CsvImportOptions } from './common/csv';
-import type {CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, PostgresSource, PostgresTableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, WorkspaceManifest} from "./common/types";
+import type {CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, PostgresSource, PostgresTableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, WorkspaceManifest} from "./common/types";
 
 export type MenuCommand = 'open' | 'save' | 'save-as' | 'import-csv';
 
@@ -49,6 +49,8 @@ const electron = {
   chooseCsvPath: (name: string): Promise<string | null> => ipcRenderer.invoke('choose-csv-path', name),
   exportCsv: (jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], path: string, delimiter: string): Promise<CsvExportResult> =>
     ipcRenderer.invoke('export-csv', jobId, source, filters, sorts, path, delimiter),
+  copyCells: (jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], selection: CopySelection): Promise<void> =>
+    ipcRenderer.invoke('copy-cells', jobId, source, filters, sorts, selection),
   showItemInFolder: (path: string): Promise<void> => ipcRenderer.invoke('show-item-in-folder', path),
   chooseWorkspaceSavePath: (name: string): Promise<string | null> => ipcRenderer.invoke('choose-workspace-save-path', name),
   chooseWorkspaceOpenPath: (): Promise<string | null> => ipcRenderer.invoke('choose-workspace-open-path'),

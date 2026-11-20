@@ -1,7 +1,7 @@
 import {MessageChannelMain, MessagePortMain, utilityProcess, UtilityProcess} from 'electron';
 import * as path from 'node:path';
 import type {CsvImportOptions} from '../common/csv';
-import type {CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, WorkspaceManifest} from "../common/types";
+import type {ClipboardContent, CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, WorkspaceManifest} from "../common/types";
 
 type Pending = { resolve: (value: any) => void; reject: (reason: Error) => void; onProgress?: (done: number) => void }
 
@@ -127,6 +127,17 @@ export class DatabaseApi {
     onProgress: (done: number) => void,
   ): Promise<CsvExportResult> {
     return await this.makeRequest('exportCsv', {jobId, source, filters, sorts, path, delimiter}, null, onProgress)
+  }
+
+  async copyCells(
+    jobId: string,
+    source: CsvExportSource,
+    filters: Filter[],
+    sorts: Sort[],
+    selection: CopySelection,
+    onProgress: (done: number) => void,
+  ): Promise<ClipboardContent> {
+    return await this.makeRequest('copyCells', {jobId, source, filters, sorts, selection}, null, onProgress)
   }
 
   async saveWorkspace(path: string, manifest: WorkspaceManifest): Promise<void> {

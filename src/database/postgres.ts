@@ -514,18 +514,19 @@ const rawTextParsers = {
 
 export type StreamColumn = {name: string, tpe: ColumnType}
 
-export async function streamRows({connection, source, filters, sorts, signal, onColumns, onRows}: {
+export async function streamRows({connection, source, filters, sorts, page = null, signal, onColumns, onRows}: {
   connection: PostgresConnectionConfig
   source: PostgresSource
   filters: Filter[]
   sorts: Sort[]
+  page?: Page | null
   signal: AbortSignal
   onColumns: (columns: StreamColumn[]) => Promise<void>
   onRows: (rows: (string | null)[][]) => Promise<void>
 }): Promise<void> {
   const statement = source.kind === 'table'
-    ? buildTableStatement(source.table, [], filters, sorts)
-    : buildStatement(source.sql, filters, sorts)
+    ? buildTableStatement(source.table, [], filters, sorts, page)
+    : buildStatement(source.sql, filters, sorts, page)
   await withClient(connection, async (client) => {
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
     const cursor = client.query(new Cursor(statement.text, statement.values, {rowMode: 'array', types: rawTextParsers}))
