@@ -4,9 +4,10 @@ import type {CsvImportOptions} from "../common/csv";
 import * as fs from "node:fs";
 import {Parser} from "csv-parse";
 import {getRandomName} from "./randomName";
-import {ColumnType, CsvExportResult, CsvExportSource, Filter, FilterOp, PostgresConnectionConfig, PostgresSource, QueryColumn, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, WORKSPACE_FILE_VERSION, WorkspaceManifest} from "../common/types";
+import {ColumnType, CsvExportResult, CsvExportSource, Filter, FilterOp, InsertValues, PostgresConnectionConfig, PostgresSource, QueryColumn, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, WORKSPACE_FILE_VERSION, WorkspaceManifest} from "../common/types";
 import * as path from "node:path";
 import * as postgres from "./postgres";
+import {buildInsertValues} from "../common/insert";
 
 console.log('The database process is starting...')
 
@@ -44,6 +45,9 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
     case 'updateCell':
       await reply(data.id, () => updateCell(data.params))
       break
+    case 'insertRow':
+      await reply(data.id, () => insertRow(data.params))
+      break
     case 'deleteRow':
       await reply(data.id, () => deleteRow(data.params))
       break
@@ -67,6 +71,9 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
       break
     case 'postgres.updateCell':
       await reply(data.id, () => postgres.updateCell(data.params))
+      break
+    case 'postgres.insertRow':
+      await reply(data.id, () => postgres.insertRow(data.params))
       break
     case 'postgres.deleteRow':
       await reply(data.id, () => postgres.deleteRow(data.params))
@@ -286,6 +293,16 @@ async function updateCell({table, column, rowId, value}: {table: string, column:
   const rows = toQueryRows(reader)
   if (rows.length !== 1) throw new Error('The row no longer exists. It may have been deleted since it was loaded.')
   return rows[0]
+}
+
+async function insertRow({table, values}: {table: string, values: InsertValues}): Promise<QueryRow> {
+  const {columns, expressions, params} = buildInsertValues(values, `timezone('UTC', now())`)
+  const target = quoteIdentifier(table)
+  const superId = quoteIdentifier(SUPER_ID_COLUMN)
+  const names = [superId, ...columns.map(quoteIdentifier)].join(', ')
+  const placeholders = [`(SELECT coalesce(max(${superId}), -1) + 1 FROM ${target})`, ...expressions].join(', ')
+  const reader = await connection!.runAndReadAll(`INSERT INTO ${target} (${names}) VALUES (${placeholders}) RETURNING *`, params)
+  return toQueryRows(reader)[0]
 }
 
 async function deleteRow({table, rowId}: {table: string, rowId: QueryRowId}): Promise<null> {

@@ -1,4 +1,4 @@
-import type { ColumnType, DatabaseEngine, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresSource, SavedDatabase, PostgresSslMode, PostgresTableRef, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort } from '../common/types';
+import type { ColumnType, DatabaseEngine, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, PostgresSource, SavedDatabase, PostgresSslMode, PostgresTableRef, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort } from '../common/types';
 import { getRandomName } from '../database/randomName';
 import { queries } from './queryStore.svelte';
 import { csvTables, saveCsvTable } from './tableStore.svelte';
@@ -521,6 +521,15 @@ export function updateStoreCell(database: string | null, name: string, column: s
   const db = findDatabase(database);
   if (source?.kind !== 'table' || !db?.connection) return null;
   return window.electron.postgresUpdateCell($state.snapshot(db.connection), source.table, column, rowId, value).catch((error: unknown) => {
+    throw cleanIpcError(error);
+  });
+}
+
+export function insertStoreRow(database: string | null, name: string, values: InsertValues): Promise<QueryRow> | null {
+  const source = remoteSources.get(mockKey(database, name));
+  const db = findDatabase(database);
+  if (source?.kind !== 'table' || !db?.connection) return null;
+  return window.electron.postgresInsertRow($state.snapshot(db.connection), source.table, values).catch((error: unknown) => {
     throw cleanIpcError(error);
   });
 }

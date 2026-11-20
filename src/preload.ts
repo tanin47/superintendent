@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { CsvImportOptions } from './common/csv';
-import type {CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, WorkspaceManifest} from "./common/types";
+import type {CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, WorkspaceManifest} from "./common/types";
 
 export type WorkspaceCommand = 'open' | 'save' | 'save-as';
 
@@ -20,6 +20,7 @@ const electron = {
   renameTable: (from: string, to: string): Promise<void> => ipcRenderer.invoke('rename-table', from, to),
   updateCell: (table: string, column: string, rowId: QueryRowId, value: string | null): Promise<QueryRow> =>
     ipcRenderer.invoke('update-cell', table, column, rowId, value),
+  insertRow: (table: string, values: InsertValues): Promise<QueryRow> => ipcRenderer.invoke('insert-row', table, values),
   deleteRow: (table: string, rowId: QueryRowId): Promise<void> => ipcRenderer.invoke('delete-row', table, rowId),
   runQuery: (sql: string, replaceTableName: string | null): Promise<QueryResult> =>
     ipcRenderer.invoke('run-query', sql, replaceTableName),
@@ -35,6 +36,8 @@ const electron = {
     ipcRenderer.invoke('postgres-run-query', connection, sql, filters, sorts, offset),
   postgresUpdateCell: (connection: PostgresConnectionConfig, table: PostgresTableRef, column: string, rowId: QueryRowId, value: string | null): Promise<QueryRow> =>
     ipcRenderer.invoke('postgres-update-cell', connection, table, column, rowId, value),
+  postgresInsertRow: (connection: PostgresConnectionConfig, table: PostgresTableRef, values: InsertValues): Promise<QueryRow> =>
+    ipcRenderer.invoke('postgres-insert-row', connection, table, values),
   postgresDeleteRow: (connection: PostgresConnectionConfig, table: PostgresTableRef, rowId: QueryRowId): Promise<void> =>
     ipcRenderer.invoke('postgres-delete-row', connection, table, rowId),
   postgresViewTable: (connection: PostgresConnectionConfig, table: PostgresTableRef, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> =>

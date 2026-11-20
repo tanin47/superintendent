@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import type { QueryColumn } from '../common/types';
+  import CellInput, { initialInputText, isInputValid, toInputValue } from './CellInput.svelte';
 
   let {
     column,
@@ -14,25 +15,20 @@
     onclose: () => void;
   } = $props();
 
-  function toInputValue(value: unknown): string {
+  function toInputText(value: unknown): string {
     if (value === null || value === undefined) return '';
     if (value instanceof Date) return value.toISOString().slice(0, 19);
     return String(value);
   }
 
-  const isNumber = $derived(column.tpe === 'bigint' || column.tpe === 'double');
-  const isTimestamp = $derived(column.tpe === 'timestamp');
-  const isBoolean = $derived(column.tpe === 'boolean');
-  const isText = $derived(column.tpe === 'varchar');
-
   const initial = untrack(() => value);
 
   let isNull = $state(initial === null || initial === undefined);
-  let text = $state(toInputValue(initial) || (untrack(() => column.tpe) === 'boolean' ? 'true' : ''));
+  let text = $state(toInputText(initial) || initialInputText(untrack(() => column)));
   let updating = $state(false);
   let errorMessage = $state<string | null>(null);
 
-  const canUpdate = $derived(!updating && (isNull || isText || text.trim() !== ''));
+  const canUpdate = $derived(!updating && (isNull || isInputValid(column, text)));
 
   let dialog: HTMLDialogElement;
 
@@ -49,7 +45,7 @@
     updating = true;
     errorMessage = null;
     try {
-      await onupdate(isNull ? null : isText ? text : text.trim());
+      await onupdate(isNull ? null : toInputValue(column, text));
       updating = false;
       close();
     } catch (error) {
@@ -81,27 +77,7 @@
     </h3>
 
     <fieldset class="flex flex-col gap-3 text-sm" disabled={updating}>
-      {#if isBoolean}
-        <select class="select select-sm w-full" bind:value={text} disabled={isNull}>
-          <option value="true">true</option>
-          <option value="false">false</option>
-        </select>
-      {:else if isText}
-        <textarea
-          class="textarea textarea-sm h-32 w-full font-mono"
-          bind:value={text}
-          disabled={isNull}
-        ></textarea>
-      {:else}
-        <input
-          class="input input-sm w-full"
-          type={isTimestamp ? 'datetime-local' : 'number'}
-          step={isTimestamp ? 1 : isNumber ? 'any' : undefined}
-          value={text}
-          oninput={(event) => (text = event.currentTarget.value)}
-          disabled={isNull}
-        />
-      {/if}
+      <CellInput {column} bind:text disabled={isNull} />
 
       <label class="flex cursor-pointer items-center gap-2">
         <input type="checkbox" class="checkbox checkbox-sm" bind:checked={isNull} />

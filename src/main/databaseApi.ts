@@ -1,7 +1,7 @@
 import {MessageChannelMain, MessagePortMain, utilityProcess, UtilityProcess} from 'electron';
 import * as path from 'node:path';
 import type {CsvImportOptions} from '../common/csv';
-import type {CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, WorkspaceManifest} from "../common/types";
+import type {CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, WorkspaceManifest} from "../common/types";
 
 type Pending = { resolve: (value: any) => void; reject: (reason: Error) => void; onProgress?: (done: number) => void }
 
@@ -60,6 +60,10 @@ export class DatabaseApi {
     return await this.makeRequest('updateCell', {table, column, rowId, value})
   }
 
+  async insertRow(table: string, values: InsertValues): Promise<QueryRow> {
+    return await this.makeRequest('insertRow', {table, values})
+  }
+
   async deleteRow(table: string, rowId: QueryRowId): Promise<void> {
     await this.makeRequest('deleteRow', {table, rowId})
   }
@@ -78,6 +82,10 @@ export class DatabaseApi {
 
   async postgresUpdateCell(connection: PostgresConnectionConfig, table: PostgresTableRef, column: string, rowId: QueryRowId, value: string | null): Promise<QueryRow> {
     return await this.makeRequest('postgres.updateCell', {connection, table, column, rowId, value})
+  }
+
+  async postgresInsertRow(connection: PostgresConnectionConfig, table: PostgresTableRef, values: InsertValues): Promise<QueryRow> {
+    return await this.makeRequest('postgres.insertRow', {connection, table, values})
   }
 
   async postgresDeleteRow(connection: PostgresConnectionConfig, table: PostgresTableRef, rowId: QueryRowId): Promise<void> {

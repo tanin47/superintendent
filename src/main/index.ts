@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import {DatabaseApi} from "./databaseApi";
 import {loadDatabases, saveDatabases} from "./savedDatabases";
 import type {CsvImportOptions} from "../common/csv";
-import type {CsvExportSource, Filter, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResultType, QueryRowId, SavedDatabase, Sort, WorkspaceManifest} from "../common/types";
+import type {CsvExportSource, Filter, InsertValues, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResultType, QueryRowId, SavedDatabase, Sort, WorkspaceManifest} from "../common/types";
 
 // Injected by @electron-forge/plugin-webpack, named after the "main_window" entry point
 declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
@@ -77,6 +77,7 @@ app.whenReady().then(() => {
   ipcMain.handle('rename-table', (_event, from: string, to: string) => databaseApi.renameTable(from, to));
   ipcMain.handle('update-cell', (_event, table: string, column: string, rowId: QueryRowId, value: string | null) =>
     databaseApi.updateCell(table, column, rowId, value));
+  ipcMain.handle('insert-row', (_event, table: string, values: InsertValues) => databaseApi.insertRow(table, values));
   ipcMain.handle('delete-row', (_event, table: string, rowId: QueryRowId) => databaseApi.deleteRow(table, rowId));
   ipcMain.handle('run-query', (_event, sql: string, replaceTableName: string | null) => databaseApi.runQuery(sql, replaceTableName));
   ipcMain.handle('load-more', (_event, table: string, filters: Filter[], sorts: Sort[], offset: number) =>
@@ -85,6 +86,8 @@ app.whenReady().then(() => {
     databaseApi.postgresRunQuery(connection, sql, filters, sorts, offset));
   ipcMain.handle('postgres-update-cell', (_event, connection: PostgresConnectionConfig, table: PostgresTableRef, column: string, rowId: QueryRowId, value: string | null) =>
     databaseApi.postgresUpdateCell(connection, table, column, rowId, value));
+  ipcMain.handle('postgres-insert-row', (_event, connection: PostgresConnectionConfig, table: PostgresTableRef, values: InsertValues) =>
+    databaseApi.postgresInsertRow(connection, table, values));
   ipcMain.handle('postgres-delete-row', (_event, connection: PostgresConnectionConfig, table: PostgresTableRef, rowId: QueryRowId) =>
     databaseApi.postgresDeleteRow(connection, table, rowId));
   ipcMain.handle('postgres-view-table', (_event, connection: PostgresConnectionConfig, table: PostgresTableRef, filters: Filter[], sorts: Sort[], offset: number) =>

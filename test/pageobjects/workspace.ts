@@ -75,6 +75,7 @@ async function columnIndex(name: string): Promise<number> {
 }
 
 export async function clickSort(column: string): Promise<void> {
+    await expect(resultTab().$('.loading-bars')).not.toBeExisting()
     await resultTab().$$('[data-testid="result-column-sort"]')[await columnIndex(column)].click()
 }
 
@@ -115,6 +116,42 @@ export async function clickDeleteRow(row: number): Promise<void> {
 export async function deleteRow(row: number): Promise<void> {
     await clickDeleteRow(row)
     await $('dialog[open]').$('button=Delete').click()
+}
+
+export async function openInsertRow(table: string): Promise<void> {
+    await resultTab().$('button=Add row').click()
+    await expect($('dialog[open] h3')).toHaveText(`Add row to ${table}`)
+    await expect($$('dialog[open] [data-testid="insert-field"]')[0]).toBeDisplayed()
+}
+
+async function insertField(name: string) {
+    const [field] = await $$('dialog[open] [data-testid="insert-field"]').filter(async (field) =>
+        (await field.$('[data-testid="insert-field-name"]').getText()) === name
+    )
+    if (!field) throw new Error(`No insert field named "${name}"`)
+    return field
+}
+
+export async function insertModes(name: string): Promise<string[]> {
+    return (await insertField(name)).$$('select option').map((option) => option.getText())
+}
+
+export async function setInsertMode(name: string, mode: string): Promise<void> {
+    await (await insertField(name)).$('select').selectByVisibleText(mode)
+}
+
+export async function setInsertValue(name: string, value: string): Promise<void> {
+    const field = await insertField(name)
+    await field.$('select').selectByVisibleText('Value')
+    await field.$('textarea, input').setValue(value)
+}
+
+export async function submitInsertRow(): Promise<void> {
+    await $('dialog[open]').$('button=Insert').click()
+}
+
+export function pinnedWarning() {
+    return resultTab().$('[data-testid="result-pinned-warning"]')
 }
 
 export async function exportCsv(name: string, view: string, rows: number): Promise<string> {
