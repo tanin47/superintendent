@@ -3,9 +3,9 @@
   import { basicSetup } from 'codemirror';
   import { EditorView, keymap } from '@codemirror/view';
   import { Prec } from '@codemirror/state';
-  import { PostgreSQL, schemaCompletionSource, sql, SQLDialect } from '@codemirror/lang-sql';
+  import { PostgreSQL, schemaCompletionSource, SQLDialect } from '@codemirror/lang-sql';
   import type { Completion, CompletionSource } from '@codemirror/autocomplete';
-  import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language';
+  import { HighlightStyle, LanguageSupport, syntaxHighlighting, syntaxTree } from '@codemirror/language';
   import { tags } from '@lezer/highlight';
   import { format } from 'sql-formatter';
   import { bottomTabs, type Tab } from '../tabStore.svelte';
@@ -176,7 +176,7 @@
         },
       ]),
     );
-    view = new EditorView({ parent: container, doc: tab.sql, extensions: [runKeymap, basicSetup, sql({ dialect: DuckDB }), DuckDB.language.data.of({ autocomplete: schemaCompletion }), DuckDB.language.data.of({ autocomplete: columnCompletion }), syntaxHighlighting(highlightStyle), theme] });
+    view = new EditorView({ parent: container, doc: tab.sql, extensions: [runKeymap, basicSetup, new LanguageSupport(DuckDB.language), DuckDB.language.data.of({ autocomplete: schemaCompletion }), DuckDB.language.data.of({ autocomplete: columnCompletion }), syntaxHighlighting(highlightStyle), theme] });
     return () => view.destroy();
   });
 </script>

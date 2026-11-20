@@ -1,5 +1,6 @@
 import { $, $$, browser, expect } from '@wdio/globals'
-import { activeTopTab, applyFilter, clearFilter, clickSort, expectTable, exportCsv, importCsv, newQuery, openFilter, openTopTab, resultTab, runQuery } from '../pageobjects/workspace.ts'
+import { Key } from 'webdriverio'
+import { activeTopTab, applyFilter, clearFilter, clickSort, expectTable, exportCsv, importCsv, newQuery, openFilter, openTopTab, queryTab, resultTab, runQuery } from '../pageobjects/workspace.ts'
 
 const SQL = 'SELECT firstname, email, length(email) AS email_length FROM normal ORDER BY firstname DESC'
 const COLUMNS = ['firstname', 'email', 'email_length']
@@ -61,6 +62,24 @@ describe('Workspace query', () => {
                 ['Joy', 'something,another', 'another@yopmail.com', 'Joy', 'something,another', 'another@yopmail.com'],
             ],
         })
+    })
+
+    it('suggests only table and column names', async () => {
+        const suggestions = async (text: string): Promise<string[]> => {
+            await queryTab().$('.cm-content').click()
+            await browser.keys([Key.Ctrl, 'a'])
+            await browser.keys(Key.Backspace)
+            await browser.keys(text)
+            await expect(queryTab().$('.cm-tooltip-autocomplete')).toBeDisplayed()
+            const labels = await queryTab().$$('.cm-tooltip-autocomplete .cm-completionLabel').map(async (label) =>
+                String(await label.getProperty('textContent'))
+            )
+            await browser.keys(Key.Escape)
+            return labels
+        }
+
+        expect(await suggestions('SELECT f')).toEqual(['firstname'])
+        expect(await suggestions('SELECT * FROM nor')).toEqual(['normal'])
     })
 
     it('edits the query and re-runs it into the same result', async () => {

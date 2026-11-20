@@ -34,6 +34,14 @@ let selection: Selection | null = null
 let loading = false
 let editing = false
 
+function toggleEditing() {
+  editing = !editing
+  if (editing) {
+    selection = null
+    selectionAnchor = null
+  }
+}
+
 let isEditableTable = false
 let canEdit = false
 $: isEditableTable = isDatabaseTable(database, result.name)
@@ -582,7 +590,7 @@ function handleResize(event: MouseEvent) {
           <button
             class="btn btn-xs {editing ? 'btn-warning' : 'btn-ghost'}"
             disabled={!canEdit}
-            onclick={() => (editing = !editing)}
+            onclick={toggleEditing}
           >
             <i class="ph {editing ? 'ph-check' : 'ph-pencil-simple'} text-sm"></i>{editing ? 'Done editing' : 'Edit'}
           </button>
@@ -684,6 +692,7 @@ function handleResize(event: MouseEvent) {
             : 'bg-(--tab-bar)'}"
           onmousedown={(event) => startRowSelection(event, index)}
           onmouseenter={() => extendToRow(index)}
+          data-selected={isRowSelected(selection, index) ? '' : undefined}
           data-testid="result-row-number"
           style:width="{numberColumnWidth}px"
           style:min-width="{numberColumnWidth}px"
