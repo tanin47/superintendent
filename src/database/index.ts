@@ -4,10 +4,11 @@ import {CSV_DELIMITERS, type CsvImportOptions} from "../common/csv";
 import * as fs from "node:fs";
 import {Parser} from "csv-parse";
 import {getRandomName} from "./randomName";
-import {ColumnType, CsvExportResult, CsvExportSource, Filter, FilterOp, InsertValues, PostgresConnectionConfig, PostgresSource, QueryColumn, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, WORKSPACE_FILE_VERSION, WorkspaceManifest} from "../common/types";
+import {ClipboardContent, ColumnType, CopySelection, CsvExportResult, CsvExportSource, Filter, FilterOp, InsertValues, PostgresConnectionConfig, PostgresSource, QueryColumn, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, WORKSPACE_FILE_VERSION, WorkspaceManifest} from "../common/types";
 import * as path from "node:path";
 import * as postgres from "./postgres";
 import {buildInsertValues} from "../common/insert";
+import {ClipboardBuilder, selectColumns} from "./clipboard";
 
 console.log('The database process is starting...')
 
@@ -83,6 +84,9 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
       break
     case 'exportCsv':
       await reply(data.id, () => exportCsv(data.id, data.params))
+      break
+    case 'copyCells':
+      await reply(data.id, () => copyCells(data.id, data.params))
       break
     case 'saveWorkspace':
       await reply(data.id, () => saveWorkspace(data.params))
@@ -931,4 +935,104 @@ async function exportPostgresCsv(
     await file.close()
   }
   return done
+}
+
+async function copyCells(requestId: number, {jobId, source, filters, sorts, selection}: {
+  jobId: string
+  source: CsvExportSource
+  filters: Filter[]
+  sorts: Sort[]
+  selection: CopySelection
+}): Promise<ClipboardContent> {
+  const controller = new AbortController()
+  jobs.set(jobId, controller)
+  const onProgress = (done: number): void => port!.postMessage({id: requestId, progress: done})
+  try {
+    const builder = new ClipboardBuilder(selection)
+    if (source.kind === 'workspace') {
+      await copyWorkspaceCells(source.table, filters, sorts, builder, selection, controller.signal, onProgress)
+    } else {
+      await copyPostgresCells(source, filters, sorts, builder, selection, controller.signal, onProgress)
+    }
+    if (controller.signal.aborted) throw new Error('Canceled')
+    return builder.build()
+  } catch (error) {
+    throw controller.signal.aborted ? new Error('Canceled') : error
+  } finally {
+    jobs.delete(jobId)
+  }
+}
+
+function buildLimitClause(selection: CopySelection): string {
+  if (selection.rows === null) return ''
+  return ` LIMIT ${selection.rows.end - selection.rows.start + 1} OFFSET ${selection.rows.start}`
+}
+
+function toClipboardValue(value: unknown): string {
+  if (value === null || value === undefined) return ''
+  if (value instanceof Date) return value.toISOString()
+  if (typeof value === 'object') return JSON.stringify(value, (_key, item) => typeof item === 'bigint' ? item.toString() : item)
+  return String(value)
+}
+
+async function copyWorkspaceCells(
+  table: string,
+  filters: Filter[],
+  sorts: Sort[],
+  builder: ClipboardBuilder,
+  selection: CopySelection,
+  signal: AbortSignal,
+  onProgress: (done: number) => void,
+): Promise<void> {
+  const copyConnection = await instance!.connect()
+  const interrupt = (): void => copyConnection.interrupt()
+  signal.addEventListener('abort', interrupt)
+  try {
+    const filtered = buildFilteredSql(table, filters)
+    const sql = `SELECT ${VISIBLE_COLUMNS} FROM (${filtered.sql})${buildOrderByClause(sorts)}${buildLimitClause(selection)}`
+    const result = await copyConnection.stream(sql, filtered.values)
+    builder.addHeader(selectColumns(result.columnNames(), selection))
+    for await (const rows of result.yieldRowsJs()) {
+      if (signal.aborted) throw new Error('Canceled')
+      for (const row of rows) builder.addRow(selectColumns(row, selection).map(toClipboardValue))
+      onProgress(builder.rows)
+    }
+  } finally {
+    signal.removeEventListener('abort', interrupt)
+    copyConnection.closeSync()
+  }
+}
+
+function toPostgresClipboardValue(text: string | null, tpe: ColumnType): string {
+  if (text === null) return ''
+  if (tpe === 'boolean') return text === 't' ? 'true' : 'false'
+  return text
+}
+
+async function copyPostgresCells(
+  {connection: postgresConnection, source}: Extract<CsvExportSource, {kind: 'postgres'}>,
+  filters: Filter[],
+  sorts: Sort[],
+  builder: ClipboardBuilder,
+  selection: CopySelection,
+  signal: AbortSignal,
+  onProgress: (done: number) => void,
+): Promise<void> {
+  let types: ColumnType[] = []
+  await postgres.streamRows({
+    connection: postgresConnection,
+    source,
+    filters,
+    sorts,
+    page: selection.rows === null ? null : {limit: selection.rows.end - selection.rows.start + 1, offset: selection.rows.start},
+    signal,
+    onColumns: async (columns) => {
+      types = selectColumns(columns.map((column) => column.tpe), selection)
+      builder.addHeader(selectColumns(columns.map((column) => column.name), selection))
+    },
+    onRows: async (rows) => {
+      for (const row of rows) builder.addRow(selectColumns(row, selection).map((text, index) => toPostgresClipboardValue(text, types[index])))
+      onProgress(builder.rows)
+    },
+  })
 }

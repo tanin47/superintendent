@@ -216,3 +216,20 @@ export async function closeWindow(): Promise<void> {
     // The page cancels the close in beforeunload, which chromedriver reports as an error.
     await browser.execute(() => window.close()).catch(() => {})
 }
+
+const MOD = process.platform === 'darwin' ? Key.Command : Key.Ctrl
+
+export async function copySelection(message: string): Promise<void> {
+    await browser.keys([MOD, 'c'])
+    await expect(resultTab()).toHaveText(expect.stringContaining(message))
+}
+
+export async function readClipboard(): Promise<{ text: string, html: string }> {
+    return await browser.execute(async () => {
+        const [item] = await navigator.clipboard.read()
+        return {
+            text: await (await item.getType('text/plain')).text(),
+            html: await (await item.getType('text/html')).text(),
+        }
+    })
+}

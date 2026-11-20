@@ -2,13 +2,14 @@
 import VirtualTable, {type Item} from "svelte-virtual-table-by-tanin";
 import {onDestroy} from "svelte";
 import {fade} from "svelte/transition";
-import type {Filter, InsertValues, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort, SortDirection} from "../../common/types";
+import type {CopySelection, Filter, InsertValues, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort, SortDirection} from "../../common/types";
 import ColumnFilterDialog from "../ColumnFilterDialog.svelte";
 import CellEditDialog from "../CellEditDialog.svelte";
 import CellTextDialog from "../CellTextDialog.svelte";
 import DeleteRowDialog from "../DeleteRowDialog.svelte";
 import InsertRowDialog from "../InsertRowDialog.svelte";
 import TransferDialog from "../TransferDialog.svelte";
+import CopyDialog from "../CopyDialog.svelte";
 import SourceChip from "../SourceChip.svelte";
 import {deleteStoreRow, insertStoreRow, isDatabaseTable, isMockResult, loadMoreStoreResult, requeryStoreResult, updateStoreCell} from "../databaseStore.svelte";
 import {markDirty} from "../workspaceStore.svelte";
@@ -319,17 +320,27 @@ function rangeSize(range: SelectionRange): number {
   return range.end - range.start + 1
 }
 
-function describeCopy(selection: Selection): string {
+function describeSelection(selection: Selection): string {
   const {selectedRowRange, selectedColRange} = selection
   if (selectedRowRange === null && selectedColRange === null) {
-    return `Copied all ${pluralize(result.count, 'row')}`
+    return `all ${pluralize(result.count, 'row')}`
   } else if (selectedColRange === null) {
-    return `Copied ${pluralize(rangeSize(selectedRowRange!), 'row')}`
+    return pluralize(rangeSize(selectedRowRange!), 'row')
   } else if (selectedRowRange === null) {
-    return `Copied ${pluralize(rangeSize(selectedColRange), 'column')}`
+    return pluralize(rangeSize(selectedColRange), 'column')
   } else {
-    return `Copied ${pluralize(rangeSize(selectedRowRange) * rangeSize(selectedColRange), 'cell')}`
+    return pluralize(rangeSize(selectedRowRange) * rangeSize(selectedColRange), 'cell')
   }
+}
+
+let copying: {selection: CopySelection, description: string, total: number, cells: number} | null = null
+
+function showCopyMessage(message: string) {
+  copyMessage = message
+  clearTimeout(copyMessageTimer)
+  copyMessageTimer = setTimeout(() => {
+    copyMessage = null
+  }, COPY_MESSAGE_DURATION_MS)
 }
 
 function isEditing(): boolean {
@@ -339,14 +350,23 @@ function isEditing(): boolean {
 
 function handleKeydown(event: KeyboardEvent) {
   if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'c') return
-  if (selection === null || textSelectCell !== null || root.offsetParent === null || isEditing()) return
+  if (selection === null || copying !== null || textSelectCell !== null || root.offsetParent === null || isEditing()) return
 
   event.preventDefault()
-  copyMessage = describeCopy(selection)
-  clearTimeout(copyMessageTimer)
-  copyMessageTimer = setTimeout(() => {
-    copyMessage = null
-  }, COPY_MESSAGE_DURATION_MS)
+  const {selectedRowRange, selectedColRange} = selection
+  const rowCount = selectedRowRange === null ? result.count : rangeSize(selectedRowRange)
+  const colCount = selectedColRange === null ? result.columns.length : rangeSize(selectedColRange)
+  copying = {
+    selection: {
+      rows: selectedRowRange,
+      cols: selectedColRange,
+      includeColumnNames: selectedRowRange === null || selectedColRange === null,
+      includeRowNumbers: selectedRowRange !== null && selectedColRange === null,
+    },
+    description: describeSelection(selection),
+    total: rowCount,
+    cells: rowCount * colCount,
+  }
 }
 
 onDestroy(() => clearTimeout(copyMessageTimer))
@@ -625,6 +645,7 @@ function handleResize(event: MouseEvent) {
         <div
           class="border-r border-b border-(--grid-line) bg-(--tab-bar) px-1 py-1.5 whitespace-pre sticky left-0 z-10"
           onmousedown={selectAll}
+          data-testid="result-select-all"
           style:width="{numberColumnWidth}px"
           style:min-width="{numberColumnWidth}px"
           style:max-width="{numberColumnWidth}px"
@@ -794,6 +815,19 @@ function handleResize(event: MouseEvent) {
   {/if}
   {#if transferMode !== null}
     <TransferDialog mode={transferMode} {result} {database} onclose={() => (transferMode = null)} />
+  {/if}
+  {#if copying !== null}
+    {@const target = copying}
+    <CopyDialog
+      {result}
+      {database}
+      selection={target.selection}
+      description={`Copying ${target.description}`}
+      total={target.total}
+      cells={target.cells}
+      oncopied={() => showCopyMessage(`Copied ${target.description}`)}
+      onclose={() => (copying = null)}
+    />
   {/if}
   {#if copyMessage}
     <div

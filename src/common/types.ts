@@ -104,6 +104,23 @@ export interface CsvExportResult {
   rows: number
 }
 
+export interface CopyRange {
+  start: number
+  end: number
+}
+
+export interface CopySelection {
+  rows: CopyRange | null
+  cols: CopyRange | null
+  includeColumnNames: boolean
+  includeRowNumbers: boolean
+}
+
+export interface ClipboardContent {
+  text: string
+  html: string
+}
+
 export interface Preferences {
   importDelimiter: string | null
   exportDelimiter: string | null

@@ -1,4 +1,4 @@
-import type { ColumnType, DatabaseEngine, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, PostgresSource, SavedDatabase, PostgresSslMode, PostgresTableRef, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort } from '../common/types';
+import type { ColumnType, CopySelection, DatabaseEngine, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, PostgresSource, SavedDatabase, PostgresSslMode, PostgresTableRef, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort } from '../common/types';
 import { getRandomName } from '../database/randomName';
 import { queries } from './queryStore.svelte';
 import { csvTables, saveCsvTable } from './tableStore.svelte';
@@ -669,5 +669,18 @@ export function exportCsv(
   const source = toCsvExportSource(database, result);
   return runJob(onprogress, signal, (jobId) =>
     window.electron.exportCsv(jobId, source, $state.snapshot(result.filters), $state.snapshot(result.sorts), path, delimiter),
+  );
+}
+
+export function copyCells(
+  database: string | null,
+  result: QueryResult,
+  selection: CopySelection,
+  onprogress: (done: number) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const source = toCsvExportSource(database, result);
+  return runJob(onprogress, signal, (jobId) =>
+    window.electron.copyCells(jobId, source, $state.snapshot(result.filters), $state.snapshot(result.sorts), selection),
   );
 }
