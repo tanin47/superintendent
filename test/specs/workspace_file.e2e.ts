@@ -2,7 +2,7 @@ import { $, browser, expect } from '@wdio/globals'
 import fs from 'node:fs'
 import path from 'node:path'
 import { WORKSPACE_FILE } from '../paths.ts'
-import { activeTopTab, clickOpenWorkspace, closeWindow, expectTable, importCsv, queryTab, resultTab, runQuery, saveWorkspace, workspaceDirty, workspaceItem, workspaceName } from '../pageobjects/workspace.ts'
+import { activeTopTab, cancelDialog, clickOpenWorkspace, closeWindow, dialogDelimiter, expectTable, exportCsv, openExportDialog, openImportDialog, importCsv, queryTab, resultTab, runQuery, saveWorkspace, workspaceDirty, workspaceItem, workspaceName } from '../pageobjects/workspace.ts'
 
 const TABLE_COLUMNS = ['firstname', 'last_quote_name', 'email']
 const HAR = ['Har', 'Wat', 'Har"quote"someone@yopmail.com']
@@ -50,6 +50,39 @@ describe('Workspace file', () => {
         await expect(activeTopTab()).toHaveText(queryName)
         await expect(queryTab().$('.cm-content')).toHaveText(SQL)
         await expectTable({ columns: QUERY_COLUMNS, rows: QUERY_ROWS })
+    })
+
+    it('prefers the Workspace import delimiter over the global one', async () => {
+        await importCsv('pipe.psv', { delimiter: 'Pipe (|)' })
+
+        await browser.reloadSession()
+        await openImportDialog('normal.csv')
+        expect(await dialogDelimiter()).toBe('|')
+        await cancelDialog()
+
+        await clickOpenWorkspace()
+        await expect(workspaceName()).toHaveText('TEST')
+        await openImportDialog('normal.csv')
+        expect(await dialogDelimiter()).toBe(',')
+    })
+
+    it('prefers the Workspace export delimiter over the global one', async () => {
+        expect(await exportCsv(queryName, 'No filters or sorts', 2, 'Tab')).toBe('firstname\temail_length\nHar\t29\nJoy\t19\n')
+        await saveWorkspace()
+        await exportCsv(queryName, 'No filters or sorts', 2, 'Pipe (|)')
+
+        await browser.reloadSession()
+        await importCsv('normal.csv')
+        await openExportDialog()
+        expect(await dialogDelimiter()).toBe('|')
+        await cancelDialog()
+
+        await clickOpenWorkspace()
+        await $('dialog[open]').$("button=Don't save").click()
+        await expect(workspaceName()).toHaveText('TEST')
+        await workspaceItem('normal').click()
+        await openExportDialog()
+        expect(await dialogDelimiter()).toBe('\t')
     })
 
     it('asks before replacing unsaved changes', async () => {

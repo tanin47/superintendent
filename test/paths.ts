@@ -9,6 +9,10 @@ export function exportDir(cid: string = process.env.WDIO_WORKER_ID!): string {
     return path.join(EXPORTS_DIR, cid)
 }
 
+export function preferencesFile(cid: string = process.env.WDIO_WORKER_ID!): string {
+    return path.join(DATABASES_DIR, `${cid}.preferences.json`)
+}
+
 export function databasesFile(cid: string = process.env.WDIO_WORKER_ID!): string {
     return path.join(DATABASES_DIR, `${cid}.json`)
 }

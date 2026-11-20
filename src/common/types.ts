@@ -104,10 +104,18 @@ export interface CsvExportResult {
   rows: number
 }
 
+export interface Preferences {
+  importDelimiter: string | null
+  exportDelimiter: string | null
+  vimMode: boolean
+}
+
 export const WORKSPACE_FILE_VERSION = 1
 
 export interface WorkspaceManifest {
   version: number
   tables: {name: string, columns: string[], origin?: {database: string, name: string, downloadedAt: string}}[]
   queries: {name: string, sql: string, columns: string[]}[]
+  importDelimiter?: string
+  exportDelimiter?: string
 }

@@ -662,11 +662,12 @@ export function exportCsv(
   database: string | null,
   result: QueryResult,
   path: string,
+  delimiter: string,
   onprogress: (done: number) => void,
   signal?: AbortSignal,
 ): Promise<CsvExportResult> {
   const source = toCsvExportSource(database, result);
   return runJob(onprogress, signal, (jobId) =>
-    window.electron.exportCsv(jobId, source, $state.snapshot(result.filters), $state.snapshot(result.sorts), path),
+    window.electron.exportCsv(jobId, source, $state.snapshot(result.filters), $state.snapshot(result.sorts), path, delimiter),
   );
 }

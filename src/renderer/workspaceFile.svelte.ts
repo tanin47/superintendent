@@ -3,6 +3,7 @@ import { queries } from './queryStore.svelte';
 import { bottomTabs, topTabs } from './tabStore.svelte';
 import { csvTables } from './tableStore.svelte';
 import { workspace, workspaceName } from './workspaceStore.svelte';
+import { toDelimiter } from './preferencesStore.svelte';
 
 function buildManifest(): WorkspaceManifest {
   return {
@@ -13,6 +14,8 @@ function buildManifest(): WorkspaceManifest {
       ...(origin ? { origin: { database: origin.database, name: origin.name, downloadedAt: origin.downloadedAt.toISOString() } } : {}),
     })),
     queries: queries.map(({ name, sql, columns }) => ({ name, sql, columns: [...columns] })),
+    ...(workspace.importDelimiter !== null ? { importDelimiter: workspace.importDelimiter } : {}),
+    ...(workspace.exportDelimiter !== null ? { exportDelimiter: workspace.exportDelimiter } : {}),
   };
 }
 
@@ -53,6 +56,8 @@ export async function openWorkspace(): Promise<boolean> {
   );
   queries.splice(0, queries.length, ...manifest.queries.map(({ name, sql, columns }) => ({ name, sql, columns })));
 
+  workspace.importDelimiter = toDelimiter(manifest.importDelimiter);
+  workspace.exportDelimiter = toDelimiter(manifest.exportDelimiter);
   workspace.path = path;
   workspace.dirty = false;
   return true;

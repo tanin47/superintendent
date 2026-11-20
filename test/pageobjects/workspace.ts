@@ -17,7 +17,7 @@ export async function importCsv(file: string, { delimiter, withHeader = true }: 
     const dialog = $('dialog[open]')
     await expect(dialog.$('h3')).toHaveText('Import CSV files')
     if (!withHeader) await dialog.$('label=Without header').click()
-    if (delimiter) await dialog.$('select.select-sm').selectByVisibleText(delimiter)
+    await dialog.$('select.select-sm').selectByVisibleText(delimiter ?? 'Comma (,)')
     await dialog.$('button=Import').click()
     await expect(dialog).not.toBeDisplayed()
 }
@@ -154,7 +154,26 @@ export function pinnedWarning() {
     return resultTab().$('[data-testid="result-pinned-warning"]')
 }
 
-export async function exportCsv(name: string, view: string, rows: number): Promise<string> {
+export async function openImportDialog(file: string): Promise<void> {
+    await $('input[type="file"][accept=".csv,text/csv"]').addValue(path.join(CSV_DIR, file))
+    await expect($('dialog[open] h3')).toHaveText('Import CSV files')
+}
+
+export async function openExportDialog(): Promise<void> {
+    await resultTab().$('button=Export CSV').click()
+    await expect($('dialog[open] h3')).toHaveText('Export CSV')
+}
+
+export function dialogDelimiter(): Promise<string> {
+    return $('dialog[open] select.select-sm').getValue()
+}
+
+export async function cancelDialog(): Promise<void> {
+    await $('dialog[open]').$('button=Cancel').click()
+    await expect($('dialog[open]')).not.toBeExisting()
+}
+
+export async function exportCsv(name: string, view: string, rows: number, delimiter?: string): Promise<string> {
     const exportPath = path.join(exportDir(), `${name}.csv`)
     fs.rmSync(exportPath, { force: true })
     fs.mkdirSync(exportDir(), { recursive: true })
@@ -163,6 +182,7 @@ export async function exportCsv(name: string, view: string, rows: number): Promi
     const dialog = $('dialog[open]')
     await expect(dialog.$('h3')).toHaveText('Export CSV')
     await expect(dialog).toHaveText(expect.stringContaining(view))
+    await dialog.$('select').selectByVisibleText(delimiter ?? 'Comma (,)')
     await dialog.$('button=Export…').click()
     await expect(dialog).toHaveText(expect.stringContaining(`Saved ${rows} ${rows === 1 ? 'row' : 'rows'} to ${exportPath}`))
     await dialog.$('button=Close').click()

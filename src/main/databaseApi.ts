@@ -123,9 +123,10 @@ export class DatabaseApi {
     filters: Filter[],
     sorts: Sort[],
     path: string,
+    delimiter: string,
     onProgress: (done: number) => void,
   ): Promise<CsvExportResult> {
-    return await this.makeRequest('exportCsv', {jobId, source, filters, sorts, path}, null, onProgress)
+    return await this.makeRequest('exportCsv', {jobId, source, filters, sorts, path, delimiter}, null, onProgress)
   }
 
   async saveWorkspace(path: string, manifest: WorkspaceManifest): Promise<void> {

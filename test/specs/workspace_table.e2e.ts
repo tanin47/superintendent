@@ -149,6 +149,14 @@ describe('Workspace table', () => {
         )
     })
 
+    it('exports to CSV with another delimiter', async () => {
+        expect(await exportCsv('normal', 'No filters or sorts', 2, 'Semicolon (;)')).toBe(
+            'firstname;last_quote_name;email\n' +
+            'Har;Wat;"Har""quote""someone@yopmail.com"\n' +
+            'Joy;something,another;another@yopmail.com\n'
+        )
+    })
+
     it('exports to CSV in the sorted order', async () => {
         await clickSort('firstname')
         await clickSort('firstname')

@@ -1,4 +1,16 @@
-export const workspace = $state<{ path: string | null; dirty: boolean; changes: number }>({ path: null, dirty: false, changes: 0 });
+export const workspace = $state<{
+  path: string | null;
+  dirty: boolean;
+  changes: number;
+  importDelimiter: string | null;
+  exportDelimiter: string | null;
+}>({
+  path: null,
+  dirty: false,
+  changes: 0,
+  importDelimiter: null,
+  exportDelimiter: null,
+});
 
 export function markDirty(): void {
   workspace.dirty = true;

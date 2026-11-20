@@ -16,6 +16,7 @@
   import LeftPanel from './LeftPanel.svelte';
   import Tabs from './Tabs.svelte';
   import { restoreDatabases } from './databaseStore.svelte';
+  import { restorePreferences } from './preferencesStore.svelte';
   import { bottomTabs, topTabs } from './tabStore.svelte';
 
   const MIN_LEFT_WIDTH = 150;
@@ -28,6 +29,7 @@
   let resizing = $state<'left' | 'bottom' | null>(null);
 
   restoreDatabases().catch((error) => console.error('Failed to load the saved databases', error));
+  restorePreferences().catch((error) => console.error('Failed to load the preferences', error));
 
   function startResize(event: MouseEvent, target: 'left' | 'bottom'): void {
     resizing = target;
