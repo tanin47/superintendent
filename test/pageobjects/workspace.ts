@@ -2,7 +2,7 @@ import { $, $$, browser, expect } from '@wdio/globals'
 import { Key } from 'webdriverio'
 import path from 'node:path'
 import fs from 'node:fs'
-import { CSV_DIR, EXPORT_DIR } from '../paths.ts'
+import { CSV_DIR, exportDir } from '../paths.ts'
 
 export type ImportOptions = { delimiter?: string; withHeader?: boolean }
 export type Table = { columns: string[]; rows: (string | null)[][] }
@@ -155,9 +155,9 @@ export function pinnedWarning() {
 }
 
 export async function exportCsv(name: string, view: string, rows: number): Promise<string> {
-    const exportPath = path.join(EXPORT_DIR, `${name}.csv`)
+    const exportPath = path.join(exportDir(), `${name}.csv`)
     fs.rmSync(exportPath, { force: true })
-    fs.mkdirSync(EXPORT_DIR, { recursive: true })
+    fs.mkdirSync(exportDir(), { recursive: true })
 
     await resultTab().$('button=Export CSV').click()
     const dialog = $('dialog[open]')

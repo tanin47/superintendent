@@ -1,6 +1,6 @@
 /// <reference types="@wdio/electron-service" />
 import fs from 'node:fs'
-import { databasesFile, EXPORT_DIR, WORKSPACE_FILE } from './test/paths'
+import { databasesFile, exportDir, WORKSPACE_FILE } from './test/paths'
 
 export const config: WebdriverIO.Config = {
     //
@@ -61,7 +61,7 @@ export const config: WebdriverIO.Config = {
         // see https://webdriver.io/docs/desktop-testing/electron/configuration/#service-options
         'wdio:electronServiceOptions': {
             // custom application args
-            appArgs: [`--e2e-export-dir=${EXPORT_DIR}`, `--e2e-workspace-file=${WORKSPACE_FILE}`]
+            appArgs: [`--e2e-workspace-file=${WORKSPACE_FILE}`]
         }
     }],
 
@@ -180,11 +180,15 @@ export const config: WebdriverIO.Config = {
      * @param  {object} execArgv list of string arguments passed to the worker process
      */
     onWorkerStart: function (cid, caps) {
-        // Workers run in parallel, so each one saves its databases to its own file.
+        // Workers run in parallel, so each one saves its databases and exports to its own place.
         const file = databasesFile(cid)
         fs.rmSync(file, { force: true })
         const options = (caps as WebdriverIO.Capabilities)['goog:chromeOptions']!
-        options.args = [...(options.args ?? []).filter((arg) => !arg.startsWith('--e2e-databases-file=')), `--e2e-databases-file=${file}`]
+        options.args = [
+            ...(options.args ?? []).filter((arg) => !arg.startsWith('--e2e-databases-file=') && !arg.startsWith('--e2e-export-dir=')),
+            `--e2e-databases-file=${file}`,
+            `--e2e-export-dir=${exportDir(cid)}`,
+        ]
     },
     /**
      * Gets executed just after a worker process has exited.

@@ -129,6 +129,18 @@ describe('Workspace table', () => {
         expect(Math.abs(inserted - before)).toBeLessThan(60_000)
     })
 
+    it('clears the selection when editing starts', async () => {
+        const rowNumbers = resultTab().$$('[data-testid="result-row-number"]')
+        await rowNumbers[0].click()
+        await expect(rowNumbers[0]).toHaveAttribute('data-selected')
+
+        await resultTab().$('button=Edit').click()
+        await expect(rowNumbers[0]).not.toHaveAttribute('data-selected')
+
+        await resultTab().$('button=Done editing').click()
+        await expect(rowNumbers[0]).not.toHaveAttribute('data-selected')
+    })
+
     it('exports to CSV', async () => {
         expect(await exportCsv('normal', 'No filters or sorts', 2)).toBe(
             'firstname,last_quote_name,email\n' +
