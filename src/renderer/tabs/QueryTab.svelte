@@ -167,7 +167,7 @@
   }
 
   const vimMode = new Compartment();
-  const vimExtension = () => (preferences.vimMode ? vim({ status: true }) : []);
+  const vimExtension = () => (preferences.vimMode ? vim() : []);
 
   $effect(() => {
     const extension = vimExtension();

@@ -20,6 +20,7 @@ describe('Vim mode', () => {
         await vimButton().click()
         await expect(vimButton()).toHaveElementClass('btn-active')
         await editor().click()
+        await expect(queryTab().$('.cm-vim-panel')).not.toBeExisting()
         await browser.keys(['i', ...'SELECT 1'.split(''), Key.Escape])
         await expect(editor()).toHaveText('SELECT 1')
         await browser.keys(['d', 'd'])
