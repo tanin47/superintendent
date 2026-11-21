@@ -11,7 +11,7 @@
     "type": "git",
     "url": "git+ssh://git@github.com/tanin47/super.git"
   },
-  "license": "ISC",
+  "license": "MIT",
   "author": "tanin",
   "type": "commonjs",
   "main": ".webpack/main/index.cjs",
