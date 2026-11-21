@@ -1,4 +1,5 @@
-import type { ColumnType, CopySelection, DatabaseEngine, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, PostgresSource, SavedDatabase, PostgresSslMode, PostgresTableRef, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort } from '../common/types';
+import { isSqliteConnection } from '../common/types';
+import type { ColumnType, CopySelection, DatabaseConnection, DatabaseEngine, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, DatabaseSource, SavedDatabase, PostgresSslMode, TableRef, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort } from '../common/types';
 import { getRandomName } from '../database/randomName';
 import { queries } from './queryStore.svelte';
 import { csvTables, saveCsvTable } from './tableStore.svelte';
@@ -11,6 +12,7 @@ export type EngineInfo = { label: string; icon: string; description: string; por
 
 export const ENGINES: Record<DatabaseEngine, EngineInfo> = {
   postgresql: { label: 'PostgreSQL', icon: 'ph-database', description: 'Also Supabase, Neon and CockroachDB', port: 5432, urlScheme: 'postgres', supported: true },
+  sqlite: { label: 'SQLite', icon: 'ph-file', description: 'A database file on this computer', port: null, urlScheme: null, supported: true },
   mysql: { label: 'MySQL', icon: 'ph-database', description: 'Also MariaDB and PlanetScale', port: 3306, urlScheme: 'mysql', supported: false },
   snowflake: { label: 'Snowflake', icon: 'ph-snowflake', description: 'Cloud data warehouse', port: null, urlScheme: null, supported: false },
   clickhouse: { label: 'ClickHouse', icon: 'ph-lightning', description: 'Self-hosted or ClickHouse Cloud', port: 8443, urlScheme: 'https', supported: false },
@@ -33,6 +35,8 @@ export type ConnectionConfig = {
   auth: 'password' | 'keypair';
   privateKeyPath: string;
   passphrase: string;
+  file: string;
+  bookmark: string;
 };
 export type ColumnSpec = { name: string; tpe: ColumnType };
 export type DatabaseTable = { name: string; columns: ColumnSpec[]; rowCount: number; source?: { schema: string; name: string } };
@@ -43,7 +47,7 @@ export type Database = {
   hue: number;
   tables: DatabaseTable[];
   queries: DatabaseQuery[];
-  connection?: PostgresConnectionConfig;
+  connection?: DatabaseConnection;
 };
 
 export const DATABASE_HUES = [250, 25, 150, 195, 340];
@@ -75,9 +79,16 @@ function toPostgresConnection(config: ConnectionConfig): PostgresConnectionConfi
   };
 }
 
+function toConnection(config: ConnectionConfig): DatabaseConnection {
+  if (config.engine !== 'sqlite') return toPostgresConnection(config);
+  const file = config.file.trim();
+  if (file === '') throw new Error('Choose a SQLite database file.');
+  return config.bookmark === '' ? { file } : { file, bookmark: config.bookmark };
+}
+
 function toDatabaseTables(tables: DatabaseTableInfo[]): DatabaseTable[] {
   return tables.map((table) => ({
-    name: table.schema === 'public' ? table.name : `${table.schema}.${table.name}`,
+    name: table.schema === 'public' || table.schema === 'main' ? table.name : `${table.schema}.${table.name}`,
     columns: table.columns,
     rowCount: 0,
     source: { schema: table.schema, name: table.name },
@@ -89,9 +100,9 @@ function cleanIpcError(error: unknown): Error {
   return new Error(message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
 }
 
-async function loadPostgresTables(connection: PostgresConnectionConfig): Promise<DatabaseTableInfo[]> {
+async function loadTables(connection: DatabaseConnection): Promise<DatabaseTableInfo[]> {
   try {
-    return await window.electron.postgresLoadTables(connection);
+    return await window.electron.databaseLoadTables(connection);
   } catch (error) {
     throw cleanIpcError(error);
   }
@@ -105,22 +116,22 @@ function abortable<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
   });
 }
 
-type RemoteSource = { kind: 'query'; sql: string } | { kind: 'table'; sql: string; table: PostgresTableRef };
+type RemoteSource = { kind: 'query'; sql: string } | { kind: 'table'; sql: string; table: TableRef };
 
 const remoteSources = new Map<string, RemoteSource>();
 
-function fetchPostgres(db: Database, source: RemoteSource, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> {
+function fetchRemote(db: Database, source: RemoteSource, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> {
   const connection = $state.snapshot(db.connection!);
   const request = source.kind === 'table'
-    ? window.electron.postgresViewTable(connection, source.table, filters, sorts, offset)
-    : window.electron.postgresRunQuery(connection, source.sql, filters, sorts, offset);
+    ? window.electron.databaseViewTable(connection, source.table, filters, sorts, offset)
+    : window.electron.databaseRunQuery(connection, source.sql, filters, sorts, offset);
   return request.catch((error: unknown) => {
     throw cleanIpcError(error);
   });
 }
 
-async function runPostgres(db: Database, name: string, source: RemoteSource, filters: Filter[], sorts: Sort[], signal?: AbortSignal): Promise<QueryResult> {
-  const result = await abortable(fetchPostgres(db, source, filters, sorts, 0), signal);
+async function runRemote(db: Database, name: string, source: RemoteSource, filters: Filter[], sorts: Sort[], signal?: AbortSignal): Promise<QueryResult> {
+  const result = await abortable(fetchRemote(db, source, filters, sorts, 0), signal);
   remoteSources.set(mockKey(db.name, name), source);
   return {
     name,
@@ -146,15 +157,15 @@ function pluralizeTables(count: number): string {
 
 export async function testConnection(config: ConnectionConfig): Promise<string> {
   requireSupportedEngine(config.engine);
-  const tables = await loadPostgresTables(toPostgresConnection(config));
+  const tables = await loadTables(toConnection(config));
   return `Connected · ${pluralizeTables(tables.length)}`;
 }
 
 export async function addDatabase(config: ConnectionConfig): Promise<void> {
   if (findDatabase(config.name)) throw new Error(`A database named "${config.name}" already exists.`);
   requireSupportedEngine(config.engine);
-  const connection = toPostgresConnection(config);
-  const tables = toDatabaseTables(await loadPostgresTables(connection));
+  const connection = toConnection(config);
+  const tables = toDatabaseTables(await loadTables(connection));
   if (findDatabase(config.name)) throw new Error(`A database named "${config.name}" already exists.`);
   databases.push({ name: config.name, engine: config.engine, hue: config.hue, tables, queries: [], connection });
   persistDatabases();
@@ -162,16 +173,18 @@ export async function addDatabase(config: ConnectionConfig): Promise<void> {
 
 export function toConnectionConfig(db: Database): ConnectionConfig {
   const connection = db.connection!;
+  const sqlite = isSqliteConnection(connection) ? connection : null;
+  const postgres = isSqliteConnection(connection) ? null : connection;
   return {
     engine: db.engine,
     name: db.name,
     hue: db.hue,
-    host: connection.host,
-    port: String(connection.port),
-    database: connection.database,
-    user: connection.user,
-    password: connection.password,
-    ssl: connection.ssl,
+    host: postgres?.host ?? '',
+    port: postgres ? String(postgres.port) : '',
+    database: postgres?.database ?? '',
+    user: postgres?.user ?? '',
+    password: postgres?.password ?? '',
+    ssl: postgres?.ssl ?? '',
     account: '',
     warehouse: '',
     schema: '',
@@ -179,14 +192,16 @@ export function toConnectionConfig(db: Database): ConnectionConfig {
     auth: 'password',
     privateKeyPath: '',
     passphrase: '',
+    file: sqlite?.file ?? '',
+    bookmark: sqlite?.bookmark ?? '',
   };
 }
 
 export async function updateDatabase(name: string, config: ConnectionConfig): Promise<void> {
   requireAvailableName(config.name, name);
   requireSupportedEngine(config.engine);
-  const connection = toPostgresConnection(config);
-  const tables = toDatabaseTables(await loadPostgresTables(connection));
+  const connection = toConnection(config);
+  const tables = toDatabaseTables(await loadTables(connection));
   const db = findDatabase(name);
   if (!db) throw new Error(`Not connected to ${name}`);
   db.connection = connection;
@@ -247,7 +262,7 @@ export function setDatabaseHue(name: string, hue: number): void {
 export async function refreshDatabase(name: string): Promise<void> {
   const db = findDatabase(name);
   if (!db?.connection) return delay(600);
-  db.tables = toDatabaseTables(await loadPostgresTables($state.snapshot(db.connection)));
+  db.tables = toDatabaseTables(await loadTables($state.snapshot(db.connection)));
 }
 
 let restoring: Promise<void> = Promise.resolve();
@@ -420,7 +435,7 @@ export async function openDatabaseTable(database: string, table: string): Promis
   if (!db || !spec) throw new Error(`relation "${table}" does not exist`);
   if (db.connection && spec.source) {
     const sql = `SELECT * FROM ${quoteIdentifier(spec.source.schema)}.${quoteIdentifier(spec.source.name)}`;
-    return runPostgres(db, table, { kind: 'table', sql, table: { schema: spec.source.schema, name: spec.source.name } }, [], []);
+    return runRemote(db, table, { kind: 'table', sql, table: { schema: spec.source.schema, name: spec.source.name } }, [], []);
   }
   await delay(400);
   const key = mockKey(database, table);
@@ -482,7 +497,7 @@ export async function runDatabaseQuery(database: string, sql: string, queryName:
     const name = queryName ?? uniqueQueryName(db);
     let result: QueryResult;
     try {
-      result = await runPostgres(db, name, { kind: 'query', sql }, [], [], signal);
+      result = await runRemote(db, name, { kind: 'query', sql }, [], [], signal);
     } catch (error) {
       const hint = signal?.aborted ? null : crossSourceHint(sql, database);
       if (!hint) throw error;
@@ -520,7 +535,7 @@ export function updateStoreCell(database: string | null, name: string, column: s
   const source = remoteSources.get(mockKey(database, name));
   const db = findDatabase(database);
   if (source?.kind !== 'table' || !db?.connection) return null;
-  return window.electron.postgresUpdateCell($state.snapshot(db.connection), source.table, column, rowId, value).catch((error: unknown) => {
+  return window.electron.databaseUpdateCell($state.snapshot(db.connection), source.table, column, rowId, value).catch((error: unknown) => {
     throw cleanIpcError(error);
   });
 }
@@ -529,7 +544,7 @@ export function insertStoreRow(database: string | null, name: string, values: In
   const source = remoteSources.get(mockKey(database, name));
   const db = findDatabase(database);
   if (source?.kind !== 'table' || !db?.connection) return null;
-  return window.electron.postgresInsertRow($state.snapshot(db.connection), source.table, values).catch((error: unknown) => {
+  return window.electron.databaseInsertRow($state.snapshot(db.connection), source.table, values).catch((error: unknown) => {
     throw cleanIpcError(error);
   });
 }
@@ -538,7 +553,7 @@ export function deleteStoreRow(database: string | null, name: string, rowId: Que
   const source = remoteSources.get(mockKey(database, name));
   const db = findDatabase(database);
   if (source?.kind !== 'table' || !db?.connection) return null;
-  return window.electron.postgresDeleteRow($state.snapshot(db.connection), source.table, rowId).catch((error: unknown) => {
+  return window.electron.databaseDeleteRow($state.snapshot(db.connection), source.table, rowId).catch((error: unknown) => {
     throw cleanIpcError(error);
   });
 }
@@ -547,13 +562,13 @@ export function loadMoreStoreResult(database: string | null, result: QueryResult
   const source = remoteSources.get(mockKey(database, result.name));
   const db = findDatabase(database);
   if (source === undefined || !db?.connection) return null;
-  return fetchPostgres(db, source, filters, sorts, result.rows.length);
+  return fetchRemote(db, source, filters, sorts, result.rows.length);
 }
 
 export function requeryStoreResult(database: string | null, name: string, filters: Filter[], sorts: Sort[]): Promise<QueryResult> | null {
   const source = remoteSources.get(mockKey(database, name));
   const db = findDatabase(database);
-  if (source !== undefined && db?.connection) return runPostgres(db, name, source, filters, sorts);
+  if (source !== undefined && db?.connection) return runRemote(db, name, source, filters, sorts);
   const data = mockData.get(mockKey(database, name));
   if (!data) return null;
   return delay(database === null ? 50 : 300).then(() => buildResult(database, name, data, filters, sorts));
@@ -611,7 +626,7 @@ async function runJob<T>(onprogress: (done: number) => void, signal: AbortSignal
   }
 }
 
-function toPostgresSource(remote: RemoteSource): PostgresSource {
+function toDatabaseSource(remote: RemoteSource): DatabaseSource {
   return remote.kind === 'table' ? { kind: 'table', table: remote.table } : { kind: 'query', sql: remote.sql };
 }
 
@@ -629,10 +644,10 @@ export async function downloadToWorkspace(
   const connection = db.connection;
 
   const downloaded = await runJob(onprogress, signal, (jobId) =>
-    window.electron.postgresDownload(
+    window.electron.databaseDownload(
       jobId,
       $state.snapshot(connection),
-      toPostgresSource(remote),
+      toDatabaseSource(remote),
       $state.snapshot(result.filters),
       $state.snapshot(result.sorts),
       name,
@@ -651,7 +666,7 @@ function toCsvExportSource(database: string | null, result: QueryResult): CsvExp
   const db = findDatabase(database);
   const remote = remoteSources.get(mockKey(database, result.name));
   if (!db?.connection || !remote) throw new Error(`${label} can't be exported.`);
-  return { kind: 'postgres', connection: $state.snapshot(db.connection), source: toPostgresSource(remote) };
+  return { kind: 'database', connection: $state.snapshot(db.connection), source: toDatabaseSource(remote) };
 }
 
 export function chooseCsvPath(result: QueryResult): Promise<string | null> {

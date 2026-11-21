@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { CsvImportOptions } from './common/csv';
-import type {CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, PostgresSource, PostgresTableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, WorkspaceManifest} from "./common/types";
+import type {CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, SqliteConnectionConfig, DatabaseSource, TableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, WorkspaceManifest} from "./common/types";
 
 export type MenuCommand = 'open' | 'save' | 'save-as' | 'import-csv';
 
@@ -32,20 +32,20 @@ const electron = {
   saveDatabases: (databases: SavedDatabase[]): Promise<void> => ipcRenderer.invoke('save-databases', databases),
   loadPreferences: (): Promise<Preferences> => ipcRenderer.invoke('load-preferences'),
   savePreferences: (preferences: Preferences): Promise<void> => ipcRenderer.invoke('save-preferences', preferences),
-  postgresLoadTables: (connection: PostgresConnectionConfig): Promise<DatabaseTableInfo[]> =>
-    ipcRenderer.invoke('postgres-load-tables', connection),
-  postgresRunQuery: (connection: PostgresConnectionConfig, sql: string, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> =>
-    ipcRenderer.invoke('postgres-run-query', connection, sql, filters, sorts, offset),
-  postgresUpdateCell: (connection: PostgresConnectionConfig, table: PostgresTableRef, column: string, rowId: QueryRowId, value: string | null): Promise<QueryRow> =>
-    ipcRenderer.invoke('postgres-update-cell', connection, table, column, rowId, value),
-  postgresInsertRow: (connection: PostgresConnectionConfig, table: PostgresTableRef, values: InsertValues): Promise<QueryRow> =>
-    ipcRenderer.invoke('postgres-insert-row', connection, table, values),
-  postgresDeleteRow: (connection: PostgresConnectionConfig, table: PostgresTableRef, rowId: QueryRowId): Promise<void> =>
-    ipcRenderer.invoke('postgres-delete-row', connection, table, rowId),
-  postgresViewTable: (connection: PostgresConnectionConfig, table: PostgresTableRef, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> =>
-    ipcRenderer.invoke('postgres-view-table', connection, table, filters, sorts, offset),
-  postgresDownload: (jobId: string, connection: PostgresConnectionConfig, source: PostgresSource, filters: Filter[], sorts: Sort[], table: string, replace: boolean): Promise<QueryResult> =>
-    ipcRenderer.invoke('postgres-download', jobId, connection, source, filters, sorts, table, replace),
+  databaseLoadTables: (connection: DatabaseConnection): Promise<DatabaseTableInfo[]> =>
+    ipcRenderer.invoke('database-load-tables', connection),
+  databaseRunQuery: (connection: DatabaseConnection, sql: string, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> =>
+    ipcRenderer.invoke('database-run-query', connection, sql, filters, sorts, offset),
+  databaseUpdateCell: (connection: DatabaseConnection, table: TableRef, column: string, rowId: QueryRowId, value: string | null): Promise<QueryRow> =>
+    ipcRenderer.invoke('database-update-cell', connection, table, column, rowId, value),
+  databaseInsertRow: (connection: DatabaseConnection, table: TableRef, values: InsertValues): Promise<QueryRow> =>
+    ipcRenderer.invoke('database-insert-row', connection, table, values),
+  databaseDeleteRow: (connection: DatabaseConnection, table: TableRef, rowId: QueryRowId): Promise<void> =>
+    ipcRenderer.invoke('database-delete-row', connection, table, rowId),
+  databaseViewTable: (connection: DatabaseConnection, table: TableRef, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> =>
+    ipcRenderer.invoke('database-view-table', connection, table, filters, sorts, offset),
+  databaseDownload: (jobId: string, connection: DatabaseConnection, source: DatabaseSource, filters: Filter[], sorts: Sort[], table: string, replace: boolean): Promise<QueryResult> =>
+    ipcRenderer.invoke('database-download', jobId, connection, source, filters, sorts, table, replace),
   chooseCsvPath: (name: string): Promise<string | null> => ipcRenderer.invoke('choose-csv-path', name),
   exportCsv: (jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], path: string, delimiter: string): Promise<CsvExportResult> =>
     ipcRenderer.invoke('export-csv', jobId, source, filters, sorts, path, delimiter),
@@ -54,6 +54,7 @@ const electron = {
   showItemInFolder: (path: string): Promise<void> => ipcRenderer.invoke('show-item-in-folder', path),
   chooseWorkspaceSavePath: (name: string): Promise<string | null> => ipcRenderer.invoke('choose-workspace-save-path', name),
   chooseWorkspaceOpenPath: (): Promise<string | null> => ipcRenderer.invoke('choose-workspace-open-path'),
+  chooseSqliteFile: (): Promise<SqliteConnectionConfig | null> => ipcRenderer.invoke('choose-sqlite-file'),
   saveWorkspace: (path: string, manifest: WorkspaceManifest): Promise<void> => ipcRenderer.invoke('save-workspace', path, manifest),
   loadWorkspace: (path: string): Promise<WorkspaceManifest> => ipcRenderer.invoke('load-workspace', path),
   setWorkspaceState: (path: string | null, dirty: boolean): void => ipcRenderer.send('set-workspace-state', path, dirty),

@@ -1,11 +1,11 @@
 import {app, safeStorage} from 'electron';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
-import type {PostgresConnectionConfig, SavedDatabase} from '../common/types';
+import {isSqliteConnection, type PostgresConnectionConfig, type SavedDatabase, type SqliteConnectionConfig} from '../common/types';
 
-type StoredDatabase = Omit<SavedDatabase, 'connection'> & {
-  connection: Omit<PostgresConnectionConfig, 'password'> & {password?: string, encryptedPassword?: string}
-}
+type StoredPostgresConnection = Omit<PostgresConnectionConfig, 'password'> & {password?: string, encryptedPassword?: string}
+
+type StoredDatabase = Omit<SavedDatabase, 'connection'> & {connection: StoredPostgresConnection | SqliteConnectionConfig}
 
 type StoredFile = {version: 1, databases: StoredDatabase[]}
 
@@ -15,7 +15,12 @@ function filePath(): string {
   return e2eFile || path.join(app.getPath('userData'), 'databases.json');
 }
 
+function isStoredSqlite(connection: StoredDatabase['connection']): connection is SqliteConnectionConfig {
+  return 'file' in connection;
+}
+
 async function encrypt(database: SavedDatabase, canEncrypt: boolean): Promise<StoredDatabase> {
+  if (isSqliteConnection(database.connection)) return {...database, connection: database.connection};
   const {password, ...connection} = database.connection;
   const secret = canEncrypt
     ? {encryptedPassword: (await safeStorage.encryptStringAsync(password)).toString('base64')}
@@ -24,6 +29,7 @@ async function encrypt(database: SavedDatabase, canEncrypt: boolean): Promise<St
 }
 
 async function decrypt(database: StoredDatabase): Promise<{database: SavedDatabase, shouldReEncrypt: boolean}> {
+  if (isStoredSqlite(database.connection)) return {database: {...database, connection: database.connection}, shouldReEncrypt: false};
   const {password, encryptedPassword, ...connection} = database.connection;
   if (encryptedPassword === undefined) {
     return {database: {...database, connection: {...connection, password: password ?? ''}}, shouldReEncrypt: true};
@@ -35,6 +41,16 @@ async function decrypt(database: StoredDatabase): Promise<{database: SavedDataba
     console.error(`Failed to decrypt the password of ${database.name}`, error);
     return {database: {...database, connection: {...connection, password: ''}}, shouldReEncrypt: false};
   }
+}
+
+const accessedBookmarks = new Set<string>();
+
+// In the App Sandbox, access to a file or folder the user chose lasts only for that session. Its bookmark restores it.
+export function accessBookmark(connection: SqliteConnectionConfig): void {
+  const bookmark = connection.bookmark;
+  if (!process.mas || bookmark === undefined || accessedBookmarks.has(bookmark)) return;
+  app.startAccessingSecurityScopedResource(bookmark);
+  accessedBookmarks.add(bookmark);
 }
 
 let writing: Promise<void> = Promise.resolve();
@@ -62,6 +78,9 @@ export async function loadDatabases(): Promise<SavedDatabase[]> {
   }
   const results = await Promise.all(content.databases.map(decrypt));
   const databases = results.map((result) => result.database);
+  for (const {connection} of databases) {
+    if (isSqliteConnection(connection)) accessBookmark(connection);
+  }
   if (results.some((result) => result.shouldReEncrypt) && await safeStorage.isAsyncEncryptionAvailable()) {
     void saveDatabases(databases).catch((error) => console.error('Failed to re-encrypt the saved databases', error));
   }

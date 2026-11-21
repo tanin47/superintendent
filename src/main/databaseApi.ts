@@ -2,7 +2,7 @@ import {MessageChannelMain, MessagePortMain, utilityProcess, UtilityProcess} fro
 import * as path from 'node:path';
 import type {CsvImportOptions} from '../common/csv';
 import {redactSecrets} from '../common/redact';
-import type {ClipboardContent, CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, WorkspaceManifest} from "../common/types";
+import type {ClipboardContent, CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, WorkspaceManifest} from "../common/types";
 
 type Pending = { resolve: (value: any) => void; reject: (reason: Error) => void; onProgress?: (done: number) => void }
 
@@ -81,41 +81,41 @@ export class DatabaseApi {
     return await this.makeRequest('loadMore', {table, filters, sorts, offset})
   }
 
-  async postgresUpdateCell(connection: PostgresConnectionConfig, table: PostgresTableRef, column: string, rowId: QueryRowId, value: string | null): Promise<QueryRow> {
-    return await this.makeRequest('postgres.updateCell', {connection, table, column, rowId, value})
+  async databaseUpdateCell(connection: DatabaseConnection, table: TableRef, column: string, rowId: QueryRowId, value: string | null): Promise<QueryRow> {
+    return await this.makeRequest('database.updateCell', {connection, table, column, rowId, value})
   }
 
-  async postgresInsertRow(connection: PostgresConnectionConfig, table: PostgresTableRef, values: InsertValues): Promise<QueryRow> {
-    return await this.makeRequest('postgres.insertRow', {connection, table, values})
+  async databaseInsertRow(connection: DatabaseConnection, table: TableRef, values: InsertValues): Promise<QueryRow> {
+    return await this.makeRequest('database.insertRow', {connection, table, values})
   }
 
-  async postgresDeleteRow(connection: PostgresConnectionConfig, table: PostgresTableRef, rowId: QueryRowId): Promise<void> {
-    await this.makeRequest('postgres.deleteRow', {connection, table, rowId})
+  async databaseDeleteRow(connection: DatabaseConnection, table: TableRef, rowId: QueryRowId): Promise<void> {
+    await this.makeRequest('database.deleteRow', {connection, table, rowId})
   }
 
-  async postgresViewTable(connection: PostgresConnectionConfig, table: PostgresTableRef, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> {
-    return await this.makeRequest('postgres.viewTable', {connection, table, filters, sorts, offset})
+  async databaseViewTable(connection: DatabaseConnection, table: TableRef, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> {
+    return await this.makeRequest('database.viewTable', {connection, table, filters, sorts, offset})
   }
 
-  async postgresLoadTables(connection: PostgresConnectionConfig): Promise<DatabaseTableInfo[]> {
-    return await this.makeRequest('postgres.loadTables', {connection})
+  async databaseLoadTables(connection: DatabaseConnection): Promise<DatabaseTableInfo[]> {
+    return await this.makeRequest('database.loadTables', {connection})
   }
 
-  async postgresRunQuery(connection: PostgresConnectionConfig, sql: string, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> {
-    return await this.makeRequest('postgres.runQuery', {connection, sql, filters, sorts, offset})
+  async databaseRunQuery(connection: DatabaseConnection, sql: string, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> {
+    return await this.makeRequest('database.runQuery', {connection, sql, filters, sorts, offset})
   }
 
-  async postgresDownload(
+  async databaseDownload(
     jobId: string,
-    connection: PostgresConnectionConfig,
-    source: PostgresSource,
+    connection: DatabaseConnection,
+    source: DatabaseSource,
     filters: Filter[],
     sorts: Sort[],
     table: string,
     replace: boolean,
     onProgress: (done: number) => void,
   ): Promise<QueryResult> {
-    return await this.makeRequest('postgres.download', {jobId, connection, source, filters, sorts, table, replace}, null, onProgress)
+    return await this.makeRequest('database.download', {jobId, connection, source, filters, sorts, table, replace}, null, onProgress)
   }
 
   async exportCsv(

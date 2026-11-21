@@ -7,3 +7,4 @@
 .wdio/exports/
 .wdio/workspaces/
 .wdio/databases/
+.wdio/sqlite/

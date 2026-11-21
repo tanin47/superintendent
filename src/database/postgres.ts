@@ -1,7 +1,7 @@
 import {Client, types, type ClientConfig, type FieldDef} from 'pg'
 import Cursor from 'pg-cursor'
 import {buildInsertValues} from '../common/insert'
-import type {ColumnType, DatabaseQueryResult, DatabaseTableInfo, Filter, FilterOp, InsertValues, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryColumn, QueryRow, QueryRowId, Sort} from '../common/types'
+import type {ColumnType, DatabaseQueryResult, DatabaseTableInfo, Filter, FilterOp, InsertValues, PostgresConnectionConfig, DatabaseSource, TableRef, QueryColumn, QueryRow, QueryRowId, Sort} from '../common/types'
 
 const MAX_ROW_INITIAL_LOAD = 1000
 const MAX_ROW_LOAD_MORE = 10000
@@ -259,7 +259,7 @@ function buildCountStatement(sql: string, filters: Filter[]): Statement {
   return {text: `SELECT count(*) FROM (\n${stripTrailingSemicolon(sql)}\n) AS q${where}`, values}
 }
 
-function buildTableCountStatement(table: PostgresTableRef, filters: Filter[]): Statement {
+function buildTableCountStatement(table: TableRef, filters: Filter[]): Statement {
   const values: (string | number)[] = []
   const where = buildWhereClause(filters, 't', values)
   return {text: `SELECT count(*) FROM ${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)} AS t${where}`, values}
@@ -270,7 +270,7 @@ function buildTableCountStatement(table: PostgresTableRef, filters: Filter[]): S
 // It's (t.*)::text rather than t::text because a bare t means the column t when the table has a column with that name.
 // The key columns are selected again as text after the table's own columns. Text works as a query parameter for any
 // column type, so the row id can later identify the row in an UPDATE without depending on how values were parsed.
-function buildTableStatement(table: PostgresTableRef, keyColumns: string[], filters: Filter[], sorts: Sort[], page: Page | null = null): Statement {
+function buildTableStatement(table: TableRef, keyColumns: string[], filters: Filter[], sorts: Sort[], page: Page | null = null): Statement {
   const values: (string | number)[] = []
   const keys = keyColumns.map((column) => `, t.${quoteIdentifier(column)}::text`).join('')
   const where = buildWhereClause(filters, 't', values)
@@ -281,7 +281,7 @@ function buildTableStatement(table: PostgresTableRef, keyColumns: string[], filt
 
 // A unique index identifies a row only when none of its columns can be NULL, because a unique index allows many NULLs.
 // Partial and expression indexes are skipped as well. The primary key wins; otherwise the narrowest unique index does.
-async function findKeyColumns(client: Client, table: PostgresTableRef): Promise<string[] | null> {
+async function findKeyColumns(client: Client, table: TableRef): Promise<string[] | null> {
   const result = await client.query<{columns: string[]}>(`
     SELECT array_agg(a.attname::text ORDER BY k.ord) AS columns
     FROM pg_index i
@@ -314,7 +314,7 @@ type ColumnInfo = Pick<QueryColumn, 'nullable' | 'defaultValue' | 'generated'>
 
 type Prepared = {statement: Statement, countStatement: Statement | null, keyColumns: string[] | null, columnInfo?: Map<string, ColumnInfo>}
 
-async function loadColumnInfo(client: Client, table: PostgresTableRef): Promise<Map<string, ColumnInfo>> {
+async function loadColumnInfo(client: Client, table: TableRef): Promise<Map<string, ColumnInfo>> {
   const result = await client.query<{name: string, nullable: boolean, expression: string | null, identity: string, generated: string}>(`
     SELECT a.attname AS name, NOT a.attnotnull AS nullable, pg_get_expr(d.adbin, d.adrelid) AS expression,
       a.attidentity AS identity, a.attgenerated AS generated
@@ -400,7 +400,7 @@ export async function runQuery({connection, sql, filters = [], sorts = [], offse
 
 export async function viewTable({connection, table, filters = [], sorts = [], offset = 0}: {
   connection: PostgresConnectionConfig
-  table: PostgresTableRef
+  table: TableRef
   filters?: Filter[]
   sorts?: Sort[]
   offset?: number
@@ -419,7 +419,7 @@ export async function viewTable({connection, table, filters = [], sorts = [], of
 
 export async function updateCell({connection, table, column, rowId, value}: {
   connection: PostgresConnectionConfig
-  table: PostgresTableRef
+  table: TableRef
   column: string
   rowId: QueryRowId
   value: string | null
@@ -452,7 +452,7 @@ export async function updateCell({connection, table, column, rowId, value}: {
 
 export async function insertRow({connection, table, values}: {
   connection: PostgresConnectionConfig
-  table: PostgresTableRef
+  table: TableRef
   values: InsertValues
 }): Promise<QueryRow> {
   const {columns, expressions, params} = buildInsertValues(values, 'now()')
@@ -476,7 +476,7 @@ export async function insertRow({connection, table, values}: {
 
 export async function deleteRow({connection, table, rowId}: {
   connection: PostgresConnectionConfig
-  table: PostgresTableRef
+  table: TableRef
   rowId: QueryRowId
 }): Promise<null> {
   const keyColumns = Object.keys(rowId)
@@ -516,7 +516,7 @@ export type StreamColumn = {name: string, tpe: ColumnType}
 
 export async function streamRows({connection, source, filters, sorts, page = null, signal, onColumns, onRows}: {
   connection: PostgresConnectionConfig
-  source: PostgresSource
+  source: DatabaseSource
   filters: Filter[]
   sorts: Sort[]
   page?: Page | null
