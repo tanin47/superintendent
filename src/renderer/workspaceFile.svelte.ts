@@ -1,4 +1,4 @@
-import { WORKSPACE_FILE_VERSION, type WorkspaceManifest } from '../common/types';
+import { WORKSPACE_EXTENSION, WORKSPACE_FILE_VERSION, type WorkspaceManifest } from '../common/types';
 import { queries } from './queryStore.svelte';
 import { bottomTabs, topTabs } from './tabStore.svelte';
 import { csvTables } from './tableStore.svelte';
@@ -32,8 +32,12 @@ export async function saveWorkspace(saveAs: boolean): Promise<boolean> {
   return true;
 }
 
-export async function openWorkspace(): Promise<boolean> {
-  const path = await window.electron.chooseWorkspaceOpenPath();
+export function isWorkspaceFile(path: string): boolean {
+  return path.toLowerCase().endsWith(`.${WORKSPACE_EXTENSION}`);
+}
+
+export async function openWorkspace(givenPath: string | null = null): Promise<boolean> {
+  const path = givenPath ?? (await window.electron.chooseWorkspaceOpenPath());
   if (path === null) return false;
 
   const manifest = await window.electron.loadWorkspace(path);

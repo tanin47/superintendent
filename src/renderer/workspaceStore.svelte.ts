@@ -1,3 +1,5 @@
+import { WORKSPACE_EXTENSION } from '../common/types';
+
 export const workspace = $state<{
   path: string | null;
   dirty: boolean;
@@ -20,5 +22,6 @@ export function markDirty(): void {
 export function workspaceName(path: string | null): string {
   if (path === null) return 'Workspace';
   const base = path.split(/[\\/]/).pop() ?? path;
-  return base.replace(/\.superdb$/, '');
+  const extension = `.${WORKSPACE_EXTENSION}`;
+  return base.endsWith(extension) ? base.slice(0, -extension.length) : base;
 }

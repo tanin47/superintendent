@@ -129,6 +129,8 @@ export interface Preferences {
 
 export const WORKSPACE_FILE_VERSION = 1
 
+export const WORKSPACE_EXTENSION = 'super'
+
 export interface WorkspaceManifest {
   version: number
   tables: {name: string, columns: string[], origin?: {database: string, name: string, downloadedAt: string}}[]

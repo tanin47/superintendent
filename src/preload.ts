@@ -62,6 +62,12 @@ const electron = {
     ipcRenderer.on('menu-command', listener);
     return () => ipcRenderer.off('menu-command', listener);
   },
+  onOpenFiles: (callback: (paths: string[]) => void): (() => void) => {
+    const listener = (_event: IpcRendererEvent, paths: string[]): void => callback(paths);
+    ipcRenderer.on('open-files', listener);
+    ipcRenderer.send('listen-open-files');
+    return () => ipcRenderer.off('open-files', listener);
+  },
   cancelJob: (jobId: string): Promise<void> => ipcRenderer.invoke('cancel-job', jobId),
   onJobProgress: (jobId: string, callback: (done: number) => void): (() => void) => {
     const listener = (_event: IpcRendererEvent, id: string, done: number): void => {

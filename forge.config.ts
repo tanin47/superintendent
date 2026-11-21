@@ -23,7 +23,24 @@ const isMainApp = (filePath: string) => filePath.endsWith('.app') && !filePath.i
 const config: ForgeConfig = {
   packagerConfig: {
     appBundleId: 'tanin.superintendent',
-    extendInfo: { ElectronTeamID: 'S6482XAL5E' },
+    extendInfo: {
+      ElectronTeamID: 'S6482XAL5E',
+      CFBundleDocumentTypes: [
+        {
+          CFBundleTypeName: 'Superintendent Workspace',
+          CFBundleTypeExtensions: ['super'],
+          CFBundleTypeIconFile: 'electron.icns',
+          CFBundleTypeRole: 'Editor',
+          LSHandlerRank: 'Owner',
+        },
+        {
+          CFBundleTypeName: 'Data File',
+          LSItemContentTypes: ['public.data'],
+          CFBundleTypeRole: 'Viewer',
+          LSHandlerRank: 'Alternate',
+        },
+      ],
+    },
     icon: 'assets/icon',
     asar: {
       unpack: '**/.webpack/main/native_modules/**',

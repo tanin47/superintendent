@@ -1,6 +1,7 @@
 import {MessageChannelMain, MessagePortMain, utilityProcess, UtilityProcess} from 'electron';
 import * as path from 'node:path';
 import type {CsvImportOptions} from '../common/csv';
+import {redactSecrets} from '../common/redact';
 import type {ClipboardContent, CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, WorkspaceManifest} from "../common/types";
 
 type Pending = { resolve: (value: any) => void; reject: (reason: Error) => void; onProgress?: (done: number) => void }
@@ -16,7 +17,7 @@ export class DatabaseApi {
     const promise = new Promise<T>((resolve, reject) => {
       this.waitResult.set(id, {resolve, reject, onProgress})
     })
-    console.log(`Invoke method:${method}, id:${id}`, params)
+    console.log(`Invoke method:${method}, id:${id}`, redactSecrets(params))
     this.databaseProcess!.postMessage({id, method, params}, port ? [port] : undefined)
     return promise
   }

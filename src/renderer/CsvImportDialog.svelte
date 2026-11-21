@@ -5,7 +5,7 @@
   import { preferredDelimiter, rememberDelimiter } from './preferencesStore.svelte';
 
   type Status = 'Not imported' | 'In progress' | 'Imported' | 'Failed';
-  type Entry = { file: File; status: Status; error: string | null; replacing: string | null };
+  type Entry = { path: string; status: Status; error: string | null; replacing: string | null };
 
   let {
     files,
@@ -13,7 +13,7 @@
     onimported,
     onclose,
   }: {
-    files: File[];
+    files: string[];
     existingTables: string[];
     onimported: (result: QueryResult) => void;
     onclose: () => void;
@@ -22,7 +22,18 @@
   const MIN_IN_PROGRESS_MS = 300;
 
 
-  let entries = $state<Entry[]>(untrack(() => files).map((file) => ({ file, status: 'Not imported', error: null, replacing: null })));
+  const newEntry = (path: string): Entry => ({ path, status: 'Not imported', error: null, replacing: null });
+
+  let entries = $state<Entry[]>(untrack(() => files).map(newEntry));
+
+  $effect(() => {
+    const added = files.filter((path) => !untrack(() => entries).some((entry) => entry.path === path));
+    if (added.length > 0) entries.push(...added.map(newEntry));
+  });
+
+  function fileName(path: string): string {
+    return path.split(/[\\/]/).pop() ?? path;
+  }
   let withHeader = $state(true);
   let autoDetectTypes = $state(true);
   let delimiter = $state(preferredDelimiter('importDelimiter'));
@@ -44,7 +55,7 @@
       const minimumDuration = new Promise((resolve) => setTimeout(resolve, MIN_IN_PROGRESS_MS));
       try {
         const result = await window.electron.importCsv({
-          path: window.electron.getPathForFile(entry.file),
+          path: entry.path,
           withHeader,
           autoDetectTypes,
           delimiter,
@@ -95,7 +106,7 @@
         <li class="flex flex-col gap-1 px-1 py-0.5 text-sm">
           <div class="flex items-center gap-2">
             <i class="ph ph-file-csv shrink-0 text-base text-success"></i>
-            <input class="input input-xs min-w-0 flex-1" readonly value={entry.file.name} />
+            <input class="input input-xs min-w-0 flex-1" readonly value={fileName(entry.path)} />
             <select
               class="select select-xs w-48 shrink-0"
               bind:value={entry.replacing}
