@@ -615,7 +615,7 @@ function handleResize(event: MouseEvent) {
         </button>
       {/if}
       {#if isEditableTable || canEdit || isQueryResult}
-        <span title={editDisabledMessage}>
+        <span class={editDisabledMessage ? 'tooltip tooltip-bottom tooltip-end z-10' : undefined} data-tip={editDisabledMessage}>
           <button
             class="btn btn-xs {editing ? 'btn-warning' : 'btn-ghost'}"
             disabled={!canEdit}

@@ -49,12 +49,12 @@ describe('ClickHouse', () => {
     it('says editing is not supported', async () => {
         const edit = resultTab().$('button=Edit')
         await expect(edit).toBeDisabled()
-        await expect(edit.parentElement()).toHaveAttribute('title', "Editing isn't supported for ClickHouse.")
+        await expect(edit.parentElement()).toHaveAttribute('data-tip', "Editing isn't supported for ClickHouse.")
 
         await chooseQuerySource(DATABASE)
         await runQuery('SELECT name FROM users ORDER BY id')
         await expectTable({ columns: ['name'], rows: [['Har'], ['Joy'], ['Ann']] })
-        await expect(resultTab().$('button=Edit').parentElement()).toHaveAttribute('title', "Editing isn't supported for ClickHouse.")
+        await expect(resultTab().$('button=Edit').parentElement()).toHaveAttribute('data-tip', "Editing isn't supported for ClickHouse.")
     })
 
     it('sorts and filters a table', async () => {
