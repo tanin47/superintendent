@@ -175,10 +175,7 @@ app.whenReady().then(() => {
     const name = filePath ? path.basename(filePath) : 'Workspace';
     const unsaved = dirty && process.platform !== 'darwin' ? '• ' : '';
     window.setTitle(`${unsaved}${name} — Superintendent`);
-    if (process.platform === 'darwin') {
-      window.setRepresentedFilename(filePath ?? '');
-      window.setDocumentEdited(dirty);
-    }
+    if (process.platform === 'darwin') window.setDocumentEdited(dirty);
   });
   ipcMain.handle('show-item-in-folder', (_event, filePath: string) => shell.showItemInFolder(filePath));
   ipcMain.handle('cancel-job', (_event, jobId: string) => databaseApi.cancelJob(jobId));
