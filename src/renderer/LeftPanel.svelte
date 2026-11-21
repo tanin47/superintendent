@@ -368,7 +368,7 @@
 <div class="flex flex-col gap-3 py-2">
   <section>
     <div class="flex items-center justify-between pl-4 pr-2">
-      <h2 class="text-xs font-semibold uppercase tracking-wide opacity-60">Databases</h2>
+      <h2 class="text-xs font-semibold uppercase tracking-wide text-[#F2DF74]">Databases</h2>
       <button
         class="flex size-6 cursor-pointer items-center justify-center opacity-60 hover:opacity-100"
         title="Add database"
@@ -430,7 +430,7 @@
   <section class="flex flex-col gap-2 border-t border-base-content/10 pt-3">
     <div class="flex h-6 items-center gap-1 pl-4 pr-2">
       <h2
-        class="min-w-0 truncate text-xs font-semibold uppercase tracking-wide opacity-60"
+        class="min-w-0 truncate text-xs font-semibold uppercase tracking-wide text-[#F2DF74]"
         title={workspace.path ?? 'Not saved yet'}
         data-testid="workspace-name"
       >

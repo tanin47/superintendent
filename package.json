@@ -1,6 +1,7 @@
 {
-  "name": "super",
-  "version": "1.0.0",
+  "name": "superintendent",
+  "productName": "Superintendent",
+  "version": "8.0.0",
   "description": "Your agentic SQL spreadsheet app",
   "homepage": "https://github.com/tanin47/super#readme",
   "bugs": {
@@ -22,6 +23,7 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "package": "electron-forge package",
     "make": "electron-forge make",
+    "make:mac": "npm install --no-save --force @duckdb/node-bindings-darwin-x64@2.0.0-r.1 && SIGN=1 electron-forge make --platform=mas --arch=arm64 --targets @electron-forge/maker-dmg && SIGN=1 electron-forge make --platform=mas --arch=x64 --targets @electron-forge/maker-dmg",
     "typecheck": "tsc -p .",
     "wdio": "wdio run ./wdio.conf.ts"
   },
@@ -35,6 +37,7 @@
     "@duckdb/node-api": "2.0.0-r.1",
     "@electron-forge/cli": "8.0.1",
     "@electron-forge/maker-deb": "8.0.1",
+    "@electron-forge/maker-dmg": "8.0.1",
     "@electron-forge/maker-rpm": "8.0.1",
     "@electron-forge/maker-squirrel": "8.0.1",
     "@electron-forge/maker-zip": "8.0.1",
