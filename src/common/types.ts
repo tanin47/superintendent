@@ -129,7 +129,7 @@ export interface Preferences {
 
 export const WORKSPACE_FILE_VERSION = 1
 
-export const WORKSPACE_EXTENSION = 'superdb'
+export const WORKSPACE_EXTENSION = 'super'
 
 export interface WorkspaceManifest {
   version: number

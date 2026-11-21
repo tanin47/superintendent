@@ -42,7 +42,7 @@ async function savedWorkspaceCopy(): Promise<string> {
     fs.rmSync(WORKSPACE_FILE, { force: true })
     await importCsv('normal.csv')
     await saveWorkspace()
-    const copy = path.join(path.dirname(WORKSPACE_FILE), `dropped-${process.env.WDIO_WORKER_ID}.superdb`)
+    const copy = path.join(path.dirname(WORKSPACE_FILE), `dropped-${process.env.WDIO_WORKER_ID}.super`)
     fs.copyFileSync(WORKSPACE_FILE, copy)
     await browser.reloadSession()
     return copy
@@ -67,7 +67,7 @@ describe('Drop files', () => {
         const workspaceFile = await savedWorkspaceCopy()
 
         await dropFiles([path.join(CSV_DIR, 'pipe.psv'), workspaceFile])
-        await expect(workspaceName()).toHaveText(path.basename(workspaceFile, '.superdb').toUpperCase())
+        await expect(workspaceName()).toHaveText(path.basename(workspaceFile, '.super').toUpperCase())
         await importFromDialog(['pipe.psv'])
 
         await expect(workspaceItem('normal')).toBeDisplayed()

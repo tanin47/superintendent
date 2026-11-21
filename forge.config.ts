@@ -28,7 +28,7 @@ const config: ForgeConfig = {
       CFBundleDocumentTypes: [
         {
           CFBundleTypeName: 'Superintendent Workspace',
-          CFBundleTypeExtensions: ['superdb'],
+          CFBundleTypeExtensions: ['super'],
           CFBundleTypeIconFile: 'electron.icns',
           CFBundleTypeRole: 'Editor',
           LSHandlerRank: 'Owner',
