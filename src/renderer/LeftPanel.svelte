@@ -4,7 +4,7 @@
   import AddDatabaseDialog from './AddDatabaseDialog.svelte';
   import UnsavedChangesDialog from './UnsavedChangesDialog.svelte';
   import { workspace, workspaceName } from './workspaceStore.svelte';
-  import { openWorkspace, saveWorkspace } from './workspaceFile.svelte';
+  import { isWorkspaceFile, openWorkspace, saveWorkspace } from './workspaceFile.svelte';
   import type { MenuCommand } from '../preload';
   import { shortcutLabel } from './shortcuts';
   import type { QueryResult } from '../common/types';
@@ -32,7 +32,7 @@
   const csvFiles = $derived(csvTables.map((table) => table.name));
   let addingDatabase = $state(false);
   let editingDatabase = $state<string | null>(null);
-  let filesToImport = $state<File[]>([]);
+  let filesToImport = $state<string[]>([]);
 
   let fileInput: HTMLInputElement;
 
@@ -243,8 +243,61 @@
 
   function addCsvFiles(event: Event): void {
     const input = event.currentTarget as HTMLInputElement;
-    filesToImport = Array.from(input.files ?? []);
+    importCsvPaths(Array.from(input.files ?? []).map((file) => window.electron.getPathForFile(file)));
     input.value = '';
+  }
+
+  function importCsvPaths(paths: string[]): void {
+    const added = paths.filter((path) => !filesToImport.includes(path));
+    if (added.length > 0) filesToImport = [...filesToImport, ...added];
+  }
+
+  let workspaceToOpen: string | null = null;
+  let csvPathsAfterOpen: string[] = [];
+
+  function openPaths(paths: string[]): void {
+    const workspacePath = paths.find(isWorkspaceFile);
+    const csvPaths = paths.filter((path) => !isWorkspaceFile(path));
+    if (workspacePath === undefined) {
+      importCsvPaths(csvPaths);
+      return;
+    }
+    void requestOpenWorkspace(workspacePath, csvPaths);
+  }
+
+  $effect(() => window.electron.onOpenFiles(openPaths));
+
+  let draggingFiles = $state(0);
+
+  function hasFiles(event: DragEvent): boolean {
+    return event.dataTransfer?.types.includes('Files') ?? false;
+  }
+
+  function onDragEnter(event: DragEvent): void {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    draggingFiles += 1;
+  }
+
+  function onDragOver(event: DragEvent): void {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer!.dropEffect = 'copy';
+  }
+
+  function onDragLeave(event: DragEvent): void {
+    if (!hasFiles(event)) return;
+    draggingFiles = Math.max(0, draggingFiles - 1);
+  }
+
+  function onDrop(event: DragEvent): void {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    draggingFiles = 0;
+    const paths = Array.from(event.dataTransfer!.files).map((file) => window.electron.getPathForFile(file)).filter((path) => path !== '');
+    if (paths.length > 0) openPaths(paths);
   }
 
   function addImportedCsv(result: QueryResult): void {
@@ -281,21 +334,28 @@
   }
 
   async function runOpenWorkspace(): Promise<void> {
+    const path = workspaceToOpen;
+    const csvPaths = csvPathsAfterOpen;
+    workspaceToOpen = null;
+    csvPathsAfterOpen = [];
     if (workspaceBusy !== null) return;
     workspaceBusy = 'opening';
     actionError = null;
     try {
-      await openWorkspace();
+      await openWorkspace(path);
     } catch (error) {
       console.error(error);
       actionError = error instanceof Error ? error.message : String(error);
     } finally {
       workspaceBusy = null;
     }
+    importCsvPaths(csvPaths);
   }
 
-  async function requestOpenWorkspace(): Promise<void> {
+  async function requestOpenWorkspace(path: string | null = null, csvPaths: string[] = []): Promise<void> {
     if (workspaceBusy !== null) return;
+    workspaceToOpen = path;
+    csvPathsAfterOpen = csvPaths;
     if (workspace.dirty) {
       confirming = 'open';
       return;
@@ -344,6 +404,10 @@
 
 <svelte:window
   onbeforeunload={confirmBeforeUnload}
+  ondragentercapture={onDragEnter}
+  ondragovercapture={onDragOver}
+  ondragleavecapture={onDragLeave}
+  ondropcapture={onDrop}
   onmousedown={closeItemMenuOnOutsideClick}
   onkeydown={(event) => event.key === 'Escape' && (itemMenu = null)}
   onresize={() => (itemMenu = null)}
@@ -447,7 +511,7 @@
             <button
               class="flex size-6 cursor-pointer items-center justify-center opacity-60 hover:opacity-100 disabled:cursor-default disabled:opacity-30"
               disabled={workspaceBusy !== null}
-              onclick={requestOpenWorkspace}
+              onclick={() => requestOpenWorkspace()}
             >
               <i class="ph ph-folder-open text-base"></i>
             </button>
@@ -607,7 +671,11 @@
       : 'Closing the window discards the workspace. Unsaved changes will be lost.'}
     onsave={() => void saveThenContinue(takeConfirming())}
     ondiscard={() => continueAfterConfirm(takeConfirming())}
-    onclose={() => (confirming = null)}
+    onclose={() => {
+      confirming = null;
+      workspaceToOpen = null;
+      csvPathsAfterOpen = [];
+    }}
   />
 {/if}
 
@@ -623,5 +691,14 @@
     <button class="flex size-5 shrink-0 cursor-pointer items-center justify-center opacity-60 hover:opacity-100" onclick={() => (actionError = null)}>
       <i class="ph ph-x text-sm"></i>
     </button>
+  </div>
+{/if}
+
+{#if draggingFiles > 0}
+  <div class="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-base-300/70 p-4">
+    <div class="flex flex-col items-center gap-2 rounded-box border-2 border-dashed border-base-content/30 bg-base-200 px-8 py-6 text-center">
+      <i class="ph ph-file-arrow-down text-4xl opacity-70"></i>
+      <span class="text-sm font-medium">Drop to open a workspace or import CSV files</span>
+    </div>
   </div>
 {/if}

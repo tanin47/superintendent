@@ -6,6 +6,7 @@ import {loadPreferences, savePreferences} from "./preferences";
 import type {CsvImportOptions} from "../common/csv";
 import type {MenuCommand} from "../preload";
 import type {CopySelection, CsvExportSource, Filter, InsertValues, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResultType, QueryRowId, Preferences, SavedDatabase, Sort, WorkspaceManifest} from "../common/types";
+import {WORKSPACE_EXTENSION} from "../common/types";
 
 // Injected by @electron-forge/plugin-webpack, named after the "main_window" entry point
 declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
@@ -38,8 +39,32 @@ ipcMain.on('get-preload-path', (e) => {
   e.returnValue = MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY;
 });
 
-const WORKSPACE_EXTENSION = 'superdb';
 const WORKSPACE_FILTERS = [{name: 'Super workspace', extensions: [WORKSPACE_EXTENSION]}];
+
+const openedPaths: string[] = [];
+let openedPathsReceiver: Electron.WebContents | null = null;
+let openedPathsTimer: ReturnType<typeof setTimeout> | null = null;
+
+// macOS emits one open-file event per file, so they are batched before being sent to the window.
+function flushOpenedPaths(): void {
+  if (openedPathsTimer !== null || openedPathsReceiver === null) return;
+  openedPathsTimer = setTimeout(() => {
+    openedPathsTimer = null;
+    if (openedPathsReceiver === null || openedPathsReceiver.isDestroyed()) return;
+    openedPathsReceiver.send('open-files', openedPaths.splice(0));
+  }, 100);
+}
+
+app.on('open-file', (event, filePath) => {
+  event.preventDefault();
+  openedPaths.push(filePath);
+  flushOpenedPaths();
+});
+
+ipcMain.on('listen-open-files', (event) => {
+  openedPathsReceiver = event.sender;
+  if (openedPaths.length > 0) flushOpenedPaths();
+});
 
 function sendMenuCommand(command: MenuCommand): void {
   const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
