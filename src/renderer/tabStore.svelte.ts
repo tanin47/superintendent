@@ -1,6 +1,6 @@
 import type { QueryResult } from '../common/types';
 
-export type TabKind = 'chat' | 'query' | 'csv' | 'result';
+export type TabKind = 'query' | 'csv' | 'result';
 type TabInit = { result?: QueryResult; sql?: string; queryName?: string; database?: string | null };
 
 export class Tab {
@@ -25,14 +25,13 @@ export class Tab {
 }
 
 let nextId = 1;
-let chatCount = 0;
 
 export class TabStore {
   tabs = $state<Tab[]>([]);
   activeId = $state<number | null>(null);
 
-  create(kind: 'chat' | 'query'): void {
-    this.add(kind, kind === 'query' ? 'New query' : `Chat ${++chatCount}`);
+  create(): void {
+    this.add('query', 'New query');
   }
 
   has(kind: TabKind, title: string, database: string | null = null): boolean {
@@ -70,6 +69,6 @@ export class TabStore {
 }
 
 export const topTabs = new TabStore();
-topTabs.create('query');
+topTabs.create();
 
 export const bottomTabs = new TabStore();

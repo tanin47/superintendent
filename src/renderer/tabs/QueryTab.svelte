@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { basicSetup } from 'codemirror';
-  import { EditorView, keymap } from '@codemirror/view';
-  import { Compartment, Prec } from '@codemirror/state';
+  import { crosshairCursor, drawSelection, dropCursor, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, rectangularSelection } from '@codemirror/view';
+  import { Compartment, EditorState, Prec } from '@codemirror/state';
+  import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+  import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
   import { vim } from '@replit/codemirror-vim';
   import { PostgreSQL, schemaCompletionSource, SQLDialect } from '@codemirror/lang-sql';
-  import type { Completion, CompletionSource } from '@codemirror/autocomplete';
-  import { HighlightStyle, LanguageSupport, syntaxHighlighting, syntaxTree } from '@codemirror/language';
+  import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type Completion, type CompletionSource } from '@codemirror/autocomplete';
+  import { bracketMatching, defaultHighlightStyle, HighlightStyle, indentOnInput, LanguageSupport, syntaxHighlighting, syntaxTree } from '@codemirror/language';
   import { tags } from '@lezer/highlight';
   import { format } from 'sql-formatter';
   import { bottomTabs, type Tab } from '../tabStore.svelte';
@@ -16,6 +17,26 @@
   import SourceChip from '../SourceChip.svelte';
   import { preferences, setVimMode } from '../preferencesStore.svelte';
   import { shortcutLabel } from '../shortcuts';
+
+  const editorSetup = [
+    lineNumbers(),
+    highlightActiveLineGutter(),
+    highlightSpecialChars(),
+    history(),
+    drawSelection(),
+    dropCursor(),
+    EditorState.allowMultipleSelections.of(true),
+    indentOnInput(),
+    syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+    bracketMatching(),
+    closeBrackets(),
+    autocompletion(),
+    rectangularSelection(),
+    crosshairCursor(),
+    highlightActiveLine(),
+    highlightSelectionMatches(),
+    keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...completionKeymap]),
+  ];
 
   let { tab }: { tab: Tab } = $props();
 
@@ -194,7 +215,7 @@
         },
       ]),
     );
-    view = new EditorView({ parent: container, doc: tab.sql, extensions: [vimMode.of(vimExtension()), runKeymap, basicSetup, new LanguageSupport(DuckDB.language), DuckDB.language.data.of({ autocomplete: schemaCompletion }), DuckDB.language.data.of({ autocomplete: columnCompletion }), syntaxHighlighting(highlightStyle), theme] });
+    view = new EditorView({ parent: container, doc: tab.sql, extensions: [vimMode.of(vimExtension()), runKeymap, editorSetup, new LanguageSupport(DuckDB.language), DuckDB.language.data.of({ autocomplete: schemaCompletion }), DuckDB.language.data.of({ autocomplete: columnCompletion }), syntaxHighlighting(highlightStyle), theme] });
     return () => view.destroy();
   });
 </script>
@@ -250,7 +271,7 @@
     </div>
     <div class="tooltip tooltip-bottom tooltip-end ml-auto" data-tip="Vim keybindings in every query editor">
       <button
-        class="btn btn-ghost btn-xs {preferences.vimMode ? 'btn-active text-primary' : ''}"
+        class="btn btn-ghost btn-xs {preferences.vimMode ? 'btn-active text-success' : ''}"
         onclick={() => {
           setVimMode(!preferences.vimMode);
           view.focus();
