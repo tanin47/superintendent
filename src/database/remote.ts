@@ -1,43 +1,50 @@
 import * as clickhouse from './clickhouse'
 import * as postgres from './postgres'
+import * as snowflake from './snowflake'
 import * as sqlite from './sqlite'
-import {isClickhouseConnection, isSqliteConnection, type DatabaseConnection, type DatabaseQueryResult, type DatabaseSource, type DatabaseTableInfo, type Filter, type InsertValues, type QueryRow, type QueryRowId, type Sort, type TableRef} from '../common/types'
+import {isClickhouseConnection, isSnowflakeConnection, isSqliteConnection, type DatabaseConnection, type DatabaseQueryResult, type DatabaseSource, type DatabaseTableInfo, type Filter, type InsertValues, type QueryRow, type QueryRowId, type Sort, type TableRef} from '../common/types'
 
 export type {StreamColumn} from './postgres'
 
 export function loadTables({connection}: {connection: DatabaseConnection}): Promise<DatabaseTableInfo[]> {
   if (isSqliteConnection(connection)) return sqlite.loadTables({connection})
   if (isClickhouseConnection(connection)) return clickhouse.loadTables({connection})
+  if (isSnowflakeConnection(connection)) return snowflake.loadTables({connection})
   return postgres.loadTables({connection})
 }
 
 export function runQuery({connection, ...params}: {connection: DatabaseConnection, sql: string, filters?: Filter[], sorts?: Sort[], offset?: number}): Promise<DatabaseQueryResult> {
   if (isSqliteConnection(connection)) return sqlite.runQuery({connection, ...params})
   if (isClickhouseConnection(connection)) return clickhouse.runQuery({connection, ...params})
+  if (isSnowflakeConnection(connection)) return snowflake.runQuery({connection, ...params})
   return postgres.runQuery({connection, ...params})
 }
 
 export function viewTable({connection, ...params}: {connection: DatabaseConnection, table: TableRef, filters?: Filter[], sorts?: Sort[], offset?: number}): Promise<DatabaseQueryResult> {
   if (isSqliteConnection(connection)) return sqlite.viewTable({connection, ...params})
   if (isClickhouseConnection(connection)) return clickhouse.viewTable({connection, ...params})
+  if (isSnowflakeConnection(connection)) return snowflake.viewTable({connection, ...params})
   return postgres.viewTable({connection, ...params})
 }
 
 export function updateCell({connection, ...params}: {connection: DatabaseConnection, table: TableRef, column: string, rowId: QueryRowId, value: string | null}): Promise<QueryRow> {
   if (isSqliteConnection(connection)) return sqlite.updateCell({connection, ...params})
   if (isClickhouseConnection(connection)) return clickhouse.updateCell()
+  if (isSnowflakeConnection(connection)) return snowflake.updateCell()
   return postgres.updateCell({connection, ...params})
 }
 
 export function insertRow({connection, ...params}: {connection: DatabaseConnection, table: TableRef, values: InsertValues}): Promise<QueryRow> {
   if (isSqliteConnection(connection)) return sqlite.insertRow({connection, ...params})
   if (isClickhouseConnection(connection)) return clickhouse.insertRow()
+  if (isSnowflakeConnection(connection)) return snowflake.insertRow()
   return postgres.insertRow({connection, ...params})
 }
 
 export function deleteRow({connection, ...params}: {connection: DatabaseConnection, table: TableRef, rowId: QueryRowId}): Promise<null> {
   if (isSqliteConnection(connection)) return sqlite.deleteRow({connection, ...params})
   if (isClickhouseConnection(connection)) return clickhouse.deleteRow()
+  if (isSnowflakeConnection(connection)) return snowflake.deleteRow()
   return postgres.deleteRow({connection, ...params})
 }
 
@@ -47,5 +54,6 @@ type StreamParams = Omit<Parameters<typeof postgres.streamRows>[0], 'connection'
 export function streamRows({connection, ...params}: StreamParams): Promise<void> {
   if (isSqliteConnection(connection)) return sqlite.streamRows({connection, ...params})
   if (isClickhouseConnection(connection)) return clickhouse.streamRows({connection, ...params})
+  if (isSnowflakeConnection(connection)) return snowflake.streamRows({connection, ...params})
   return postgres.streamRows({connection, ...params})
 }

@@ -1,5 +1,5 @@
-import { isClickhouseConnection, isSqliteConnection } from '../common/types';
-import type { ClickhouseConnectionConfig, ColumnType, CopySelection, DatabaseConnection, DatabaseEngine, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, DatabaseSource, SavedDatabase, PostgresSslMode, TableRef, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort } from '../common/types';
+import { isClickhouseConnection, isSnowflakeConnection, isSqliteConnection } from '../common/types';
+import type { ClickhouseConnectionConfig, ColumnType, CopySelection, DatabaseConnection, DatabaseEngine, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, DatabaseSource, SavedDatabase, PostgresSslMode, SnowflakeAuth, SnowflakeConnectionConfig, TableRef, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort } from '../common/types';
 import { getRandomName } from '../database/randomName';
 import { queries } from './queryStore.svelte';
 import { csvTables, saveCsvTable } from './tableStore.svelte';
@@ -14,7 +14,7 @@ export const ENGINES: Record<DatabaseEngine, EngineInfo> = {
   postgresql: { label: 'PostgreSQL', icon: 'ph-database', description: 'Also Supabase, Neon and CockroachDB', port: 5432, urlScheme: 'postgres', supported: true, editable: true },
   sqlite: { label: 'SQLite', icon: 'ph-file', description: 'A database file on this computer', port: null, urlScheme: null, supported: true, editable: true },
   mysql: { label: 'MySQL', icon: 'ph-database', description: 'Also MariaDB and PlanetScale', port: 3306, urlScheme: 'mysql', supported: false, editable: true },
-  snowflake: { label: 'Snowflake', icon: 'ph-snowflake', description: 'Cloud data warehouse', port: null, urlScheme: null, supported: false, editable: true },
+  snowflake: { label: 'Snowflake', icon: 'ph-snowflake', description: 'Cloud data warehouse', port: null, urlScheme: null, supported: true, editable: false },
   clickhouse: { label: 'ClickHouse', icon: 'ph-lightning', description: 'Self-hosted or ClickHouse Cloud', port: 8443, urlScheme: 'https', supported: true, editable: false },
 };
 
@@ -32,8 +32,10 @@ export type ConnectionConfig = {
   warehouse: string;
   schema: string;
   role: string;
-  auth: 'password' | 'keypair';
-  privateKeyPath: string;
+  auth: SnowflakeAuth;
+  token: string;
+  privateKey: string;
+  privateKeyFile: string;
   passphrase: string;
   file: string;
   bookmark: string;
@@ -96,7 +98,29 @@ function toClickhouseConnection(config: ConnectionConfig): ClickhouseConnectionC
   };
 }
 
+function toSnowflakeConnection(config: ConnectionConfig): SnowflakeConnectionConfig {
+  const account = config.account.trim();
+  if (account === '') throw new Error('Enter the Snowflake account identifier.');
+  if (config.database.trim() === '') throw new Error('Enter the Snowflake database to connect to.');
+  const keypair = config.auth === 'keypair';
+  return {
+    kind: 'snowflake',
+    account,
+    user: config.user.trim(),
+    auth: config.auth,
+    token: keypair ? '' : config.token.trim(),
+    privateKey: keypair ? config.privateKey : '',
+    privateKeyFile: keypair ? config.privateKeyFile : '',
+    passphrase: keypair ? config.passphrase : '',
+    warehouse: config.warehouse.trim(),
+    role: config.role.trim(),
+    database: config.database.trim(),
+    schema: config.schema.trim(),
+  };
+}
+
 function toConnection(config: ConnectionConfig): DatabaseConnection {
+  if (config.engine === 'snowflake') return toSnowflakeConnection(config);
   if (config.engine === 'clickhouse') return toClickhouseConnection(config);
   if (config.engine !== 'sqlite') return toPostgresConnection(config);
   const file = config.file.trim();
@@ -106,6 +130,7 @@ function toConnection(config: ConnectionConfig): DatabaseConnection {
 
 function defaultSchemas(connection: DatabaseConnection): string[] {
   if (isClickhouseConnection(connection)) return [connection.database || 'default'];
+  if (isSnowflakeConnection(connection)) return [(connection.schema || 'PUBLIC').toUpperCase()];
   return ['public', 'main'];
 }
 
@@ -199,7 +224,8 @@ export function toConnectionConfig(db: Database): ConnectionConfig {
   const connection = db.connection!;
   const sqlite = isSqliteConnection(connection) ? connection : null;
   const clickhouse = isClickhouseConnection(connection) ? connection : null;
-  const postgres = isSqliteConnection(connection) || isClickhouseConnection(connection) ? null : connection;
+  const snowflake = isSnowflakeConnection(connection) ? connection : null;
+  const postgres = isSqliteConnection(connection) || isClickhouseConnection(connection) || isSnowflakeConnection(connection) ? null : connection;
   const server = postgres ?? clickhouse;
   return {
     engine: db.engine,
@@ -207,17 +233,19 @@ export function toConnectionConfig(db: Database): ConnectionConfig {
     hue: db.hue,
     host: server?.host ?? '',
     port: server ? String(server.port) : '',
-    database: server?.database ?? '',
-    user: server?.user ?? '',
+    database: server?.database ?? snowflake?.database ?? '',
+    user: server?.user ?? snowflake?.user ?? '',
     password: server?.password ?? '',
     ssl: clickhouse ? (clickhouse.secure ? 'on' : 'off') : postgres?.ssl ?? '',
-    account: '',
-    warehouse: '',
-    schema: '',
-    role: '',
-    auth: 'password',
-    privateKeyPath: '',
-    passphrase: '',
+    account: snowflake?.account ?? '',
+    warehouse: snowflake?.warehouse ?? '',
+    schema: snowflake?.schema ?? '',
+    role: snowflake?.role ?? '',
+    auth: snowflake?.auth ?? 'token',
+    token: snowflake?.token ?? '',
+    privateKey: snowflake?.privateKey ?? '',
+    privateKeyFile: snowflake?.privateKeyFile ?? '',
+    passphrase: snowflake?.passphrase ?? '',
     file: sqlite?.file ?? '',
     bookmark: sqlite?.bookmark ?? '',
   };

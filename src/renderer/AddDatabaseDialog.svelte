@@ -44,7 +44,8 @@
   const nameTaken = $derived(databases.some((database) => database.name === config.name.trim() && database.name !== editing));
   const missingRequired = $derived(
     config.engine === 'snowflake'
-      ? config.account.trim() === '' || config.user.trim() === '' || (config.auth === 'keypair' && config.privateKeyPath === '')
+      ? config.account.trim() === '' || config.user.trim() === '' || config.database.trim() === '' ||
+        (config.auth === 'keypair' ? config.privateKey === '' : config.token.trim() === '')
       : config.engine === 'sqlite'
         ? config.file.trim() === ''
         : config.host.trim() === '' || config.port.trim() === '',
@@ -80,8 +81,10 @@
       warehouse: '',
       schema: '',
       role: '',
-      auth: 'password',
-      privateKeyPath: '',
+      auth: 'token',
+      token: '',
+      privateKey: '',
+      privateKeyFile: '',
       passphrase: '',
       file: '',
       bookmark: '',
@@ -135,11 +138,13 @@
     config.ssl = on ? 'on' : 'off';
   }
 
-  function chooseKey(event: Event): void {
+  async function chooseKey(event: Event): Promise<void> {
     const input = event.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
-    if (file) config.privateKeyPath = window.electron.getPathForFile(file);
     input.value = '';
+    if (!file) return;
+    config.privateKey = await file.text();
+    config.privateKeyFile = file.name;
   }
 
   async function chooseFile(): Promise<void> {
@@ -345,15 +350,15 @@
             <label class="flex flex-col gap-1">
               {@render field('Authentication')}
               <select class="select select-sm w-full" bind:value={config.auth} disabled={busy}>
-                <option value="password">Password</option>
+                <option value="token">Access token</option>
                 <option value="keypair">Key pair</option>
               </select>
             </label>
           </div>
-          {#if config.auth === 'password'}
+          {#if config.auth === 'token'}
             <label class="flex flex-col gap-1">
-              {@render field('Password')}
-              {@render passwordInput(config.password, (value) => (config.password = value))}
+              {@render field('Programmatic access token')}
+              {@render passwordInput(config.token, (value) => (config.token = value))}
             </label>
           {:else}
             <div class="grid grid-cols-2 gap-3">
@@ -361,8 +366,8 @@
                 {@render field('Private key')}
                 <button type="button" class="btn btn-sm justify-start font-normal" onclick={() => keyInput?.click()} disabled={busy}>
                   <i class="ph ph-key text-base"></i>
-                  <span class="min-w-0 truncate" title={config.privateKeyPath}>
-                    {config.privateKeyPath === '' ? 'Choose file…' : config.privateKeyPath.split('/').pop()}
+                  <span class="min-w-0 truncate">
+                    {config.privateKeyFile === '' ? 'Choose file…' : config.privateKeyFile}
                   </span>
                 </button>
                 <input bind:this={keyInput} type="file" accept=".p8,.pem" hidden onchange={chooseKey} />
@@ -383,8 +388,8 @@
               <input class="input input-sm w-full" placeholder="ANALYST" bind:value={config.role} disabled={busy} />
             </label>
             <label class="flex flex-col gap-1">
-              {@render field('Database', true)}
-              <input class="input input-sm w-full" bind:value={config.database} disabled={busy} />
+              {@render field('Database')}
+              <input class="input input-sm w-full" placeholder="ANALYTICS" bind:value={config.database} disabled={busy} />
             </label>
             <label class="flex flex-col gap-1">
               {@render field('Schema', true)}

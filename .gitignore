@@ -8,3 +8,5 @@
 .wdio/workspaces/
 .wdio/databases/
 .wdio/sqlite/
+.wdio/snowflake/
+/test/data

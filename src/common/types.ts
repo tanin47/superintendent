@@ -79,7 +79,24 @@ export interface ClickhouseConnectionConfig {
   secure: boolean
 }
 
-export type DatabaseConnection = PostgresConnectionConfig | SqliteConnectionConfig | ClickhouseConnectionConfig
+export type SnowflakeAuth = 'token' | 'keypair'
+
+export interface SnowflakeConnectionConfig {
+  kind: 'snowflake'
+  account: string
+  user: string
+  auth: SnowflakeAuth
+  token: string
+  privateKey: string
+  privateKeyFile: string
+  passphrase: string
+  warehouse: string
+  role: string
+  database: string
+  schema: string
+}
+
+export type DatabaseConnection = PostgresConnectionConfig | SqliteConnectionConfig | ClickhouseConnectionConfig | SnowflakeConnectionConfig
 
 export function isSqliteConnection(connection: DatabaseConnection): connection is SqliteConnectionConfig {
   return 'file' in connection
@@ -87,6 +104,10 @@ export function isSqliteConnection(connection: DatabaseConnection): connection i
 
 export function isClickhouseConnection(connection: DatabaseConnection): connection is ClickhouseConnectionConfig {
   return 'kind' in connection && connection.kind === 'clickhouse'
+}
+
+export function isSnowflakeConnection(connection: DatabaseConnection): connection is SnowflakeConnectionConfig {
+  return 'kind' in connection && connection.kind === 'snowflake'
 }
 
 export type DatabaseEngine = 'postgresql' | 'sqlite' | 'mysql' | 'snowflake' | 'clickhouse'

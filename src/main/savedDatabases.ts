@@ -1,15 +1,13 @@
 import {app, safeStorage} from 'electron';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
-import {isSqliteConnection, type ClickhouseConnectionConfig, type PostgresConnectionConfig, type SavedDatabase, type SqliteConnectionConfig} from '../common/types';
+import {isSqliteConnection, type DatabaseConnection, type SavedDatabase, type SqliteConnectionConfig} from '../common/types';
 
-type StoredSecret = {password?: string, encryptedPassword?: string}
+type StoredConnection = {[key: string]: unknown};
 
-type StoredPasswordConnection = (Omit<PostgresConnectionConfig, 'password'> | Omit<ClickhouseConnectionConfig, 'password'>) & StoredSecret
+type StoredDatabase = Omit<SavedDatabase, 'connection'> & {connection: StoredConnection | SqliteConnectionConfig};
 
-type StoredDatabase = Omit<SavedDatabase, 'connection'> & {connection: StoredPasswordConnection | SqliteConnectionConfig}
-
-type StoredFile = {version: 1, databases: StoredDatabase[]}
+type StoredFile = {version: 1, databases: StoredDatabase[]};
 
 function filePath(): string {
   // End-to-end tests run in parallel, so each worker passes its own file.
@@ -21,28 +19,48 @@ function isStoredSqlite(connection: StoredDatabase['connection']): connection is
   return 'file' in connection;
 }
 
+function secretKeys(connection: StoredConnection): string[] {
+  return connection.kind === 'snowflake' ? ['token', 'privateKey', 'passphrase'] : ['password'];
+}
+
+function encryptedKey(key: string): string {
+  return `encrypted${key[0].toUpperCase()}${key.slice(1)}`;
+}
+
 async function encrypt(database: SavedDatabase, canEncrypt: boolean): Promise<StoredDatabase> {
   if (isSqliteConnection(database.connection)) return {...database, connection: database.connection};
-  const {password, ...connection} = database.connection;
-  const secret = canEncrypt
-    ? {encryptedPassword: (await safeStorage.encryptStringAsync(password)).toString('base64')}
-    : {password};
-  return {...database, connection: {...connection, ...secret}};
+  const connection: StoredConnection = {...database.connection};
+  if (!canEncrypt) return {...database, connection};
+  for (const key of secretKeys(connection)) {
+    const value = String(connection[key] ?? '');
+    delete connection[key];
+    connection[encryptedKey(key)] = (await safeStorage.encryptStringAsync(value)).toString('base64');
+  }
+  return {...database, connection};
 }
 
 async function decrypt(database: StoredDatabase): Promise<{database: SavedDatabase, shouldReEncrypt: boolean}> {
   if (isStoredSqlite(database.connection)) return {database: {...database, connection: database.connection}, shouldReEncrypt: false};
-  const {password, encryptedPassword, ...connection} = database.connection;
-  if (encryptedPassword === undefined) {
-    return {database: {...database, connection: {...connection, password: password ?? ''}}, shouldReEncrypt: true};
+  const connection: StoredConnection = {...database.connection};
+  let shouldReEncrypt = false;
+  for (const key of secretKeys(connection)) {
+    const encrypted = connection[encryptedKey(key)];
+    delete connection[encryptedKey(key)];
+    if (typeof encrypted !== 'string') {
+      connection[key] = connection[key] ?? '';
+      shouldReEncrypt = true;
+      continue;
+    }
+    try {
+      const decrypted = await safeStorage.decryptStringAsync(Buffer.from(encrypted, 'base64'));
+      connection[key] = decrypted.result;
+      shouldReEncrypt ||= decrypted.shouldReEncrypt;
+    } catch (error) {
+      console.error(`Failed to decrypt the ${key} of ${database.name}`, error);
+      connection[key] = '';
+    }
   }
-  try {
-    const decrypted = await safeStorage.decryptStringAsync(Buffer.from(encryptedPassword, 'base64'));
-    return {database: {...database, connection: {...connection, password: decrypted.result}}, shouldReEncrypt: decrypted.shouldReEncrypt};
-  } catch (error) {
-    console.error(`Failed to decrypt the password of ${database.name}`, error);
-    return {database: {...database, connection: {...connection, password: ''}}, shouldReEncrypt: false};
-  }
+  return {database: {...database, connection: connection as unknown as DatabaseConnection}, shouldReEncrypt};
 }
 
 const accessedBookmarks = new Set<string>();
