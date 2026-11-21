@@ -1,5 +1,5 @@
-import { isSqliteConnection } from '../common/types';
-import type { ColumnType, CopySelection, DatabaseConnection, DatabaseEngine, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, DatabaseSource, SavedDatabase, PostgresSslMode, TableRef, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort } from '../common/types';
+import { isClickhouseConnection, isSqliteConnection } from '../common/types';
+import type { ClickhouseConnectionConfig, ColumnType, CopySelection, DatabaseConnection, DatabaseEngine, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, DatabaseSource, SavedDatabase, PostgresSslMode, TableRef, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort } from '../common/types';
 import { getRandomName } from '../database/randomName';
 import { queries } from './queryStore.svelte';
 import { csvTables, saveCsvTable } from './tableStore.svelte';
@@ -8,14 +8,14 @@ import { markDirty } from './workspaceStore.svelte';
 
 export type { DatabaseEngine };
 
-export type EngineInfo = { label: string; icon: string; description: string; port: number | null; urlScheme: string | null; supported: boolean };
+export type EngineInfo = { label: string; icon: string; description: string; port: number | null; urlScheme: string | null; supported: boolean; editable: boolean };
 
 export const ENGINES: Record<DatabaseEngine, EngineInfo> = {
-  postgresql: { label: 'PostgreSQL', icon: 'ph-database', description: 'Also Supabase, Neon and CockroachDB', port: 5432, urlScheme: 'postgres', supported: true },
-  sqlite: { label: 'SQLite', icon: 'ph-file', description: 'A database file on this computer', port: null, urlScheme: null, supported: true },
-  mysql: { label: 'MySQL', icon: 'ph-database', description: 'Also MariaDB and PlanetScale', port: 3306, urlScheme: 'mysql', supported: false },
-  snowflake: { label: 'Snowflake', icon: 'ph-snowflake', description: 'Cloud data warehouse', port: null, urlScheme: null, supported: false },
-  clickhouse: { label: 'ClickHouse', icon: 'ph-lightning', description: 'Self-hosted or ClickHouse Cloud', port: 8443, urlScheme: 'https', supported: false },
+  postgresql: { label: 'PostgreSQL', icon: 'ph-database', description: 'Also Supabase, Neon and CockroachDB', port: 5432, urlScheme: 'postgres', supported: true, editable: true },
+  sqlite: { label: 'SQLite', icon: 'ph-file', description: 'A database file on this computer', port: null, urlScheme: null, supported: true, editable: true },
+  mysql: { label: 'MySQL', icon: 'ph-database', description: 'Also MariaDB and PlanetScale', port: 3306, urlScheme: 'mysql', supported: false, editable: true },
+  snowflake: { label: 'Snowflake', icon: 'ph-snowflake', description: 'Cloud data warehouse', port: null, urlScheme: null, supported: false, editable: true },
+  clickhouse: { label: 'ClickHouse', icon: 'ph-lightning', description: 'Self-hosted or ClickHouse Cloud', port: 8443, urlScheme: 'https', supported: true, editable: false },
 };
 
 export type ConnectionConfig = {
@@ -66,9 +66,14 @@ function requireSupportedEngine(engine: DatabaseEngine): void {
   if (!ENGINES[engine].supported) throw new Error(`${ENGINES[engine].label} isn't supported yet.`);
 }
 
-function toPostgresConnection(config: ConnectionConfig): PostgresConnectionConfig {
+function parsePort(config: ConnectionConfig): number {
   const port = Number(config.port);
   if (!Number.isInteger(port) || port <= 0 || port > 65535) throw new Error(`"${config.port}" isn't a valid port.`);
+  return port;
+}
+
+function toPostgresConnection(config: ConnectionConfig): PostgresConnectionConfig {
+  const port = parsePort(config);
   return {
     host: config.host.trim(),
     port,
@@ -79,16 +84,35 @@ function toPostgresConnection(config: ConnectionConfig): PostgresConnectionConfi
   };
 }
 
+function toClickhouseConnection(config: ConnectionConfig): ClickhouseConnectionConfig {
+  return {
+    kind: 'clickhouse',
+    host: config.host.trim(),
+    port: parsePort(config),
+    database: config.database.trim(),
+    user: config.user.trim(),
+    password: config.password,
+    secure: config.ssl === 'on',
+  };
+}
+
 function toConnection(config: ConnectionConfig): DatabaseConnection {
+  if (config.engine === 'clickhouse') return toClickhouseConnection(config);
   if (config.engine !== 'sqlite') return toPostgresConnection(config);
   const file = config.file.trim();
   if (file === '') throw new Error('Choose a SQLite database file.');
   return config.bookmark === '' ? { file } : { file, bookmark: config.bookmark };
 }
 
-function toDatabaseTables(tables: DatabaseTableInfo[]): DatabaseTable[] {
+function defaultSchemas(connection: DatabaseConnection): string[] {
+  if (isClickhouseConnection(connection)) return [connection.database || 'default'];
+  return ['public', 'main'];
+}
+
+function toDatabaseTables(tables: DatabaseTableInfo[], connection: DatabaseConnection): DatabaseTable[] {
+  const schemas = defaultSchemas(connection);
   return tables.map((table) => ({
-    name: table.schema === 'public' || table.schema === 'main' ? table.name : `${table.schema}.${table.name}`,
+    name: schemas.includes(table.schema) ? table.name : `${table.schema}.${table.name}`,
     columns: table.columns,
     rowCount: 0,
     source: { schema: table.schema, name: table.name },
@@ -165,7 +189,7 @@ export async function addDatabase(config: ConnectionConfig): Promise<void> {
   if (findDatabase(config.name)) throw new Error(`A database named "${config.name}" already exists.`);
   requireSupportedEngine(config.engine);
   const connection = toConnection(config);
-  const tables = toDatabaseTables(await loadTables(connection));
+  const tables = toDatabaseTables(await loadTables(connection), connection);
   if (findDatabase(config.name)) throw new Error(`A database named "${config.name}" already exists.`);
   databases.push({ name: config.name, engine: config.engine, hue: config.hue, tables, queries: [], connection });
   persistDatabases();
@@ -174,17 +198,19 @@ export async function addDatabase(config: ConnectionConfig): Promise<void> {
 export function toConnectionConfig(db: Database): ConnectionConfig {
   const connection = db.connection!;
   const sqlite = isSqliteConnection(connection) ? connection : null;
-  const postgres = isSqliteConnection(connection) ? null : connection;
+  const clickhouse = isClickhouseConnection(connection) ? connection : null;
+  const postgres = isSqliteConnection(connection) || isClickhouseConnection(connection) ? null : connection;
+  const server = postgres ?? clickhouse;
   return {
     engine: db.engine,
     name: db.name,
     hue: db.hue,
-    host: postgres?.host ?? '',
-    port: postgres ? String(postgres.port) : '',
-    database: postgres?.database ?? '',
-    user: postgres?.user ?? '',
-    password: postgres?.password ?? '',
-    ssl: postgres?.ssl ?? '',
+    host: server?.host ?? '',
+    port: server ? String(server.port) : '',
+    database: server?.database ?? '',
+    user: server?.user ?? '',
+    password: server?.password ?? '',
+    ssl: clickhouse ? (clickhouse.secure ? 'on' : 'off') : postgres?.ssl ?? '',
     account: '',
     warehouse: '',
     schema: '',
@@ -201,7 +227,7 @@ export async function updateDatabase(name: string, config: ConnectionConfig): Pr
   requireAvailableName(config.name, name);
   requireSupportedEngine(config.engine);
   const connection = toConnection(config);
-  const tables = toDatabaseTables(await loadTables(connection));
+  const tables = toDatabaseTables(await loadTables(connection), connection);
   const db = findDatabase(name);
   if (!db) throw new Error(`Not connected to ${name}`);
   db.connection = connection;
@@ -262,7 +288,8 @@ export function setDatabaseHue(name: string, hue: number): void {
 export async function refreshDatabase(name: string): Promise<void> {
   const db = findDatabase(name);
   if (!db?.connection) return delay(600);
-  db.tables = toDatabaseTables(await loadTables($state.snapshot(db.connection)));
+  const connection = $state.snapshot(db.connection);
+  db.tables = toDatabaseTables(await loadTables(connection), connection);
 }
 
 let restoring: Promise<void> = Promise.resolve();

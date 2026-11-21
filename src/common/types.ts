@@ -69,10 +69,24 @@ export interface SqliteConnectionConfig {
   bookmark?: string
 }
 
-export type DatabaseConnection = PostgresConnectionConfig | SqliteConnectionConfig
+export interface ClickhouseConnectionConfig {
+  kind: 'clickhouse'
+  host: string
+  port: number
+  database: string
+  user: string
+  password: string
+  secure: boolean
+}
+
+export type DatabaseConnection = PostgresConnectionConfig | SqliteConnectionConfig | ClickhouseConnectionConfig
 
 export function isSqliteConnection(connection: DatabaseConnection): connection is SqliteConnectionConfig {
   return 'file' in connection
+}
+
+export function isClickhouseConnection(connection: DatabaseConnection): connection is ClickhouseConnectionConfig {
+  return 'kind' in connection && connection.kind === 'clickhouse'
 }
 
 export type DatabaseEngine = 'postgresql' | 'sqlite' | 'mysql' | 'snowflake' | 'clickhouse'
