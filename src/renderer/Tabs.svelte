@@ -50,7 +50,7 @@
     ? 'flex-col'
     : 'flex-col-reverse'}"
 >
-  <div class="flex min-h-8 shrink-0 bg-(--tab-bar) {placement === 'top' ? 'items-end' : 'items-start'}">
+  <div class="relative z-20 flex min-h-8 shrink-0 bg-(--tab-bar) {placement === 'top' ? 'items-end' : 'items-start'}">
     <div
       bind:this={scroller}
       role="tablist"
