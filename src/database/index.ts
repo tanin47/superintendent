@@ -1,6 +1,7 @@
 import {MessageEvent, MessagePortMain} from 'electron';
 import {DuckDBAppender, DuckDBArrayType, DuckDBConnection, DuckDBInstance, DuckDBResultReader, DuckDBTimestampValue, DuckDBTypeId, timestampValue} from "@duckdb/node-api";
 import {CSV_DELIMITERS, type CsvImportOptions} from "../common/csv";
+import {redactSecrets} from "../common/redact";
 import * as fs from "node:fs";
 import {Parser} from "csv-parse";
 import {getRandomName} from "./randomName";
@@ -29,7 +30,7 @@ process.parentPort.on('message', (e) => {
 
 async function handleMethodCall(e: MessageEvent): Promise<void> {
   const data = e.data
-  console.log('Received', data)
+  console.log('Received', redactSecrets(data))
   switch (data.method) {
     case 'initialize':
       await initialize(e.ports)
