@@ -10,3 +10,28 @@ How to develop
 2. Run `npm install`
 3. Run `npm start` to start the app in the dev mode where the frontend is hot-reloaded. The backend isn't tho.
 4. Run `npm run wdio` to run the app tests
+
+
+How to build the Mac app
+------------------------
+
+The app is signed with the Developer ID certificate of Tanin Na Nakorn (S6482XAL5E) and notarized by Apple.
+
+One-time setup:
+
+1. Install the `Developer ID Application: Tanin Na Nakorn (S6482XAL5E)` certificate in the keychain.
+2. Create an app-specific password at https://appleid.apple.com (Sign-In and Security → App-Specific Passwords).
+3. Store the notarization credentials in the keychain:
+   ```
+   xcrun notarytool store-credentials superintendent-notary --apple-id <apple-id-email> --team-id S6482XAL5E --password <app-specific-password>
+   ```
+
+Build:
+
+1. Run `npm run make:mac`. It builds, signs, and notarizes the Apple Silicon and Intel apps. The apps run in the App Sandbox, so they use Electron's Mac App Store (`mas`) build.
+2. The DMGs are at `out/make/dmg/<arch>/Superintendent-<version>-<arch>.dmg`, where `<arch>` is `arm64` or `x64`.
+3. Check the notarization with `spctl -a -vvv -t exec out/Superintendent-mas-arm64/Superintendent.app`. It should say `source=Notarized Developer ID`.
+
+`npm run package` (used by the tests) doesn't sign, notarize, or sandbox the app.
+
+To try the sandboxed app locally without waiting for notarization, run `SIGN=1 NOTARIZE=0 npx electron-forge package --platform=mas --arch=arm64` and open `out/Superintendent-mas-arm64/Superintendent.app`.

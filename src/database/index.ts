@@ -6,6 +6,7 @@ import {Parser} from "csv-parse";
 import {getRandomName} from "./randomName";
 import {ClipboardContent, ColumnType, CopySelection, CsvExportResult, CsvExportSource, Filter, FilterOp, InsertValues, PostgresConnectionConfig, PostgresSource, QueryColumn, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, WORKSPACE_FILE_VERSION, WorkspaceManifest} from "../common/types";
 import * as path from "node:path";
+import * as os from "node:os";
 import * as postgres from "./postgres";
 import {buildInsertValues} from "../common/insert";
 import {ClipboardBuilder, selectColumns} from "./clipboard";
@@ -190,7 +191,7 @@ async function currentDatabase(): Promise<string> {
 }
 
 async function saveWorkspace({path: filePath, manifest}: {path: string, manifest: WorkspaceManifest}): Promise<null> {
-  const tempPath = `${filePath}.tmp`
+  const tempPath = temporaryPath(filePath, 'tmp')
   const memory = quoteIdentifier(await currentDatabase())
   const ws = quoteIdentifier(WORKSPACE_ALIAS)
   fs.rmSync(tempPath, {force: true})
@@ -205,7 +206,7 @@ async function saveWorkspace({path: filePath, manifest}: {path: string, manifest
     await connection!.run(`CREATE TABLE ${ws}.${WORKSPACE_SCHEMA}.manifest (manifest VARCHAR)`)
     await connection!.run(`INSERT INTO ${ws}.${WORKSPACE_SCHEMA}.manifest VALUES ($1)`, [JSON.stringify(manifest)])
     await connection!.run(`DETACH DATABASE ${ws}`)
-    fs.renameSync(tempPath, filePath)
+    await moveIntoPlace(tempPath, filePath)
   } catch (error) {
     await connection!.run(`DETACH DATABASE IF EXISTS ${ws}`)
     fs.rmSync(tempPath, {force: true})
@@ -832,8 +833,21 @@ async function tableExists(conn: DuckDBConnection, table: string): Promise<boole
   return reader.currentRowCount > 0
 }
 
-function temporaryExportPath(target: string, jobId: string): string {
-  return path.join(path.dirname(target), `.${path.basename(target)}.${jobId.replace(/[^a-zA-Z0-9]/g, '_')}.part`)
+// The app sandbox only allows writing the exact file the user picked, so temporary files live in the
+// app's own temp directory and are moved into place at the end.
+function temporaryPath(target: string, suffix: string): string {
+  return path.join(os.tmpdir(), `${path.basename(target)}.${suffix.replace(/[^a-zA-Z0-9]/g, '_')}.${process.pid}.${Date.now()}`)
+}
+
+async function moveIntoPlace(source: string, target: string): Promise<void> {
+  try {
+    await fs.promises.rename(source, target)
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code !== 'EXDEV' && code !== 'EPERM') throw error
+    await fs.promises.copyFile(source, target)
+    await fs.promises.rm(source, {force: true})
+  }
 }
 
 async function exportCsv(requestId: number, {jobId, source, filters, sorts, path: target, delimiter}: {
@@ -847,13 +861,13 @@ async function exportCsv(requestId: number, {jobId, source, filters, sorts, path
   if (!CSV_DELIMITERS.some((option) => option.value === delimiter)) throw new Error(`Unsupported delimiter: ${JSON.stringify(delimiter)}`)
   const controller = new AbortController()
   jobs.set(jobId, controller)
-  const partPath = temporaryExportPath(target, jobId)
+  const partPath = temporaryPath(target, `${jobId}.part`)
   const onProgress = (done: number): void => port!.postMessage({id: requestId, progress: done})
   try {
     const rows = source.kind === 'workspace'
       ? await exportWorkspaceCsv(source.table, filters, sorts, partPath, delimiter, controller.signal, onProgress)
       : await exportPostgresCsv(source, filters, sorts, partPath, delimiter, controller.signal, onProgress)
-    await fs.promises.rename(partPath, target)
+    await moveIntoPlace(partPath, target)
     return {path: target, rows}
   } catch (error) {
     await fs.promises.rm(partPath, {force: true}).catch((removeError) => console.error('Failed to remove the partial export', removeError))
