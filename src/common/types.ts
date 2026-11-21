@@ -64,21 +64,32 @@ export interface PostgresConnectionConfig {
   ssl: PostgresSslMode
 }
 
-export type DatabaseEngine = 'postgresql' | 'mysql' | 'snowflake' | 'clickhouse'
+export interface SqliteConnectionConfig {
+  file: string
+  bookmark?: string
+}
+
+export type DatabaseConnection = PostgresConnectionConfig | SqliteConnectionConfig
+
+export function isSqliteConnection(connection: DatabaseConnection): connection is SqliteConnectionConfig {
+  return 'file' in connection
+}
+
+export type DatabaseEngine = 'postgresql' | 'sqlite' | 'mysql' | 'snowflake' | 'clickhouse'
 
 export interface SavedDatabase {
   name: string
   engine: DatabaseEngine
   hue: number
-  connection: PostgresConnectionConfig
+  connection: DatabaseConnection
 }
 
-export interface PostgresTableRef {
+export interface TableRef {
   schema: string
   name: string
 }
 
-export type PostgresSource = {kind: 'query', sql: string} | {kind: 'table', table: PostgresTableRef}
+export type DatabaseSource = {kind: 'query', sql: string} | {kind: 'table', table: TableRef}
 
 export interface DatabaseTableInfo {
   schema: string
@@ -97,7 +108,7 @@ export interface DatabaseQueryResult {
 
 export type CsvExportSource =
   | {kind: 'workspace', table: string}
-  | {kind: 'postgres', connection: PostgresConnectionConfig, source: PostgresSource}
+  | {kind: 'database', connection: DatabaseConnection, source: DatabaseSource}
 
 export interface CsvExportResult {
   path: string

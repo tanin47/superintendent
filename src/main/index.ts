@@ -1,11 +1,11 @@
 import {app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, shell, type MenuItemConstructorOptions} from 'electron';
 import * as path from 'node:path';
 import {DatabaseApi} from "./databaseApi";
-import {loadDatabases, saveDatabases} from "./savedDatabases";
+import {accessBookmark, loadDatabases, saveDatabases} from "./savedDatabases";
 import {loadPreferences, savePreferences} from "./preferences";
 import type {CsvImportOptions} from "../common/csv";
 import type {MenuCommand} from "../preload";
-import type {CopySelection, CsvExportSource, Filter, InsertValues, PostgresConnectionConfig, PostgresSource, PostgresTableRef, QueryResultType, QueryRowId, Preferences, SavedDatabase, Sort, WorkspaceManifest} from "../common/types";
+import type {CopySelection, CsvExportSource, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResultType, QueryRowId, Preferences, SavedDatabase, Sort, SqliteConnectionConfig, WorkspaceManifest} from "../common/types";
 import {WORKSPACE_EXTENSION} from "../common/types";
 
 // Injected by @electron-forge/plugin-webpack, named after the "main_window" entry point
@@ -66,6 +66,33 @@ ipcMain.on('listen-open-files', (event) => {
   if (openedPaths.length > 0) flushOpenedPaths();
 });
 
+function showOpenDialog(window: BrowserWindow | null, options: Electron.OpenDialogOptions): Promise<Electron.OpenDialogReturnValue> {
+  return window ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options);
+}
+
+// SQLite writes journal files next to the database. The App Sandbox only allows the exact file the user chose, so the
+// sandboxed build also asks for the folder. The bookmark keeps that access after the app restarts.
+async function chooseSqliteFile(window: BrowserWindow | null): Promise<SqliteConnectionConfig | null> {
+  const chosen = await showOpenDialog(window, {properties: ['openFile'], message: 'Choose a SQLite database', securityScopedBookmarks: process.mas});
+  if (chosen.canceled || chosen.filePaths.length === 0) return null;
+  const file = chosen.filePaths[0];
+  if (!process.mas) return {file};
+
+  const folder = path.dirname(file);
+  const access = await showOpenDialog(window, {
+    properties: ['openDirectory'],
+    defaultPath: folder,
+    buttonLabel: 'Allow Access',
+    message: `Allow access to "${path.basename(folder)}" so Superintendent can save changes to ${path.basename(file)}.`,
+    securityScopedBookmarks: true,
+  });
+  const granted = access.canceled ? undefined : access.filePaths[0];
+  const coversFile = granted !== undefined && !path.relative(granted, folder).startsWith('..');
+  const connection: SqliteConnectionConfig = {file, bookmark: coversFile ? access.bookmarks?.[0] : chosen.bookmarks?.[0]};
+  accessBookmark(connection);
+  return connection;
+}
+
 function sendMenuCommand(command: MenuCommand): void {
   const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
   window?.webContents.send('menu-command', command);
@@ -111,18 +138,18 @@ app.whenReady().then(() => {
   ipcMain.handle('run-query', (_event, sql: string, replaceTableName: string | null) => databaseApi.runQuery(sql, replaceTableName));
   ipcMain.handle('load-more', (_event, table: string, filters: Filter[], sorts: Sort[], offset: number) =>
     databaseApi.loadMore(table, filters, sorts, offset));
-  ipcMain.handle('postgres-run-query', (_event, connection: PostgresConnectionConfig, sql: string, filters: Filter[], sorts: Sort[], offset: number) =>
-    databaseApi.postgresRunQuery(connection, sql, filters, sorts, offset));
-  ipcMain.handle('postgres-update-cell', (_event, connection: PostgresConnectionConfig, table: PostgresTableRef, column: string, rowId: QueryRowId, value: string | null) =>
-    databaseApi.postgresUpdateCell(connection, table, column, rowId, value));
-  ipcMain.handle('postgres-insert-row', (_event, connection: PostgresConnectionConfig, table: PostgresTableRef, values: InsertValues) =>
-    databaseApi.postgresInsertRow(connection, table, values));
-  ipcMain.handle('postgres-delete-row', (_event, connection: PostgresConnectionConfig, table: PostgresTableRef, rowId: QueryRowId) =>
-    databaseApi.postgresDeleteRow(connection, table, rowId));
-  ipcMain.handle('postgres-view-table', (_event, connection: PostgresConnectionConfig, table: PostgresTableRef, filters: Filter[], sorts: Sort[], offset: number) =>
-    databaseApi.postgresViewTable(connection, table, filters, sorts, offset));
-  ipcMain.handle('postgres-download', (event, jobId: string, connection: PostgresConnectionConfig, source: PostgresSource, filters: Filter[], sorts: Sort[], table: string, replace: boolean) =>
-    databaseApi.postgresDownload(jobId, connection, source, filters, sorts, table, replace, (done) => {
+  ipcMain.handle('database-run-query', (_event, connection: DatabaseConnection, sql: string, filters: Filter[], sorts: Sort[], offset: number) =>
+    databaseApi.databaseRunQuery(connection, sql, filters, sorts, offset));
+  ipcMain.handle('database-update-cell', (_event, connection: DatabaseConnection, table: TableRef, column: string, rowId: QueryRowId, value: string | null) =>
+    databaseApi.databaseUpdateCell(connection, table, column, rowId, value));
+  ipcMain.handle('database-insert-row', (_event, connection: DatabaseConnection, table: TableRef, values: InsertValues) =>
+    databaseApi.databaseInsertRow(connection, table, values));
+  ipcMain.handle('database-delete-row', (_event, connection: DatabaseConnection, table: TableRef, rowId: QueryRowId) =>
+    databaseApi.databaseDeleteRow(connection, table, rowId));
+  ipcMain.handle('database-view-table', (_event, connection: DatabaseConnection, table: TableRef, filters: Filter[], sorts: Sort[], offset: number) =>
+    databaseApi.databaseViewTable(connection, table, filters, sorts, offset));
+  ipcMain.handle('database-download', (event, jobId: string, connection: DatabaseConnection, source: DatabaseSource, filters: Filter[], sorts: Sort[], table: string, replace: boolean) =>
+    databaseApi.databaseDownload(jobId, connection, source, filters, sorts, table, replace, (done) => {
       if (!event.sender.isDestroyed()) event.sender.send('job-progress', jobId, done)
     }));
   ipcMain.handle('choose-csv-path', async (event, name: string) => {
@@ -167,6 +194,7 @@ app.whenReady().then(() => {
     const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
     return result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0];
   });
+  ipcMain.handle('choose-sqlite-file', (event) => chooseSqliteFile(BrowserWindow.fromWebContents(event.sender)));
   ipcMain.handle('save-workspace', (_event, filePath: string, manifest: WorkspaceManifest) => databaseApi.saveWorkspace(filePath, manifest));
   ipcMain.handle('load-workspace', (_event, filePath: string) => databaseApi.loadWorkspace(filePath));
   ipcMain.on('set-workspace-state', (event, filePath: string | null, dirty: boolean) => {
@@ -183,7 +211,7 @@ app.whenReady().then(() => {
   ipcMain.handle('save-databases', (_event, databases: SavedDatabase[]) => saveDatabases(databases));
   ipcMain.handle('load-preferences', () => loadPreferences());
   ipcMain.handle('save-preferences', (_event, preferences: Preferences) => savePreferences(preferences));
-  ipcMain.handle('postgres-load-tables', (_event, connection: PostgresConnectionConfig) => databaseApi.postgresLoadTables(connection));
+  ipcMain.handle('database-load-tables', (_event, connection: DatabaseConnection) => databaseApi.databaseLoadTables(connection));
   ipcMain.handle('query-table', (_event, table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]) => databaseApi.queryTable(table, type, filters, sorts));
   Menu.setApplicationMenu(buildMenu());
   createWindow();

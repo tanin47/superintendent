@@ -5,10 +5,10 @@ import {redactSecrets} from "../common/redact";
 import * as fs from "node:fs";
 import {Parser} from "csv-parse";
 import {getRandomName} from "./randomName";
-import {ClipboardContent, ColumnType, CopySelection, CsvExportResult, CsvExportSource, Filter, FilterOp, InsertValues, PostgresConnectionConfig, PostgresSource, QueryColumn, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, WORKSPACE_FILE_VERSION, WorkspaceManifest} from "../common/types";
+import {ClipboardContent, ColumnType, CopySelection, CsvExportResult, CsvExportSource, Filter, FilterOp, InsertValues, DatabaseConnection, DatabaseSource, QueryColumn, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, WORKSPACE_FILE_VERSION, WorkspaceManifest} from "../common/types";
 import * as path from "node:path";
 import * as os from "node:os";
-import * as postgres from "./postgres";
+import * as remote from "./remote";
 import {buildInsertValues} from "../common/insert";
 import {ClipboardBuilder, selectColumns} from "./clipboard";
 
@@ -63,26 +63,26 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
     case 'loadMore':
       await reply(data.id, () => loadMore(data.params))
       break
-    case 'postgres.loadTables':
-      await reply(data.id, () => postgres.loadTables(data.params))
+    case 'database.loadTables':
+      await reply(data.id, () => remote.loadTables(data.params))
       break
-    case 'postgres.runQuery':
-      await reply(data.id, () => postgres.runQuery(data.params))
+    case 'database.runQuery':
+      await reply(data.id, () => remote.runQuery(data.params))
       break
-    case 'postgres.viewTable':
-      await reply(data.id, () => postgres.viewTable(data.params))
+    case 'database.viewTable':
+      await reply(data.id, () => remote.viewTable(data.params))
       break
-    case 'postgres.updateCell':
-      await reply(data.id, () => postgres.updateCell(data.params))
+    case 'database.updateCell':
+      await reply(data.id, () => remote.updateCell(data.params))
       break
-    case 'postgres.insertRow':
-      await reply(data.id, () => postgres.insertRow(data.params))
+    case 'database.insertRow':
+      await reply(data.id, () => remote.insertRow(data.params))
       break
-    case 'postgres.deleteRow':
-      await reply(data.id, () => postgres.deleteRow(data.params))
+    case 'database.deleteRow':
+      await reply(data.id, () => remote.deleteRow(data.params))
       break
-    case 'postgres.download':
-      await reply(data.id, () => downloadPostgres(data.id, data.params))
+    case 'database.download':
+      await reply(data.id, () => downloadFromDatabase(data.id, data.params))
       break
     case 'exportCsv':
       await reply(data.id, () => exportCsv(data.id, data.params))
@@ -750,10 +750,10 @@ function appendPostgresText(appender: DuckDBAppender, tpe: ColumnType, text: str
   }
 }
 
-async function downloadPostgres(requestId: number, {jobId, connection: postgresConnection, source, filters, sorts, table, replace}: {
+async function downloadFromDatabase(requestId: number, {jobId, connection: databaseConnection, source, filters, sorts, table, replace}: {
   jobId: string
-  connection: PostgresConnectionConfig
-  source: PostgresSource
+  connection: DatabaseConnection
+  source: DatabaseSource
   filters: Filter[]
   sorts: Sort[]
   table: string
@@ -773,8 +773,8 @@ async function downloadPostgres(requestId: number, {jobId, connection: postgresC
       throw new Error(`A Workspace table or query is already named "${table}".`)
     }
 
-    await postgres.streamRows({
-      connection: postgresConnection,
+    await remote.streamRows({
+      connection: databaseConnection,
       source,
       filters,
       sorts,
@@ -867,7 +867,7 @@ async function exportCsv(requestId: number, {jobId, source, filters, sorts, path
   try {
     const rows = source.kind === 'workspace'
       ? await exportWorkspaceCsv(source.table, filters, sorts, partPath, delimiter, controller.signal, onProgress)
-      : await exportPostgresCsv(source, filters, sorts, partPath, delimiter, controller.signal, onProgress)
+      : await exportDatabaseCsv(source, filters, sorts, partPath, delimiter, controller.signal, onProgress)
     await moveIntoPlace(partPath, target)
     return {path: target, rows}
   } catch (error) {
@@ -917,8 +917,8 @@ function toCsvField(text: string | null, tpe: ColumnType, delimiter: string): st
   return text
 }
 
-async function exportPostgresCsv(
-  {connection: postgresConnection, source}: Extract<CsvExportSource, {kind: 'postgres'}>,
+async function exportDatabaseCsv(
+  {connection: databaseConnection, source}: Extract<CsvExportSource, {kind: 'database'}>,
   filters: Filter[],
   sorts: Sort[],
   partPath: string,
@@ -930,8 +930,8 @@ async function exportPostgresCsv(
   let types: ColumnType[] = []
   let done = 0
   try {
-    await postgres.streamRows({
-      connection: postgresConnection,
+    await remote.streamRows({
+      connection: databaseConnection,
       source,
       filters,
       sorts,
@@ -967,7 +967,7 @@ async function copyCells(requestId: number, {jobId, source, filters, sorts, sele
     if (source.kind === 'workspace') {
       await copyWorkspaceCells(source.table, filters, sorts, builder, selection, controller.signal, onProgress)
     } else {
-      await copyPostgresCells(source, filters, sorts, builder, selection, controller.signal, onProgress)
+      await copyDatabaseCells(source, filters, sorts, builder, selection, controller.signal, onProgress)
     }
     if (controller.signal.aborted) throw new Error('Canceled')
     return builder.build()
@@ -1018,14 +1018,14 @@ async function copyWorkspaceCells(
   }
 }
 
-function toPostgresClipboardValue(text: string | null, tpe: ColumnType): string {
+function toDatabaseClipboardValue(text: string | null, tpe: ColumnType): string {
   if (text === null) return ''
   if (tpe === 'boolean') return text === 't' ? 'true' : 'false'
   return text
 }
 
-async function copyPostgresCells(
-  {connection: postgresConnection, source}: Extract<CsvExportSource, {kind: 'postgres'}>,
+async function copyDatabaseCells(
+  {connection: databaseConnection, source}: Extract<CsvExportSource, {kind: 'database'}>,
   filters: Filter[],
   sorts: Sort[],
   builder: ClipboardBuilder,
@@ -1034,8 +1034,8 @@ async function copyPostgresCells(
   onProgress: (done: number) => void,
 ): Promise<void> {
   let types: ColumnType[] = []
-  await postgres.streamRows({
-    connection: postgresConnection,
+  await remote.streamRows({
+    connection: databaseConnection,
     source,
     filters,
     sorts,
@@ -1046,7 +1046,7 @@ async function copyPostgresCells(
       builder.addHeader(selectColumns(columns.map((column) => column.name), selection))
     },
     onRows: async (rows) => {
-      for (const row of rows) builder.addRow(selectColumns(row, selection).map((text, index) => toPostgresClipboardValue(text, types[index])))
+      for (const row of rows) builder.addRow(selectColumns(row, selection).map((text, index) => toDatabaseClipboardValue(text, types[index])))
       onProgress(builder.rows)
     },
   })

@@ -43,6 +43,7 @@ export const mainConfig: Configuration = {
   entry: {
     index: './src/main/index.ts',
     database: './src/database/index.ts',
+    sqliteWorker: './src/database/sqliteWorker.ts',
   },
   output: {
     filename: '[name].cjs',

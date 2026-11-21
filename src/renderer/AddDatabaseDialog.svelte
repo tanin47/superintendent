@@ -16,7 +16,7 @@
 
   let { onclose, editing = null }: { onclose: () => void; editing?: string | null } = $props();
 
-  const ENGINE_ORDER: DatabaseEngine[] = ['postgresql', 'mysql', 'snowflake', 'clickhouse'];
+  const ENGINE_ORDER: DatabaseEngine[] = ['postgresql', 'sqlite', 'mysql', 'snowflake', 'clickhouse'];
 
   const POSTGRES_SSL_MODES = [
     { label: 'Disable', value: 'disable' },
@@ -45,7 +45,9 @@
   const missingRequired = $derived(
     config.engine === 'snowflake'
       ? config.account.trim() === '' || config.user.trim() === '' || (config.auth === 'keypair' && config.privateKeyPath === '')
-      : config.host.trim() === '' || config.port.trim() === '',
+      : config.engine === 'sqlite'
+        ? config.file.trim() === ''
+        : config.host.trim() === '' || config.port.trim() === '',
   );
   const busy = $derived(testing || adding);
   const canAdd = $derived(!busy && config.name.trim() !== '' && !nameTaken && !missingRequired);
@@ -81,6 +83,8 @@
       auth: 'password',
       privateKeyPath: '',
       passphrase: '',
+      file: '',
+      bookmark: '',
     };
   }
 
@@ -136,6 +140,14 @@
     const file = input.files?.[0];
     if (file) config.privateKeyPath = window.electron.getPathForFile(file);
     input.value = '';
+  }
+
+  async function chooseFile(): Promise<void> {
+    const chosen = await window.electron.chooseSqliteFile();
+    if (chosen === null) return;
+    config.file = chosen.file;
+    config.bookmark = chosen.bookmark ?? '';
+    if (editing === null && config.name === uniqueName('sqlite')) config.name = uniqueName(chosen.file.split(/[\\/]/).pop()!.replace(/\.[^.]*$/, '') || 'sqlite');
   }
 
   async function test(): Promise<void> {
@@ -378,6 +390,23 @@
               {@render field('Schema', true)}
               <input class="input input-sm w-full" placeholder="PUBLIC" bind:value={config.schema} disabled={busy} />
             </label>
+          </div>
+        {:else if config.engine === 'sqlite'}
+          <div class="flex flex-col gap-1">
+            {@render field('File')}
+            <div class="flex gap-2">
+              <input
+                class="input input-sm min-w-0 flex-1 font-mono"
+                placeholder="/path/to/database.sqlite"
+                bind:value={config.file}
+                oninput={() => (config.bookmark = '')}
+                disabled={busy}
+              />
+              <button type="button" class="btn btn-sm" onclick={chooseFile} disabled={busy}>
+                <i class="ph ph-folder-open text-base"></i>
+                Choose…
+              </button>
+            </div>
           </div>
         {:else}
           <div class="grid grid-cols-[1fr_6rem] gap-3">
