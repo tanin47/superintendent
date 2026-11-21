@@ -1,4 +1,4 @@
-const SECRET_KEY = /password|passphrase|secret|token/i;
+const SECRET_KEY = /password|passphrase|secret|token|privatekey/i;
 
 export function redactSecrets(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redactSecrets);
