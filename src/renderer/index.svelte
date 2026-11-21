@@ -51,10 +51,6 @@
     document.body.classList.remove('resizing');
   }
 
-  function createTabFromMenu(kind: 'chat' | 'query'): void {
-    topTabs.create(kind);
-    (document.activeElement as HTMLElement | null)?.blur();
-  }
 </script>
 
 <svelte:window onmousemove={resize} onmouseup={stopResize}/>
@@ -79,20 +75,13 @@
     <main class="pane-top flex-1 overflow-hidden" style:min-height="{MIN_TOP_HEIGHT}px">
       <Tabs store={topTabs}>
         {#snippet actions()}
-          <div class="dropdown ml-1 shrink-0 self-center">
-            <div tabindex="0" role="button" class="btn btn-ghost btn-xs btn-square">
-              <i class="ph ph-plus text-sm"></i>
-            </div>
-            <ul tabindex="-1" class="dropdown-content menu menu-sm z-10 mt-1 w-48 rounded-box bg-base-200 p-1 shadow">
-              <li><button onclick={() => createTabFromMenu('chat')}>New Claude chat</button></li>
-              <li><button onclick={() => createTabFromMenu('query')}>New query</button></li>
-            </ul>
-          </div>
+          <button class="btn btn-ghost btn-xs btn-square ml-1 shrink-0 self-center" title="New query" onclick={() => topTabs.create()}>
+            <i class="ph ph-plus text-sm"></i>
+          </button>
         {/snippet}
         {#snippet empty()}
           <div class="flex h-full items-center justify-center gap-2">
-            <button class="btn btn-primary" onclick={() => topTabs.create('chat')}>New Claude chat</button>
-            <button class="btn" onclick={() => topTabs.create('query')}>New query</button>
+            <button class="btn btn-soft btn-sm" onclick={() => topTabs.create()}>New query</button>
           </div>
         {/snippet}
       </Tabs>

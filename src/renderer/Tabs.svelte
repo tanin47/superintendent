@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { TabStore } from './tabStore.svelte';
-  import ChatTab from './tabs/ChatTab.svelte';
   import QueryTab from './tabs/QueryTab.svelte';
   import ResultTab from './tabs/ResultTab.svelte';
   import { findDatabase } from './databaseStore.svelte';
@@ -111,8 +110,6 @@
       >
         {#if tab.kind === 'query'}
           <QueryTab {tab} />
-        {:else if tab.kind === 'chat'}
-          <ChatTab />
         {:else if tab.result}
           <ResultTab result={tab.result} database={tab.database} onchange={(result) => (tab.result = result)} />
         {:else}
