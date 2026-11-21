@@ -11,7 +11,7 @@ import InsertRowDialog from "../InsertRowDialog.svelte";
 import TransferDialog from "../TransferDialog.svelte";
 import CopyDialog from "../CopyDialog.svelte";
 import SourceChip from "../SourceChip.svelte";
-import {deleteStoreRow, insertStoreRow, isDatabaseTable, isMockResult, loadMoreStoreResult, requeryStoreResult, updateStoreCell} from "../databaseStore.svelte";
+import {deleteStoreRow, ENGINES, findDatabase, insertStoreRow, isDatabaseTable, isMockResult, loadMoreStoreResult, requeryStoreResult, updateStoreCell} from "../databaseStore.svelte";
 import {markDirty} from "../workspaceStore.svelte";
 
 export let result: QueryResult
@@ -43,14 +43,23 @@ function toggleEditing() {
   }
 }
 
+let engineLabel: string | null = null
+$: {
+  const engine = findDatabase(database)?.engine
+  engineLabel = engine !== undefined && !ENGINES[engine].editable ? ENGINES[engine].label : null
+}
+
 let isEditableTable = false
 let canEdit = false
 $: isEditableTable = isDatabaseTable(database, result.name)
-$: canEdit = isEditableTable ? result.keyColumns != null : result.type === 'csv' && !isMockResult(database, result.name)
+$: canEdit = engineLabel === null && (isEditableTable ? result.keyColumns != null : result.type === 'csv' && !isMockResult(database, result.name))
 $: if (!canEdit) editing = false
 
 let isQueryResult = false
 $: isQueryResult = !isEditableTable && result.type === 'query' && !isMockResult(database, result.name)
+
+let editDisabledMessage: string | undefined
+$: editDisabledMessage = canEdit ? undefined : engineLabel !== null ? `Editing isn't supported for ${engineLabel}.` : isQueryResult ? QUERY_RESULT_MESSAGE : NO_KEY_MESSAGE
 
 const NO_KEY_MESSAGE = 'This table has no primary key or unique index on NOT NULL columns, so its rows can\'t be identified for editing.'
 const QUERY_RESULT_MESSAGE = 'A query result can\'t be edited. Open the table from the left panel to edit its rows.'
@@ -606,7 +615,7 @@ function handleResize(event: MouseEvent) {
         </button>
       {/if}
       {#if isEditableTable || canEdit || isQueryResult}
-        <span title={canEdit ? undefined : isQueryResult ? QUERY_RESULT_MESSAGE : NO_KEY_MESSAGE}>
+        <span title={editDisabledMessage}>
           <button
             class="btn btn-xs {editing ? 'btn-warning' : 'btn-ghost'}"
             disabled={!canEdit}

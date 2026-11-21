@@ -1,11 +1,13 @@
 import {app, safeStorage} from 'electron';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
-import {isSqliteConnection, type PostgresConnectionConfig, type SavedDatabase, type SqliteConnectionConfig} from '../common/types';
+import {isSqliteConnection, type ClickhouseConnectionConfig, type PostgresConnectionConfig, type SavedDatabase, type SqliteConnectionConfig} from '../common/types';
 
-type StoredPostgresConnection = Omit<PostgresConnectionConfig, 'password'> & {password?: string, encryptedPassword?: string}
+type StoredSecret = {password?: string, encryptedPassword?: string}
 
-type StoredDatabase = Omit<SavedDatabase, 'connection'> & {connection: StoredPostgresConnection | SqliteConnectionConfig}
+type StoredPasswordConnection = (Omit<PostgresConnectionConfig, 'password'> | Omit<ClickhouseConnectionConfig, 'password'>) & StoredSecret
+
+type StoredDatabase = Omit<SavedDatabase, 'connection'> & {connection: StoredPasswordConnection | SqliteConnectionConfig}
 
 type StoredFile = {version: 1, databases: StoredDatabase[]}
 
