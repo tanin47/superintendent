@@ -2,7 +2,7 @@
   "name": "superintendent",
   "productName": "Superintendent",
   "version": "8.0.0",
-  "description": "Your agentic SQL spreadsheet app",
+  "description": "One local workspace for all your data: CSVs, Postgres, MySQL, ClickHouse, Snowflake, SQLite, and more.",
   "homepage": "https://github.com/tanin47/super#readme",
   "bugs": {
     "url": "https://github.com/tanin47/super/issues"
