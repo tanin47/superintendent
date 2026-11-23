@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import {DatabaseApi} from "./databaseApi";
 import {accessBookmark, loadDatabases, saveDatabases} from "./savedDatabases";
 import {loadPreferences, savePreferences} from "./preferences";
+import {initializeMcpServer} from "./mcpServer";
 import type {CsvImportOptions} from "../common/csv";
 import type {MenuCommand} from "../preload";
 import type {CopySelection, CsvExportSource, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResultType, QueryRowId, Preferences, SavedDatabase, Sort, SqliteConnectionConfig, WorkspaceManifest} from "../common/types";
@@ -213,6 +214,7 @@ app.whenReady().then(() => {
   ipcMain.handle('save-preferences', (_event, preferences: Preferences) => savePreferences(preferences));
   ipcMain.handle('database-load-tables', (_event, connection: DatabaseConnection) => databaseApi.databaseLoadTables(connection));
   ipcMain.handle('query-table', (_event, table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]) => databaseApi.queryTable(table, type, filters, sorts));
+  initializeMcpServer();
   Menu.setApplicationMenu(buildMenu());
   createWindow();
 

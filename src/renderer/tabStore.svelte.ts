@@ -9,6 +9,10 @@ export class Tab {
   sql: string;
   queryName: string | null;
   database = $state<string | null>(null);
+  running = $state(false);
+  error = $state<string | null>(null);
+  startedAt = $state(0);
+  controller: AbortController | null = null;
 
   constructor(
     readonly id: number,

@@ -13,9 +13,12 @@
 </script>
 
 <script lang="ts">
+  import AgentsDialog from './AgentsDialog.svelte';
   import LeftPanel from './LeftPanel.svelte';
   import Tabs from './Tabs.svelte';
   import { restoreDatabases } from './databaseStore.svelte';
+  import { listenForMcpCalls } from './mcpTools';
+  import { mcp, refreshMcpStatus } from './mcpStore.svelte';
   import { restorePreferences } from './preferencesStore.svelte';
   import { bottomTabs, topTabs } from './tabStore.svelte';
 
@@ -27,9 +30,12 @@
   let leftWidth = $state(250);
   let bottomHeight = $state(Math.round(window.innerHeight / 2));
   let resizing = $state<'left' | 'bottom' | null>(null);
+  let showingAgents = $state(false);
 
   restoreDatabases().catch((error) => console.error('Failed to load the saved databases', error));
   restorePreferences().catch((error) => console.error('Failed to load the preferences', error));
+  refreshMcpStatus().catch((error) => console.error('Failed to load the AI agent settings', error));
+  $effect(() => listenForMcpCalls());
 
   function startResize(event: MouseEvent, target: 'left' | 'bottom'): void {
     resizing = target;
@@ -61,9 +67,21 @@
   class:cursor-col-resize={resizing === 'left'}
   class:cursor-row-resize={resizing === 'bottom'}
 >
-  <aside class="shrink-0 overflow-auto bg-base-200" style:width="{leftWidth}px">
-    <LeftPanel />
+  <aside class="flex shrink-0 flex-col bg-base-200" style:width="{leftWidth}px">
+    <div class="min-h-0 flex-1 overflow-auto">
+      <LeftPanel />
+    </div>
+    <div class="shrink-0 border-t border-base-content/10 px-2 py-1">
+      <button class="btn btn-ghost btn-xs w-full justify-start gap-2 font-normal" onclick={() => (showingAgents = true)} data-testid="ai-agents">
+        <i class="ph ph-robot text-base"></i>
+        <span>AI agents</span>
+        <span class="ml-auto size-1.5 rounded-full {mcp.status?.running ? 'bg-success' : 'bg-base-content/30'}"></span>
+      </button>
+    </div>
   </aside>
+  {#if showingAgents}
+    <AgentsDialog onclose={() => (showingAgents = false)} />
+  {/if}
 
   <div
     class="w-1 shrink-0 cursor-col-resize bg-base-300"

@@ -1,0 +1,38 @@
+import type { QueryResult } from '../common/types';
+import { cleanIpcError, crossSourceHint, runDatabaseQuery } from './databaseStore.svelte';
+import { saveQuery } from './queryStore.svelte';
+import { bottomTabs, type Tab } from './tabStore.svelte';
+
+export async function runTabQuery(tab: Tab, sql: string): Promise<QueryResult> {
+  if (tab.running) throw new Error('This query tab is already running a query.');
+  const database = tab.database;
+  const controller = new AbortController();
+  tab.running = true;
+  tab.error = null;
+  tab.startedAt = Date.now();
+  tab.controller = controller;
+  try {
+    const result = database === null
+      ? await window.electron.runQuery(sql, tab.queryName)
+      : await runDatabaseQuery(database, sql, tab.queryName, controller.signal);
+    tab.queryName = result.name;
+    tab.title = result.name;
+    tab.sql = sql;
+    if (database === null) saveQuery(result.name, sql, result.columns.map((column) => column.name));
+    bottomTabs.open('result', result.name, result, database);
+    return result;
+  } catch (error) {
+    console.error(error);
+    if (controller.signal.aborted) {
+      tab.error = 'Query canceled.';
+    } else {
+      const message = error instanceof Error ? error.message : String(error);
+      const hint = database === null ? crossSourceHint(sql, null) : null;
+      tab.error = hint ? `${message}\n\n${hint}` : message;
+    }
+    throw cleanIpcError(new Error(tab.error));
+  } finally {
+    tab.running = false;
+    tab.controller = null;
+  }
+}

@@ -144,7 +144,7 @@ function toDatabaseTables(tables: DatabaseTableInfo[], connection: DatabaseConne
   }));
 }
 
-function cleanIpcError(error: unknown): Error {
+export function cleanIpcError(error: unknown): Error {
   const message = error instanceof Error ? error.message : String(error);
   return new Error(message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
 }
@@ -332,6 +332,10 @@ export function restoreDatabases(): Promise<void> {
     }
   })();
   return restoring;
+}
+
+export function databasesRestored(): Promise<void> {
+  return restoring.catch(() => undefined);
 }
 
 function persistDatabases(): void {
