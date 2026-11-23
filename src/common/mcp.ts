@@ -17,34 +17,112 @@ const DATABASE_ARG = {
   description: 'The name of a saved database from list_sources. Omit it to use the Workspace.',
 }
 
+const TAB_ID_ARG = {type: 'integer', description: 'A tab id from list_tabs.'}
+
+function tool(name: string, description: string, properties: Record<string, unknown> = {}, required: string[] = []) {
+  return {name, description, inputSchema: {type: 'object', properties, ...(required.length > 0 ? {required} : {})}}
+}
+
 export const MCP_TOOLS = [
-  {
-    name: 'list_sources',
-    description:
-      'List where queries can run: the Workspace (a local DuckDB holding imported CSVs, downloaded tables and saved query results) ' +
+  tool(
+    'list_sources',
+    'List where queries can run: the Workspace (a local DuckDB holding imported CSVs, downloaded tables and saved query results) ' +
       'and the saved databases with their engine, host, port and database name. Credentials are never included.',
-    inputSchema: {type: 'object', properties: {}},
-  },
-  {
-    name: 'list_tables',
-    description: 'List the tables and their columns in a saved database, or in the Workspace when database is omitted.',
-    inputSchema: {type: 'object', properties: {database: DATABASE_ARG}},
-  },
-  {
-    name: 'run_query',
-    description:
-      'Run a SQL query the same way the Run button does. It opens in a new query tab so the user can see it, and its result opens in a result tab. ' +
-      'Workspace queries use DuckDB SQL, and each result is saved as a new Workspace table that later Workspace queries can select from. ' +
-      'Database queries use that database\'s own SQL dialect and can only use its tables. ' +
-      `Returns the result's name, its columns, up to max_rows rows and the total row count when it's known.`,
-    inputSchema: {
-      type: 'object',
-      properties: {
-        sql: {type: 'string', description: 'One SQL statement.'},
-        database: DATABASE_ARG,
-        max_rows: {type: 'integer', minimum: 0, maximum: MCP_MAX_ROWS, description: `How many rows to return. Defaults to ${MCP_DEFAULT_ROWS}.`},
-      },
-      required: ['sql'],
+  ),
+  tool(
+    'list_tables',
+    'List the tables and their columns in a saved database, or the Workspace\'s tables (imported CSVs and downloaded tables) when database is omitted. ' +
+      'Saved queries are listed by list_queries.',
+    {database: DATABASE_ARG},
+  ),
+  tool(
+    'import_csv',
+    'Import a CSV file on this computer into the Workspace as a table, and open it in a result tab.',
+    {
+      path: {type: 'string', description: 'The absolute path of the CSV file.'},
+      delimiter: {type: 'string', description: 'The column delimiter. Defaults to a comma.'},
+      with_header: {type: 'boolean', description: 'Whether the first row holds the column names. Defaults to true.'},
+      replace_table: {type: 'string', description: 'The name of a Workspace table to replace with this file. Omit it to create a new table.'},
     },
-  },
+    ['path'],
+  ),
+  tool(
+    'rename_table',
+    'Rename a Workspace table.',
+    {name: {type: 'string'}, new_name: {type: 'string'}},
+    ['name', 'new_name'],
+  ),
+  tool(
+    'delete_table',
+    'Delete a Workspace table, and close its tabs.',
+    {name: {type: 'string'}},
+    ['name'],
+  ),
+  tool(
+    'list_queries',
+    'List the saved queries, with their SQL, in a saved database or in the Workspace when database is omitted. ' +
+      'Each Workspace query\'s result is saved as a Workspace table, so other Workspace queries can select from it by name. ' +
+      'A database\'s saved queries can\'t be used by other queries.',
+    {database: DATABASE_ARG},
+  ),
+  tool(
+    'rename_query',
+    'Rename a saved query in a saved database, or in the Workspace when database is omitted.',
+    {name: {type: 'string'}, new_name: {type: 'string'}, database: DATABASE_ARG},
+    ['name', 'new_name'],
+  ),
+  tool(
+    'delete_query',
+    'Delete a saved query in a saved database, or in the Workspace when database is omitted, and close its tabs.',
+    {name: {type: 'string'}, database: DATABASE_ARG},
+    ['name'],
+  ),
+  tool(
+    'run_query',
+    'Run a SQL query the same way the Run button does, and save it as a query. It runs in a query tab the user can see, and its result opens in a result tab. ' +
+      'Workspace queries use DuckDB SQL and can select from Workspace tables and from other Workspace queries by name. ' +
+      'Database queries use that database\'s own SQL dialect and can only select from its tables, not from its saved queries or the Workspace. ' +
+      `Returns the query's name, its columns, up to max_rows rows and the total row count when it's known.`,
+    {
+      sql: {type: 'string', description: 'One SQL statement.'},
+      database: DATABASE_ARG,
+      name: {type: 'string', description: 'Save the query under this name, replacing the saved query with that name if there is one. Omit it to save under a new random name.'},
+      max_rows: {type: 'integer', minimum: 0, maximum: MCP_MAX_ROWS, description: `How many rows to return. Defaults to ${MCP_DEFAULT_ROWS}.`},
+    },
+    ['sql'],
+  ),
+  tool(
+    'list_tabs',
+    'List the open tabs in order: query tabs, which hold SQL editors, and result tabs, which show tables and query results. ' +
+      'Each tab has an id that the other tab tools take.',
+  ),
+  tool(
+    'open_query_tab',
+    'Open a saved query in a query tab, or open a new query tab with the given SQL without running it. Switches to the tab if it\'s already open.',
+    {
+      name: {type: 'string', description: 'The saved query to open. Omit it to open a new query tab.'},
+      database: DATABASE_ARG,
+      sql: {type: 'string', description: 'The SQL to put in a new query tab.'},
+    },
+  ),
+  tool(
+    'open_result_tab',
+    'Show a table or a saved query\'s result in a result tab. Switches to the tab if it\'s already open.',
+    {name: {type: 'string', description: 'The table or saved query to show.'}, database: DATABASE_ARG},
+    ['name'],
+  ),
+  tool(
+    'move_tab',
+    'Move a tab to a new position among the tabs of its kind. Position 0 is the leftmost.',
+    {id: TAB_ID_ARG, index: {type: 'integer', minimum: 0}},
+    ['id', 'index'],
+  ),
+  tool('close_tab', 'Close a query tab or a result tab.', {id: TAB_ID_ARG}, ['id']),
+  tool(
+    'format_sql',
+    'Format the SQL in a query tab the same way the Format button does, in the dialect of the tab\'s database, or DuckDB for the Workspace.',
+    {id: {...TAB_ID_ARG, description: 'A query tab id from list_tabs.'}},
+    ['id'],
+  ),
+  tool('show_window', 'Bring the Superintendent window to the front, restoring it if it\'s minimized, so the user can see what you did.'),
 ]

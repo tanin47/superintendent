@@ -2,10 +2,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { $, browser, expect } from '@wdio/globals'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { format } from 'sql-formatter'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { databasesFile, mcpPort } from '../paths.ts'
+import { CSV_DIR, databasesFile, mcpPort } from '../paths.ts'
 import { CONNECTION, withPostgres } from '../pageobjects/postgres.ts'
-import { activeTopTab, expectTable, queryTab } from '../pageobjects/workspace.ts'
+import { activeTopTab, expectTable, queryTab, resultTab } from '../pageobjects/workspace.ts'
 
 const DATABASE = 'test_pg'
 const OTHER_DATABASE = 'other_pg'
@@ -57,6 +58,21 @@ async function connect(token: string): Promise<Client> {
     const client = new Client({ name: 'e2e', version: '1.0.0' })
     await client.connect(new StreamableHTTPClientTransport(new URL(url()), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }))
     return client
+}
+
+function sidebarItem(name: string) {
+    return $('aside').$(`div[title="${name}"]`)
+}
+
+async function tabTitles(pane: 'top' | 'bottom'): Promise<string[]> {
+    const tabs = pane === 'top' ? $('main').$$('div[role="tab"]') : $('section.pane-bottom').$$('div[role="tab"]')
+    return tabs.map((tab) => tab.getText())
+}
+
+async function callJson(client: Client, name: string, args: Record<string, unknown> = {}): Promise<any> {
+    const result = await callTool(client, name, args)
+    if (result.isError) throw new Error(`${name} failed: ${result.text}`)
+    return JSON.parse(result.text)
 }
 
 async function callTool(client: Client, name: string, args: Record<string, unknown> = {}): Promise<ToolResult> {
@@ -136,8 +152,8 @@ describe('AI agents over MCP', () => {
         expect(parsed.totalRows).toBe(5)
         expect(parsed.hasMoreRows).toBe(true)
 
-        const tables = JSON.parse((await callTool(client, 'list_sources')).text).workspace.tables
-        expect(tables).toContain(parsed.name)
+        const workspace = JSON.parse((await callTool(client, 'list_sources')).text).workspace
+        expect(workspace.queries).toContain(parsed.name)
     })
 
     it('shows query errors in the tab and hides saved secrets in them', async () => {
@@ -146,6 +162,100 @@ describe('AI agents over MCP', () => {
         expect(result.text).not.toContain(SECRET)
         expect(result.text).toContain('••••')
         await expect(queryTab().$('pre.text-error')).toBeDisplayed()
+    })
+
+    it('imports, renames and deletes a Workspace table', async () => {
+        const imported = await callJson(client, 'import_csv', { path: path.join(CSV_DIR, 'normal.csv') })
+        expect(imported.totalRows).toBe(2)
+        await expect(sidebarItem(imported.name)).toBeDisplayed()
+        await expect(resultTab()).toBeDisplayed()
+
+        await callJson(client, 'rename_table', { name: imported.name, new_name: 'people' })
+        await expect(sidebarItem('people')).toBeDisplayed()
+        expect((await callJson(client, 'list_tables')).map((table: { name: string }) => table.name)).toContain('people')
+        expect((await tabTitles('bottom'))).toContain('people')
+
+        await callJson(client, 'delete_table', { name: 'people' })
+        await expect(sidebarItem('people')).not.toBeExisting()
+        expect((await tabTitles('bottom'))).not.toContain('people')
+    })
+
+    it('lets a Workspace query select from another Workspace query', async () => {
+        await callJson(client, 'run_query', { name: 'base', sql: 'SELECT * FROM range(4) t(n)' })
+        const derived = await callJson(client, 'run_query', { name: 'derived', sql: 'SELECT SUM(n) AS total FROM base' })
+        expect(derived.rows.map((row: unknown[]) => row.map(String))).toEqual([['6']])
+
+        const replaced = await callJson(client, 'run_query', { name: 'base', sql: 'SELECT * FROM range(2) t(n)' })
+        expect(replaced.name).toBe('base')
+        await expect(queryTab().$('.cm-content')).toHaveText('SELECT * FROM range(2) t(n)')
+
+        const queries = await callJson(client, 'list_queries')
+        expect(queries).toContain({ name: 'derived', sql: 'SELECT SUM(n) AS total FROM base', columns: ['total'] })
+    })
+
+    it('renames and deletes Workspace queries', async () => {
+        await callJson(client, 'rename_query', { name: 'derived', new_name: 'summed' })
+        await expect(sidebarItem('summed')).toBeDisplayed()
+        expect(await tabTitles('top')).toContain('summed')
+
+        await callJson(client, 'delete_query', { name: 'summed' })
+        await expect(sidebarItem('summed')).not.toBeExisting()
+        expect(await tabTitles('top')).not.toContain('summed')
+
+        const taken = await callTool(client, 'rename_query', { name: 'base', new_name: 'base' })
+        expect(taken.isError).toBe(true)
+    })
+
+    it('tells the agent that a database query can only use tables', async () => {
+        await callJson(client, 'run_query', { database: DATABASE, name: 'engineers', sql: `SELECT * FROM mcp_employees WHERE team = 'eng'` })
+        const result = await callTool(client, 'run_query', { database: DATABASE, sql: 'SELECT * FROM engineers' })
+        expect(result.isError).toBe(true)
+        expect(result.text).toContain('"engineers" is a saved query, not a table.')
+
+        await callJson(client, 'rename_query', { database: DATABASE, name: 'engineers', new_name: 'eng_team' })
+        expect((await callJson(client, 'list_queries', { database: DATABASE })).map((query: { name: string }) => query.name)).toContain('eng_team')
+        await callJson(client, 'delete_query', { database: DATABASE, name: 'eng_team' })
+        expect((await callJson(client, 'list_queries', { database: DATABASE })).map((query: { name: string }) => query.name)).not.toContain('eng_team')
+    })
+
+    it('opens, moves and closes query tabs and result tabs', async () => {
+        const opened = await callJson(client, 'open_query_tab', { sql: 'SELECT 42' })
+        expect(opened.active).toBe(true)
+        await expect(queryTab().$('.cm-content')).toHaveText('SELECT 42')
+
+        await callJson(client, 'move_tab', { id: opened.id, index: 0 })
+        expect((await callJson(client, 'list_tabs')).queryTabs[0].id).toBe(opened.id)
+        await callJson(client, 'close_tab', { id: opened.id })
+        expect((await callJson(client, 'list_tabs')).queryTabs.map((tab: { id: number }) => tab.id)).not.toContain(opened.id)
+
+        const shown = await callJson(client, 'open_result_tab', { database: DATABASE, name: 'mcp_employees' })
+        expect(shown.title).toBe('mcp_employees')
+        await expectTable({ columns: ['id', 'name', 'team'], rows: [['1', 'Har', 'eng'], ['2', 'Joy', 'ops']] })
+        await callJson(client, 'move_tab', { id: shown.id, index: 0 })
+        expect((await tabTitles('bottom'))[0]).toBe('mcp_employees')
+        await callJson(client, 'close_tab', { id: shown.id })
+        expect(await tabTitles('bottom')).not.toContain('mcp_employees')
+    })
+
+    it('formats the SQL in a query tab', async () => {
+        const sql = 'select name,team from mcp_employees where id=1'
+        const tab = await callJson(client, 'open_query_tab', {})
+        await queryTab().$('.cm-content').click()
+        await browser.keys(sql)
+        await browser.waitUntil(async () => (await callJson(client, 'list_tabs')).queryTabs.find((candidate: { id: number }) => candidate.id === tab.id).sql === sql)
+
+        const formatted = await callJson(client, 'format_sql', { id: tab.id })
+        expect(formatted.sql).toBe(format(sql, { language: 'duckdb' }))
+        await expect(queryTab().$$('.cm-line')[0]).toHaveText('select')
+
+        await callJson(client, 'close_tab', { id: tab.id })
+    })
+
+    it('brings the window to the front', async () => {
+        expect(await callJson(client, 'show_window')).toEqual({ shown: true })
+        await browser.waitUntil(() => browser.execute(() => document.visibilityState === 'visible' && document.hasFocus()), {
+            timeoutMsg: 'The window never came to the front',
+        })
     })
 
     it('stops answering when it is turned off', async () => {

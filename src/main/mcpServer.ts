@@ -1,4 +1,4 @@
-import {app, ipcMain, safeStorage, type WebContents} from 'electron';
+import {app, BrowserWindow, ipcMain, safeStorage, type WebContents} from 'electron';
 import {randomBytes, timingSafeEqual} from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import * as http from 'node:http';
@@ -105,6 +105,16 @@ function callRenderer(tool: string, args: Record<string, unknown>): Promise<unkn
   });
 }
 
+function showWindow(): unknown {
+  const window = receiver && !receiver.isDestroyed() ? BrowserWindow.fromWebContents(receiver) : null;
+  if (!window) throw new Error('Superintendent has no open window.');
+  if (window.isMinimized()) window.restore();
+  window.show();
+  if (process.platform === 'darwin') app.focus({steal: true});
+  window.focus();
+  return {shown: true};
+}
+
 function rejectPendingCalls(reason: string): void {
   for (const pending of pendingCalls.values()) pending.reject(new Error(reason));
   pendingCalls.clear();
@@ -117,7 +127,7 @@ function createMcpServer(): Server {
     const args = request.params.arguments ?? {};
     console.log(`MCP tool:${request.params.name}`, redactSecrets(args));
     try {
-      const result = await callRenderer(request.params.name, args);
+      const result = request.params.name === 'show_window' ? showWindow() : await callRenderer(request.params.name, args);
       return {content: [{type: 'text', text: JSON.stringify(redactSecrets(result), null, 2)}]};
     } catch (error) {
       const message = await scrub(error instanceof Error ? error.message : String(error));
