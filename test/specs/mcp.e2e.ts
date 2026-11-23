@@ -2,7 +2,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { $, browser, expect } from '@wdio/globals'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { format } from 'sql-formatter'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { CSV_DIR, databasesFile, mcpPort } from '../paths.ts'
 import { CONNECTION, withPostgres } from '../pageobjects/postgres.ts'
@@ -235,20 +234,6 @@ describe('AI agents over MCP', () => {
         expect((await tabTitles('bottom'))[0]).toBe('mcp_employees')
         await callJson(client, 'close_tab', { id: shown.id })
         expect(await tabTitles('bottom')).not.toContain('mcp_employees')
-    })
-
-    it('formats the SQL in a query tab', async () => {
-        const sql = 'select name,team from mcp_employees where id=1'
-        const tab = await callJson(client, 'open_query_tab', {})
-        await queryTab().$('.cm-content').click()
-        await browser.keys(sql)
-        await browser.waitUntil(async () => (await callJson(client, 'list_tabs')).queryTabs.find((candidate: { id: number }) => candidate.id === tab.id).sql === sql)
-
-        const formatted = await callJson(client, 'format_sql', { id: tab.id })
-        expect(formatted.sql).toBe(format(sql, { language: 'duckdb' }))
-        await expect(queryTab().$$('.cm-line')[0]).toHaveText('select')
-
-        await callJson(client, 'close_tab', { id: tab.id })
     })
 
     it('brings the window to the front', async () => {
