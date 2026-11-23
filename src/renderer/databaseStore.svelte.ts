@@ -519,6 +519,9 @@ export function crossSourceHint(sql: string, database: string | null): string | 
   const available = sourceTableNames(database);
   for (const name of referencedTables(sql)) {
     if (available.includes(name)) continue;
+    if (database !== null && findDatabase(database)?.queries.some((query) => query.name === name)) {
+      return `"${name}" is a saved query, not a table. A query on ${database} can only use ${database}'s tables, so use that query's SQL as a subquery instead.`;
+    }
     if (database !== null && workspaceTableNames().includes(name)) {
       return `"${name}" is a Workspace table. A query on ${database} can only use ${database}'s tables. Download what you need to the Workspace and query it there.`;
     }

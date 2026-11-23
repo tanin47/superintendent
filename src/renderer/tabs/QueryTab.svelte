@@ -9,10 +9,10 @@
   import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type Completion, type CompletionSource } from '@codemirror/autocomplete';
   import { bracketMatching, defaultHighlightStyle, HighlightStyle, indentOnInput, LanguageSupport, syntaxHighlighting, syntaxTree } from '@codemirror/language';
   import { tags } from '@lezer/highlight';
-  import { format } from 'sql-formatter';
   import { type Tab } from '../tabStore.svelte';
   import { queries } from '../queryStore.svelte';
   import { runTabQuery } from '../queryRunner';
+  import { formatSql } from '../sqlFormat';
   import { csvTables } from '../tableStore.svelte';
   import { databases, ENGINES, findDatabase } from '../databaseStore.svelte';
   import SourceChip from '../SourceChip.svelte';
@@ -137,7 +137,6 @@
   function switchSource(database: string | null): void {
     (document.activeElement as HTMLElement | null)?.blur();
     if (database === tab.database) return;
-    tab.sql = view.state.doc.toString();
     tab.database = database;
     tab.error = null;
     if (tab.queryName !== null) {
@@ -146,11 +145,11 @@
     }
   }
 
-  function formatSql(): void {
+  function formatEditor(): void {
     const sql = view.state.doc.toString();
     if (sql.trim() === '') return;
     try {
-      const formatted = format(sql, { language: findDatabase(tab.database)?.engine ?? 'duckdb' });
+      const formatted = formatSql(sql, tab.database);
       tab.error = null;
       if (formatted !== sql) {
         view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: formatted } });
@@ -161,6 +160,17 @@
     }
     view.focus();
   }
+
+  $effect(() => {
+    const sql = tab.sql;
+    if (view && view.state.doc.toString() !== sql) {
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: sql } });
+    }
+  });
+
+  const syncSql = EditorView.updateListener.of((update) => {
+    if (update.docChanged) tab.sql = update.state.doc.toString();
+  });
 
   const vimMode = new Compartment();
   const vimExtension = () => (preferences.vimMode ? vim() : []);
@@ -183,13 +193,13 @@
         {
           key: 'Alt-Enter',
           run: () => {
-            formatSql();
+            formatEditor();
             return true;
           },
         },
       ]),
     );
-    view = new EditorView({ parent: container, doc: tab.sql, extensions: [vimMode.of(vimExtension()), runKeymap, editorSetup, new LanguageSupport(DuckDB.language), DuckDB.language.data.of({ autocomplete: schemaCompletion }), DuckDB.language.data.of({ autocomplete: columnCompletion }), syntaxHighlighting(highlightStyle), theme] });
+    view = new EditorView({ parent: container, doc: tab.sql, extensions: [vimMode.of(vimExtension()), runKeymap, editorSetup, new LanguageSupport(DuckDB.language), DuckDB.language.data.of({ autocomplete: schemaCompletion }), DuckDB.language.data.of({ autocomplete: columnCompletion }), syntaxHighlighting(highlightStyle), theme, syncSql] });
     return () => view.destroy();
   });
 </script>
@@ -241,7 +251,7 @@
       </div>
     {/if}
     <div class="tooltip tooltip-bottom" data-tip="Format ({shortcutLabel('Alt', 'Enter')})">
-      <button class="btn btn-ghost btn-xs" onclick={formatSql}><i class="ph ph-magic-wand text-sm"></i>Format</button>
+      <button class="btn btn-ghost btn-xs" onclick={formatEditor}><i class="ph ph-magic-wand text-sm"></i>Format</button>
     </div>
     <div class="tooltip tooltip-bottom tooltip-end ml-auto" data-tip="Vim keybindings in every query editor">
       <button

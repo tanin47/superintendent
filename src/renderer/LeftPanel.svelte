@@ -7,25 +7,29 @@
   import { isWorkspaceFile, openWorkspace, saveWorkspace } from './workspaceFile.svelte';
   import type { MenuCommand } from '../preload';
   import { shortcutLabel } from './shortcuts';
-  import type { QueryResult } from '../common/types';
   import { bottomTabs, topTabs } from './tabStore.svelte';
-  import { deleteQuery, queries, renameQuery, type SavedQuery } from './queryStore.svelte';
-  import { csvTables, deleteCsvTable, renameCsvTable, saveCsvTable, type CsvTable } from './tableStore.svelte';
+  import { queries, type SavedQuery } from './queryStore.svelte';
+  import { csvTables, type CsvTable } from './tableStore.svelte';
+  import {
+    addImportedCsv,
+    deleteItem,
+    openCsvResult,
+    openDbQueryResult,
+    openDbTableResult,
+    openQueryResult,
+    openQueryTab,
+    renameItem,
+    type Item,
+    type ItemKind,
+  } from './workspaceActions';
   import {
     DATABASE_HUES,
     ENGINES,
     databases,
-    deleteDatabaseQuery,
-    deleteStoreResult,
     disconnectDatabase,
     findDatabase,
-    openDatabaseTable,
     refreshDatabase,
     setDatabaseHue,
-    renameDatabaseQuery,
-    renameStoreResult,
-    requeryStoreResult,
-    runDatabaseQuery,
     type DatabaseQuery,
   } from './databaseStore.svelte';
 
@@ -36,7 +40,6 @@
 
   let fileInput: HTMLInputElement;
 
-  type ItemKind = 'table' | 'query' | 'database';
   type ItemMenu = { kind: ItemKind; name: string; database: string | null; left: number; top: number };
 
   const ITEM_MENU_WIDTH = 184;
@@ -76,49 +79,12 @@
     itemMenu = null;
   }
 
-  type Item = { kind: ItemKind; name: string; database: string | null };
-
   let renamingItem = $state<Item | null>(null);
 
-  function renameItem(): void {
+  function startRename(): void {
     if (itemMenu === null) return;
     renamingItem = { kind: itemMenu.kind, name: itemMenu.name, database: itemMenu.database };
     itemMenu = null;
-  }
-
-  async function renameTable({ kind, database }: Item, from: string, to: string): Promise<void> {
-    if (database !== null) {
-      renameDatabaseQuery(database, from, to);
-    } else {
-      if (!renameStoreResult(null, from, to)) await window.electron.renameTable(from, to);
-      if (kind === 'table') {
-        renameCsvTable(from, to);
-      } else {
-        renameQuery(from, to);
-      }
-    }
-
-    const queryTab = topTabs.tabs.find((tab) => tab.kind === 'query' && tab.queryName === from && tab.database === database);
-    if (queryTab) {
-      queryTab.title = to;
-      queryTab.queryName = to;
-    }
-
-    const resultTab = bottomTabs.find('result', from, database);
-    if (resultTab) {
-      resultTab.title = to;
-      const result = resultTab.result;
-      if (result) {
-        try {
-          const filters = result.filters.map(({ name, op, value }) => ({ name, op, value }));
-          const sorts = result.sorts.map(({ name, direction }) => ({ name, direction }));
-          resultTab.result = await (requeryStoreResult(database, to, filters, sorts) ?? window.electron.queryTable(to, result.type, filters, sorts));
-        } catch (error) {
-          console.error(error);
-          resultTab.result = { ...result, name: to };
-        }
-      }
-    }
   }
 
   let busyItem = $state<Item | null>(null);
@@ -128,29 +94,14 @@
     return item !== null && item.kind === kind && item.name === name && item.database === database;
   }
 
-  async function deleteItem(): Promise<void> {
+  async function deleteMenuItem(): Promise<void> {
     if (itemMenu === null || busyItem !== null) return;
     const { kind, name, database } = itemMenu;
     itemMenu = null;
     busyItem = { kind, name, database };
     actionError = null;
     try {
-      if (database !== null) {
-        deleteDatabaseQuery(database, name);
-      } else {
-        if (!deleteStoreResult(null, name)) await window.electron.deleteTable(name);
-        if (kind === 'table') {
-          deleteCsvTable(name);
-        } else {
-          deleteQuery(name);
-        }
-      }
-
-      const queryTab = topTabs.tabs.find((tab) => tab.kind === 'query' && tab.queryName === name && tab.database === database);
-      if (queryTab) topTabs.close(queryTab.id);
-
-      const resultTab = bottomTabs.find('result', name, database);
-      if (resultTab) bottomTabs.close(resultTab.id);
+      await deleteItem({ kind, name, database });
     } catch (error) {
       console.error(error);
       actionError = error instanceof Error ? error.message : String(error);
@@ -192,28 +143,22 @@
 
   async function openDbTable(database: string, table: string): Promise<void> {
     if (bottomTabs.has('result', table, database)) {
-      bottomTabs.open('result', table, null, database);
+      await openDbTableResult(database, table);
       return;
     }
     await withBusy({ kind: 'table', name: table, database }, async () => {
-      bottomTabs.open('result', table, await openDatabaseTable(database, table), database);
+      await openDbTableResult(database, table);
     });
   }
 
   async function openDbQuery(database: string, query: DatabaseQuery): Promise<void> {
-    const queryTab = topTabs.find('query', query.name, database);
-    if (queryTab) {
-      topTabs.activeId = queryTab.id;
-    } else {
-      topTabs.add('query', query.name, { sql: query.sql, queryName: query.name, database });
-    }
-
+    openQueryTab(query.name, query.sql, database);
     if (bottomTabs.has('result', query.name, database)) {
-      bottomTabs.open('result', query.name, null, database);
+      await openDbQueryResult(database, query.name, query.sql);
       return;
     }
     await withBusy({ kind: 'query', name: query.name, database }, async () => {
-      bottomTabs.open('result', query.name, await runDatabaseQuery(database, query.sql, query.name), database);
+      await openDbQueryResult(database, query.name, query.sql);
     });
   }
 
@@ -223,19 +168,9 @@
   }
 
   async function openQuery(query: SavedQuery): Promise<void> {
-    const queryTab = topTabs.find('query', query.name);
-    if (queryTab) {
-      topTabs.activeId = queryTab.id;
-    } else {
-      topTabs.add('query', query.name, { sql: query.sql, queryName: query.name });
-    }
-
-    if (bottomTabs.has('result', query.name)) {
-      bottomTabs.open('result', query.name, null);
-      return;
-    }
+    openQueryTab(query.name, query.sql, null);
     try {
-      bottomTabs.open('result', query.name, await window.electron.queryTable(query.name, 'query', [], []));
+      await openQueryResult(query.name);
     } catch (error) {
       console.error(error);
     }
@@ -298,11 +233,6 @@
     draggingFiles = 0;
     const paths = Array.from(event.dataTransfer!.files).map((file) => window.electron.getPathForFile(file)).filter((path) => path !== '');
     if (paths.length > 0) openPaths(paths);
-  }
-
-  function addImportedCsv(result: QueryResult): void {
-    saveCsvTable(result.name, result.columns.map((column) => column.name));
-    bottomTabs.open('result', result.name, result);
   }
 
   let workspaceBusy = $state<'saving' | 'opening' | null>(null);
@@ -393,12 +323,7 @@
   }
 
   async function openCsv(name: string): Promise<void> {
-    if (bottomTabs.has('result', name)) {
-      bottomTabs.open('result', name, null);
-      return;
-    }
-    const result = await (requeryStoreResult(null, name, [], []) ?? window.electron.queryTable(name, 'csv', [], []));
-    bottomTabs.open('result', name, result);
+    await openCsvResult(name);
   }
 </script>
 
@@ -637,13 +562,13 @@
       </li>
     {:else}
       <li>
-        <button onclick={renameItem}>
+        <button onclick={startRename}>
           <i class="ph ph-pencil-simple text-base"></i>
           Rename
         </button>
       </li>
       <li>
-        <button class="text-error" onclick={deleteItem}>
+        <button class="text-error" onclick={deleteMenuItem}>
           <i class="ph ph-trash text-base"></i>
           Delete
         </button>
@@ -658,7 +583,7 @@
   <RenameDialog
     label={item.kind === 'table' ? 'table' : 'query'}
     name={item.name}
-    onrename={(newName) => renameTable(item, item.name, newName)}
+    onrename={(newName) => renameItem(item, item.name, newName)}
     onclose={() => (renamingItem = null)}
   />
 {/if}

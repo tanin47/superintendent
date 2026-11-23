@@ -6,7 +6,7 @@ type TabInit = { result?: QueryResult; sql?: string; queryName?: string; databas
 export class Tab {
   title = $state('');
   result = $state.raw<QueryResult | undefined>();
-  sql: string;
+  sql = $state('');
   queryName: string | null;
   database = $state<string | null>(null);
   running = $state(false);
@@ -62,6 +62,13 @@ export class TabStore {
     if (this.activeId === id) {
       this.activeId = this.tabs.length > 0 ? this.tabs[Math.min(index, this.tabs.length - 1)].id : null;
     }
+  }
+
+  move(id: number, index: number): void {
+    const from = this.tabs.findIndex((tab) => tab.id === id);
+    if (from === -1) return;
+    const [tab] = this.tabs.splice(from, 1);
+    this.tabs.splice(Math.max(0, Math.min(index, this.tabs.length)), 0, tab);
   }
 
   add(kind: TabKind, title: string, init: TabInit = {}): Tab {
