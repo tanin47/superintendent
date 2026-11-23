@@ -14,6 +14,7 @@
 
 <script lang="ts">
   import AgentsDialog from './AgentsDialog.svelte';
+  import ClaudeSetupDialog from './ClaudeSetupDialog.svelte';
   import LeftPanel from './LeftPanel.svelte';
   import Tabs from './Tabs.svelte';
   import { restoreDatabases } from './databaseStore.svelte';
@@ -21,6 +22,7 @@
   import { mcp, refreshMcpStatus } from './mcpStore.svelte';
   import { restorePreferences } from './preferencesStore.svelte';
   import { bottomTabs, topTabs } from './tabStore.svelte';
+  import { claudeCode, isClaudeCodeReady, listenForClaudeChatEvents, refreshClaudeCodeStatus } from './claudeStore.svelte';
 
   const MIN_LEFT_WIDTH = 150;
   const MIN_MAIN_WIDTH = 200;
@@ -31,11 +33,29 @@
   let bottomHeight = $state(Math.round(window.innerHeight * 0.7));
   let resizing = $state<'left' | 'bottom' | null>(null);
   let showingAgents = $state(false);
+  let settingUpClaude = $state(false);
 
   restoreDatabases().catch((error) => console.error('Failed to load the saved databases', error));
   restorePreferences().catch((error) => console.error('Failed to load the preferences', error));
   refreshMcpStatus().catch((error) => console.error('Failed to load the AI agent settings', error));
+  refreshClaudeCodeStatus().catch((error) => console.error('Failed to check Claude Code', error));
   $effect(() => listenForMcpCalls());
+  $effect(() => listenForClaudeChatEvents((tabId) => topTabs.tabs.find((tab) => tab.id === tabId)?.chat));
+
+  function newQuery(): void {
+    (document.activeElement as HTMLElement | null)?.blur();
+    topTabs.create();
+  }
+
+  async function newChat(): Promise<void> {
+    (document.activeElement as HTMLElement | null)?.blur();
+    const status = await refreshClaudeCodeStatus().catch((error) => {
+      console.error('Failed to check Claude Code', error);
+      return null;
+    });
+    if (isClaudeCodeReady(status)) topTabs.createChat();
+    else settingUpClaude = true;
+  }
 
   function startResize(event: MouseEvent, target: 'left' | 'bottom'): void {
     resizing = target;
@@ -82,6 +102,12 @@
   {#if showingAgents}
     <AgentsDialog onclose={() => (showingAgents = false)} />
   {/if}
+  {#if settingUpClaude}
+    <ClaudeSetupDialog onclose={() => (settingUpClaude = false)} onready={() => {
+      settingUpClaude = false;
+      topTabs.createChat();
+    }} />
+  {/if}
 
   <div
     class="w-1 shrink-0 cursor-col-resize bg-base-300"
@@ -93,13 +119,28 @@
     <main class="pane-top flex-1 overflow-hidden" style:min-height="{MIN_TOP_HEIGHT}px">
       <Tabs store={topTabs}>
         {#snippet actions()}
-          <button class="btn btn-ghost btn-xs btn-square ml-1 shrink-0 self-center" title="New query" onclick={() => topTabs.create()}>
-            <i class="ph ph-plus text-sm"></i>
-          </button>
+          {#if claudeCode.status?.supported}
+            <div class="dropdown ml-1 shrink-0 self-center">
+              <div tabindex="0" role="button" class="btn btn-ghost btn-xs btn-square" data-testid="new-tab">
+                <i class="ph ph-plus text-sm"></i>
+              </div>
+              <ul tabindex="-1" class="dropdown-content menu menu-sm z-30 mt-1 w-44 rounded-box bg-base-200 p-1 shadow">
+                <li><button onclick={newQuery} data-testid="new-query"><i class="ph ph-file-sql text-sm text-info"></i>New query</button></li>
+                <li><button onclick={newChat} data-testid="new-claude-chat"><i class="ph ph-sparkle text-sm text-warning"></i>New Claude chat</button></li>
+              </ul>
+            </div>
+          {:else}
+            <button class="btn btn-ghost btn-xs btn-square ml-1 shrink-0 self-center" title="New query" onclick={newQuery}>
+              <i class="ph ph-plus text-sm"></i>
+            </button>
+          {/if}
         {/snippet}
         {#snippet empty()}
           <div class="flex h-full items-center justify-center gap-2">
-            <button class="btn btn-soft btn-sm" onclick={() => topTabs.create()}>New query</button>
+            <button class="btn btn-soft btn-sm" onclick={newQuery}>New query</button>
+            {#if claudeCode.status?.supported}
+              <button class="btn btn-soft btn-sm" onclick={newChat}><i class="ph ph-sparkle text-sm"></i>New Claude chat</button>
+            {/if}
           </div>
         {/snippet}
       </Tabs>

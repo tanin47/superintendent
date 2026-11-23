@@ -16,6 +16,7 @@ type Settings = {enabled: boolean, token: string};
 type PendingCall = {resolve: (value: unknown) => void, reject: (reason: Error) => void};
 
 let settings: Settings | null = null;
+let chatToken: string | null = null;
 let httpServer: http.Server | null = null;
 let lastError: string | null = null;
 let receiver: WebContents | null = null;
@@ -72,10 +73,15 @@ function rejectRequest(res: http.ServerResponse, status: number, message: string
   res.writeHead(status, {'Content-Type': 'text/plain'}).end(message);
 }
 
-function isAuthorized(header: string | undefined, token: string): boolean {
+function matchesToken(header: string | undefined, token: string): boolean {
   const expected = Buffer.from(`Bearer ${token}`);
   const actual = Buffer.from(header ?? '');
   return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+function isAuthorized(header: string | undefined): boolean {
+  const external = settings?.enabled ? settings.token : null;
+  return [external, chatToken].some((token) => token !== null && matchesToken(header, token));
 }
 
 async function secretValues(): Promise<string[]> {
@@ -137,11 +143,11 @@ function createMcpServer(): Server {
   return server;
 }
 
-async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse, token: string): Promise<void> {
+async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
   // A web page can't set the Authorization header, but a strict Host check and no Origin also stop DNS rebinding.
   const allowedHosts = [`127.0.0.1:${port()}`, `localhost:${port()}`];
   if (!allowedHosts.includes(req.headers.host ?? '') || req.headers.origin !== undefined) return rejectRequest(res, 403, 'Forbidden');
-  if (!isAuthorized(req.headers.authorization, token)) return rejectRequest(res, 401, 'Unauthorized');
+  if (!isAuthorized(req.headers.authorization)) return rejectRequest(res, 401, 'Unauthorized');
   if (new URL(req.url ?? '/', 'http://localhost').pathname !== '/mcp') return rejectRequest(res, 404, 'Not found');
 
   const server = createMcpServer();
@@ -154,10 +160,10 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
   await transport.handleRequest(req, res);
 }
 
-async function start(token: string): Promise<void> {
+async function start(): Promise<void> {
   if (httpServer) return;
   const server = http.createServer((req, res) => {
-    handleRequest(req, res, token).catch((error) => {
+    handleRequest(req, res).catch((error) => {
       console.error('Failed to handle an MCP request', error);
       if (!res.headersSent) rejectRequest(res, 500, 'Internal error');
     });
@@ -187,16 +193,16 @@ async function stop(): Promise<void> {
 
 async function status(): Promise<McpStatus> {
   const current = await loadSettings();
-  return {enabled: current.enabled, running: httpServer !== null, url: url(), token: current.token, error: lastError};
+  return {enabled: current.enabled, running: current.enabled && httpServer !== null, url: url(), token: current.token, error: lastError};
 }
 
 async function apply(): Promise<void> {
   const current = await loadSettings();
   lastError = null;
   try {
-    if (!current.enabled) return await stop();
+    if (!current.enabled && chatToken === null) return await stop();
     await requireEncryption();
-    await start(current.token);
+    await start();
   } catch (error) {
     console.error('Failed to start the MCP server', error);
     lastError = error instanceof Error ? error.message : String(error);
@@ -210,6 +216,15 @@ async function setEnabled(enabled: boolean): Promise<McpStatus> {
   await saveSettings(settings);
   await apply();
   return status();
+}
+
+// The in-app Claude Code chat gets its own token, so it works without letting outside agents in.
+export async function chatMcpServer(): Promise<{url: string, token: string}> {
+  await loadSettings();
+  await requireEncryption();
+  chatToken ??= randomBytes(32).toString('base64url');
+  await start();
+  return {url: url(), token: chatToken};
 }
 
 export function initializeMcpServer(): void {

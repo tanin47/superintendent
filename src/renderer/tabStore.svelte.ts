@@ -1,6 +1,7 @@
 import type { QueryResult } from '../common/types';
+import { ClaudeChat } from './claudeStore.svelte';
 
-export type TabKind = 'query' | 'csv' | 'result';
+export type TabKind = 'query' | 'csv' | 'result' | 'claude';
 type TabInit = { result?: QueryResult; sql?: string; queryName?: string; database?: string | null };
 
 export class Tab {
@@ -13,6 +14,7 @@ export class Tab {
   error = $state<string | null>(null);
   startedAt = $state(0);
   controller: AbortController | null = null;
+  readonly chat: ClaudeChat | null;
 
   constructor(
     readonly id: number,
@@ -25,6 +27,7 @@ export class Tab {
     this.sql = init.sql ?? '';
     this.queryName = init.queryName ?? null;
     this.database = init.database ?? null;
+    this.chat = kind === 'claude' ? new ClaudeChat(id) : null;
   }
 }
 
@@ -38,6 +41,10 @@ export class TabStore {
     this.add('query', 'New query');
   }
 
+  createChat(): void {
+    this.add('claude', 'Claude');
+  }
+
   has(kind: TabKind, title: string, database: string | null = null): boolean {
     return this.find(kind, title, database) !== undefined;
   }
@@ -46,18 +53,23 @@ export class TabStore {
     return this.tabs.find((tab) => tab.kind === kind && tab.title === title && tab.database === database);
   }
 
-  open(kind: TabKind, title: string, result: QueryResult | null, database: string | null = null): void {
+  open(kind: TabKind, title: string, result: QueryResult | null, database: string | null = null, activate = true): void {
     const existing = this.find(kind, title, database);
     if (existing) {
       if (result) existing.result = result;
-      this.activeId = existing.id;
+      if (activate) this.activeId = existing.id;
     } else if (result) {
-      this.add(kind, title, { result, database });
+      this.add(kind, title, { result, database }, activate);
     }
+  }
+
+  activate(id: number, activate = true): void {
+    if (activate || this.activeId === null) this.activeId = id;
   }
 
   close(id: number): void {
     const index = this.tabs.findIndex((tab) => tab.id === id);
+    if (this.tabs[index].kind === 'claude') void window.electron.closeClaudeChat(id);
     this.tabs.splice(index, 1);
     if (this.activeId === id) {
       this.activeId = this.tabs.length > 0 ? this.tabs[Math.min(index, this.tabs.length - 1)].id : null;
@@ -71,10 +83,10 @@ export class TabStore {
     this.tabs.splice(Math.max(0, Math.min(index, this.tabs.length)), 0, tab);
   }
 
-  add(kind: TabKind, title: string, init: TabInit = {}): Tab {
+  add(kind: TabKind, title: string, init: TabInit = {}, activate = true): Tab {
     const tab = new Tab(nextId++, kind, title, init);
     this.tabs.push(tab);
-    this.activeId = tab.id;
+    this.activate(tab.id, activate);
     return tab;
   }
 }

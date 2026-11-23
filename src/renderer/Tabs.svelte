@@ -3,6 +3,7 @@
   import type { TabStore } from './tabStore.svelte';
   import QueryTab from './tabs/QueryTab.svelte';
   import ResultTab from './tabs/ResultTab.svelte';
+  import ClaudeTab from './tabs/ClaudeTab.svelte';
   import { findDatabase } from './databaseStore.svelte';
 
   let {
@@ -81,6 +82,8 @@
                   ? 'text-success'
                   : 'text-info'}"
             ></i>
+          {:else if tab.kind === 'claude'}
+            <i class="ph ph-sparkle shrink-0 text-sm text-warning"></i>
           {:else if tab.database !== null}
             <i class="ph ph-database shrink-0 text-sm text-source"></i>
           {/if}
@@ -110,6 +113,8 @@
       >
         {#if tab.kind === 'query'}
           <QueryTab {tab} />
+        {:else if tab.kind === 'claude'}
+          <ClaudeTab {tab} />
         {:else if tab.result}
           <ResultTab result={tab.result} database={tab.database} onchange={(result) => (tab.result = result)} />
         {:else}
