@@ -10,10 +10,11 @@
   import { bracketMatching, defaultHighlightStyle, HighlightStyle, indentOnInput, LanguageSupport, syntaxHighlighting, syntaxTree } from '@codemirror/language';
   import { tags } from '@lezer/highlight';
   import { format } from 'sql-formatter';
-  import { bottomTabs, type Tab } from '../tabStore.svelte';
-  import { queries, saveQuery } from '../queryStore.svelte';
+  import { type Tab } from '../tabStore.svelte';
+  import { queries } from '../queryStore.svelte';
+  import { runTabQuery } from '../queryRunner';
   import { csvTables } from '../tableStore.svelte';
-  import { crossSourceHint, databases, ENGINES, findDatabase, runDatabaseQuery } from '../databaseStore.svelte';
+  import { databases, ENGINES, findDatabase } from '../databaseStore.svelte';
   import SourceChip from '../SourceChip.svelte';
   import { preferences, setVimMode } from '../preferencesStore.svelte';
   import { shortcutLabel } from '../shortcuts';
@@ -118,46 +119,19 @@
 
   let container: HTMLDivElement;
   let view: EditorView;
-  let running = $state(false);
-  let errorMessage = $state<string | null>(null);
-  let controller: AbortController | null = null;
-  let startedAt = $state(0);
   let now = $state(0);
+
+  $effect(() => {
+    if (!tab.running) return;
+    now = Date.now();
+    const timer = setInterval(() => (now = Date.now()), 100);
+    return () => clearInterval(timer);
+  });
 
   async function run(): Promise<void> {
     const sql = view.state.doc.toString();
-    if (running || sql.trim() === '') return;
-
-    running = true;
-    errorMessage = null;
-    startedAt = now = Date.now();
-    const timer = setInterval(() => (now = Date.now()), 100);
-    const database = tab.database;
-    controller = new AbortController();
-    const signal = controller.signal;
-    try {
-      const result = database === null
-        ? await window.electron.runQuery(sql, tab.queryName)
-        : await runDatabaseQuery(database, sql, tab.queryName, signal);
-      tab.queryName = result.name;
-      tab.title = result.name;
-      tab.sql = sql;
-      if (database === null) saveQuery(result.name, sql, result.columns.map((column) => column.name));
-      bottomTabs.open('result', result.name, result, database);
-    } catch (error) {
-      console.error(error);
-      if (signal.aborted) {
-        errorMessage = 'Query canceled.';
-      } else {
-        const message = error instanceof Error ? error.message : String(error);
-        const hint = database === null ? crossSourceHint(sql, null) : null;
-        errorMessage = hint ? `${message}\n\n${hint}` : message;
-      }
-    } finally {
-      clearInterval(timer);
-      running = false;
-      controller = null;
-    }
+    if (tab.running || sql.trim() === '') return;
+    await runTabQuery(tab, sql).catch(() => undefined);
   }
 
   function switchSource(database: string | null): void {
@@ -165,7 +139,7 @@
     if (database === tab.database) return;
     tab.sql = view.state.doc.toString();
     tab.database = database;
-    errorMessage = null;
+    tab.error = null;
     if (tab.queryName !== null) {
       tab.queryName = null;
       tab.title = 'New query';
@@ -177,13 +151,13 @@
     if (sql.trim() === '') return;
     try {
       const formatted = format(sql, { language: findDatabase(tab.database)?.engine ?? 'duckdb' });
-      errorMessage = null;
+      tab.error = null;
       if (formatted !== sql) {
         view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: formatted } });
       }
     } catch (error) {
       console.error(error);
-      errorMessage = error instanceof Error ? error.message : String(error);
+      tab.error = error instanceof Error ? error.message : String(error);
     }
     view.focus();
   }
@@ -248,16 +222,16 @@
       </ul>
     </div>
     <div class="mx-1 h-4 w-px bg-base-content/15"></div>
-    {#if running && tab.database !== null}
-      <button class="btn btn-ghost btn-xs" onclick={() => controller?.abort()}>
+    {#if tab.running && tab.database !== null}
+      <button class="btn btn-ghost btn-xs" onclick={() => tab.controller?.abort()}>
         <span class="loading loading-spinner loading-xs"></span>
         Cancel
       </button>
-      <span class="text-xs tabular-nums opacity-60">{((now - startedAt) / 1000).toFixed(1)}s</span>
+      <span class="text-xs tabular-nums opacity-60">{(Math.max(0, now - tab.startedAt) / 1000).toFixed(1)}s</span>
     {:else}
       <div class="tooltip tooltip-bottom" data-tip="Run ({shortcutLabel('Mod', 'Enter')})">
-        <button class="btn btn-ghost btn-xs" onclick={run} disabled={running}>
-          {#if running}
+        <button class="btn btn-ghost btn-xs" onclick={run} disabled={tab.running}>
+          {#if tab.running}
             <span class="loading loading-spinner loading-xs"></span>
           {:else}
             <i class="ph ph-play text-sm"></i>
@@ -281,8 +255,8 @@
       </button>
     </div>
   </div>
-  {#if errorMessage}
-    <pre class="max-h-24 shrink-0 overflow-auto border-b border-base-300 px-2 py-1 font-mono text-xs whitespace-pre text-error select-text">{errorMessage}</pre>
+  {#if tab.error}
+    <pre class="max-h-24 shrink-0 overflow-auto border-b border-base-300 px-2 py-1 font-mono text-xs whitespace-pre text-error select-text">{tab.error}</pre>
   {/if}
   <div bind:this={container} class="isolate min-h-0 flex-1"></div>
 </div>

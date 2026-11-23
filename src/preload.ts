@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { CsvImportOptions } from './common/csv';
+import type { McpStatus } from './common/mcp';
 import type {CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, SqliteConnectionConfig, DatabaseSource, TableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, WorkspaceManifest} from "./common/types";
 
 export type MenuCommand = 'open' | 'save' | 'save-as' | 'import-csv';
@@ -68,6 +69,19 @@ const electron = {
     ipcRenderer.on('open-files', listener);
     ipcRenderer.send('listen-open-files');
     return () => ipcRenderer.off('open-files', listener);
+  },
+  getMcpStatus: (): Promise<McpStatus> => ipcRenderer.invoke('get-mcp-status'),
+  setMcpEnabled: (enabled: boolean): Promise<McpStatus> => ipcRenderer.invoke('set-mcp-enabled', enabled),
+  onMcpCall: (callback: (tool: string, args: Record<string, unknown>) => Promise<unknown>): (() => void) => {
+    const listener = (_event: IpcRendererEvent, id: number, tool: string, args: Record<string, unknown>): void => {
+      callback(tool, args).then(
+        (result) => ipcRenderer.send('mcp-result', id, result, null),
+        (error: unknown) => ipcRenderer.send('mcp-result', id, null, error instanceof Error ? error.message : String(error)),
+      );
+    };
+    ipcRenderer.on('mcp-call', listener);
+    ipcRenderer.send('listen-mcp-calls');
+    return () => ipcRenderer.off('mcp-call', listener);
   },
   cancelJob: (jobId: string): Promise<void> => ipcRenderer.invoke('cancel-job', jobId),
   onJobProgress: (jobId: string, callback: (done: number) => void): (() => void) => {

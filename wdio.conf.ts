@@ -1,6 +1,6 @@
 /// <reference types="@wdio/electron-service" />
 import fs from 'node:fs'
-import { databasesFile, exportDir, preferencesFile, WORKSPACE_FILE } from './test/paths'
+import { databasesFile, exportDir, mcpFile, mcpPort, preferencesFile, WORKSPACE_FILE } from './test/paths'
 
 export const config: WebdriverIO.Config = {
     //
@@ -184,12 +184,15 @@ export const config: WebdriverIO.Config = {
         const file = databasesFile(cid)
         fs.rmSync(file, { force: true })
         fs.rmSync(preferencesFile(cid), { force: true })
+        fs.rmSync(mcpFile(cid), { force: true })
         const options = (caps as WebdriverIO.Capabilities)['goog:chromeOptions']!
         options.args = [
-            ...(options.args ?? []).filter((arg) => !['--e2e-databases-file=', '--e2e-preferences-file=', '--e2e-export-dir='].some((prefix) => arg.startsWith(prefix))),
+            ...(options.args ?? []).filter((arg) => !['--e2e-databases-file=', '--e2e-preferences-file=', '--e2e-export-dir=', '--e2e-mcp-file=', '--e2e-mcp-port='].some((prefix) => arg.startsWith(prefix))),
             `--e2e-databases-file=${file}`,
             `--e2e-preferences-file=${preferencesFile(cid)}`,
             `--e2e-export-dir=${exportDir(cid)}`,
+            `--e2e-mcp-file=${mcpFile(cid)}`,
+            `--e2e-mcp-port=${mcpPort(cid)}`,
         ]
     },
     /**
