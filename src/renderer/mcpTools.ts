@@ -4,7 +4,6 @@ import type { DatabaseConnection, QueryResult } from '../common/types';
 import { cleanIpcError, databases, databasesRestored, ENGINES, findDatabase, refreshDatabase, type Database } from './databaseStore.svelte';
 import { queries } from './queryStore.svelte';
 import { runTabQuery } from './queryRunner';
-import { formatSql } from './sqlFormat';
 import { csvTables } from './tableStore.svelte';
 import { bottomTabs, topTabs, type Tab, type TabStore } from './tabStore.svelte';
 import {
@@ -298,14 +297,6 @@ function closeTab(args: Args): unknown {
   return { closed: tab.id };
 }
 
-function formatSqlTool(args: Args): unknown {
-  const { store, tab } = findTab(args);
-  if (store !== topTabs) throw new Error(`Tab ${tab.id} is a result tab. Only query tabs hold SQL.`);
-  tab.sql = formatSql(tab.sql, tab.database);
-  tab.error = null;
-  return describeTabIn(topTabs, tab);
-}
-
 const TOOLS: Record<string, (args: Args) => unknown> = {
   list_sources: listSources,
   list_tables: listTables,
@@ -321,7 +312,6 @@ const TOOLS: Record<string, (args: Args) => unknown> = {
   open_result_tab: openResultTab,
   move_tab: moveTab,
   close_tab: closeTab,
-  format_sql: formatSqlTool,
 };
 
 async function callTool(tool: string, args: Args): Promise<unknown> {

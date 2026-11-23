@@ -118,11 +118,5 @@ export const MCP_TOOLS = [
     ['id', 'index'],
   ),
   tool('close_tab', 'Close a query tab or a result tab.', {id: TAB_ID_ARG}, ['id']),
-  tool(
-    'format_sql',
-    'Format the SQL in a query tab the same way the Format button does, in the dialect of the tab\'s database, or DuckDB for the Workspace.',
-    {id: {...TAB_ID_ARG, description: 'A query tab id from list_tabs.'}},
-    ['id'],
-  ),
   tool('show_window', 'Bring the Superintendent window to the front, restoring it if it\'s minimized, so the user can see what you did.'),
 ]
