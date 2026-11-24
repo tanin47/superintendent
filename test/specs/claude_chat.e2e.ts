@@ -7,6 +7,7 @@ function chat() {
 async function openChat(): Promise<void> {
     await $('[data-testid="claude-toggle"]').click()
     await expect(chat()).toBeDisplayed()
+    await expect(chat().$('[data-testid="claude-model-button"]')).toHaveText('Fake Opus')
 }
 
 async function ask(text: string): Promise<void> {
@@ -92,14 +93,73 @@ describe('Claude chat', () => {
         await expect(assistantMessages()[1]).toHaveText('Echo: second')
     })
 
-    it('starts a new chat', async () => {
+    it('lists the models from Claude Code and sends the model, effort and fast mode', async () => {
         await openChat()
-        await ask('first')
-        await expect(assistantMessages()[0]).toHaveText('Echo: first')
+        const button = chat().$('[data-testid="claude-model-button"]')
+        const menu = chat().$('[data-testid="claude-model-menu"]')
+        const pick = async (testId: string, value: string): Promise<void> => {
+            if (!(await menu.isExisting())) await button.click()
+            await menu.$(`[data-testid="${testId}"][data-value="${value}"]`).click()
+        }
 
-        await chat().$('[data-testid="claude-new-chat"]').click()
-        await expect(assistantMessages()).toBeElementsArrayOfSize(0)
-        await ask('second')
-        await expect(assistantMessages()[0]).toHaveText('Echo: second')
+        await expect(button).toHaveText('Fake Opus')
+        await button.click()
+        await expect(menu.$$('[data-testid="claude-model-option"]')).toBeElementsArrayOfSize(4)
+        await expect(menu.$$('[data-testid="claude-model-option"]')[0]).toHaveText(expect.stringContaining('Default (Fake Opus)'))
+        await browser.keys('Escape')
+        await expect(menu).not.toBeExisting()
+
+        await ask('model')
+        await expect(assistantMessages()[0]).toHaveText('Model: default, effort: default, fast: off')
+
+        await pick('claude-model-option', 'opus')
+        await pick('claude-effort-option', 'xhigh')
+        await menu.$('[data-testid="claude-fast-mode"]').click()
+        await expect(button).toHaveText(/^Fake Opus\s+· XHigh$/)
+        await expect(button.$('[data-testid="claude-fast-mode-indicator"]')).toBeDisplayed()
+        await ask('model')
+        await expect(assistantMessages()[1]).toHaveText('Model: opus, effort: xhigh, fast: on')
+
+        await pick('claude-model-option', 'sonnet')
+        await expect(menu.$('[data-testid="claude-fast-mode"]')).not.toBeExisting()
+        await expect(button).toHaveText('Fake Sonnet')
+        await ask('model')
+        await expect(assistantMessages()[2]).toHaveText('Model: sonnet, effort: default, fast: off')
+
+        await pick('claude-model-option', 'fake-haiku-old')
+        await expect(menu.$('[data-testid="claude-effort-option"]')).not.toBeExisting()
+    })
+
+    it('shows the usage limits from Claude Code', async () => {
+        await openChat()
+        const ring = chat().$('[data-testid="claude-usage-ring"]')
+        await expect(ring).toHaveAttribute('data-value', '18')
+        await expect(chat().$('[data-testid="claude-usage-button"]')).not.toHaveElementClass('text-warning')
+        await chat().$('[data-testid="claude-usage-button"]').click()
+        const usage = chat().$('[data-testid="claude-usage"]')
+        await expect(usage).toHaveText(expect.stringContaining('Pro plan'))
+        await expect(usage.$('[data-testid="claude-usage-account"]')).toHaveText(expect.stringContaining('fake@example.com'))
+        await expect(usage.$('[data-testid="claude-usage-account"]')).toHaveText(expect.stringContaining('Fake Organization'))
+        const limits = usage.$$('[data-testid="claude-usage-limit"]')
+        await expect(limits).toBeElementsArrayOfSize(2)
+        await expect(limits[0]).toHaveText(expect.stringContaining('Current session'))
+        await expect(limits[0]).toHaveText(expect.stringContaining('18% used'))
+        await expect(limits[1]).toHaveText(expect.stringContaining('Current week (all models)'))
+        await expect(limits[1].$('progress.progress-warning')).toBeExisting()
+
+        await browser.keys('Escape')
+        await expect(usage).not.toBeExisting()
+    })
+
+    it('shows a placeholder for Codex CLI', async () => {
+        await openChat()
+        await chat().$('[data-testid="claude-agent-select"]').selectByVisibleText('Codex CLI')
+        await expect(chat().$('[data-testid="codex-placeholder"]')).toHaveText(expect.stringContaining('coming soon'))
+        await expect(chat().$('[data-testid="claude-input"]')).not.toBeExisting()
+        await expect(chat().$('[data-testid="mcp-server"]')).toBeDisplayed()
+        await expect(chat().$('[data-testid="claude-usage-button"]')).not.toBeExisting()
+
+        await chat().$('[data-testid="claude-agent-select"]').selectByVisibleText('Claude Code')
+        await expect(chat().$('[data-testid="claude-input"]')).toBeDisplayed()
     })
 })

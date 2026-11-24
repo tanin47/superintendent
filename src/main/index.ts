@@ -20,23 +20,36 @@ function openExternalLink(url: string): void {
   if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url);
 }
 
+// In development the renderer is served by the webpack dev server, whose live reload navigates the window.
+function isDevServerUrl(url: string): boolean {
+  const entry = new URL(MAIN_WINDOW_WEBPACK_ENTRY);
+  return entry.protocol.startsWith('http') && new URL(url).origin === entry.origin;
+}
+
 const createWindow = (): void => {
   const mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
     backgroundColor: '#000',
     show: false,
+    titleBarStyle: 'hidden',
+    ...(process.platform === 'darwin'
+      ? {trafficLightPosition: {x: 12, y: 9}}
+      : {titleBarOverlay: {color: '#091319', symbolColor: '#9fb9d0', height: 32}}),
     webPreferences: {
       preload: MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY,
     },
   });
 
   mainWindow.once('ready-to-show', () => mainWindow.show());
+  mainWindow.on('enter-full-screen', () => mainWindow.webContents.send('full-screen-change', true));
+  mainWindow.on('leave-full-screen', () => mainWindow.webContents.send('full-screen-change', false));
   mainWindow.webContents.setWindowOpenHandler(({url}) => {
     openExternalLink(url);
     return {action: 'deny'};
   });
   mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (isDevServerUrl(url)) return;
     event.preventDefault();
     openExternalLink(url);
   });
@@ -134,9 +147,7 @@ function buildMenu(): Menu {
       label: 'View',
       submenu: [
         {label: 'Toggle Sidebar', accelerator: 'CmdOrCtrl+B', click: () => sendMenuCommand('toggle-sidebar')},
-        ...(process.mas ? [] : [
-          {label: 'Toggle Claude', accelerator: 'CmdOrCtrl+L', click: () => sendMenuCommand('toggle-claude')},
-        ] as MenuItemConstructorOptions[]),
+        {label: 'Toggle AI Agent', accelerator: 'CmdOrCtrl+L', click: () => sendMenuCommand('toggle-claude')},
         {type: 'separator'},
         {role: 'reload'},
         {role: 'forceReload'},

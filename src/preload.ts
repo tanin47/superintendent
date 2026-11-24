@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { CsvImportOptions } from './common/csv';
 import type { McpStatus } from './common/mcp';
-import type { ClaudeChatEvent, ClaudeCodeStatus } from './common/claudeCode';
+import type { ClaudeChatEvent, ClaudeChatOptions, ClaudeCodeStatus, ClaudeModel, ClaudeUsage } from './common/claudeCode';
 import type {CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, SqliteConnectionConfig, DatabaseSource, TableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, WorkspaceManifest} from "./common/types";
 
 export type MenuCommand = 'open' | 'save' | 'save-as' | 'import-csv' | 'toggle-claude' | 'toggle-sidebar';
@@ -15,6 +15,7 @@ const versions = {
 };
 
 const electron = {
+  platform: process.platform,
   getPreloadPath: (): string => ipcRenderer.sendSync('get-preload-path'),
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   importCsv: (options: CsvImportOptions): Promise<QueryResult> => ipcRenderer.invoke('import-csv', options),
@@ -71,6 +72,11 @@ const electron = {
     ipcRenderer.send('listen-open-files');
     return () => ipcRenderer.off('open-files', listener);
   },
+  onFullScreenChange: (callback: (fullScreen: boolean) => void): (() => void) => {
+    const listener = (_event: IpcRendererEvent, fullScreen: boolean): void => callback(fullScreen);
+    ipcRenderer.on('full-screen-change', listener);
+    return () => ipcRenderer.off('full-screen-change', listener);
+  },
   getMcpStatus: (): Promise<McpStatus> => ipcRenderer.invoke('get-mcp-status'),
   setMcpEnabled: (enabled: boolean): Promise<McpStatus> => ipcRenderer.invoke('set-mcp-enabled', enabled),
   onMcpCall: (callback: (tool: string, args: Record<string, unknown>) => Promise<unknown>): (() => void) => {
@@ -92,7 +98,9 @@ const electron = {
     ipcRenderer.on('claude-code-output', listener);
     return () => ipcRenderer.off('claude-code-output', listener);
   },
-  sendClaudeChat: (chatId: number, text: string): Promise<void> => ipcRenderer.invoke('claude-chat-send', chatId, text),
+  getClaudeCodeModels: (): Promise<ClaudeModel[]> => ipcRenderer.invoke('claude-code-models'),
+  getClaudeCodeUsage: (): Promise<ClaudeUsage> => ipcRenderer.invoke('claude-code-usage'),
+  sendClaudeChat: (chatId: number, text: string, options: ClaudeChatOptions): Promise<void> => ipcRenderer.invoke('claude-chat-send', chatId, text, options),
   interruptClaudeChat: (chatId: number): Promise<void> => ipcRenderer.invoke('claude-chat-interrupt', chatId),
   closeClaudeChat: (chatId: number): Promise<void> => ipcRenderer.invoke('claude-chat-close', chatId),
   onClaudeChatEvent: (callback: (chatId: number, event: ClaudeChatEvent) => void): (() => void) => {

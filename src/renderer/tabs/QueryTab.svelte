@@ -263,13 +263,13 @@
     </div>
     <div class="tooltip tooltip-bottom tooltip-end ml-auto" data-tip="Vim keybindings in every query editor">
       <button
-        class="btn btn-ghost btn-xs {preferences.vimMode ? 'btn-active text-success' : ''}"
+        class="btn btn-ghost btn-xs h-5 gap-1 px-1.5 text-[0.6875rem] font-normal {preferences.vimMode ? 'btn-active text-success' : ''}"
         onclick={() => {
           setVimMode(!preferences.vimMode);
           view.focus();
         }}
       >
-        <i class="ph ph-keyboard text-sm"></i>Vim
+        <i class="ph ph-keyboard text-xs"></i>Vim
       </button>
     </div>
   </div>

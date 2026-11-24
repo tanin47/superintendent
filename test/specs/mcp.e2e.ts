@@ -30,6 +30,7 @@ function writeDatabases(): void {
 }
 
 async function openAgentsDialog(): Promise<void> {
+    if (!(await $('[data-testid="claude-panel"]').isExisting())) await $('[data-testid="claude-toggle"]').click()
     await $('[data-testid="mcp-server"]').click()
     await expect($('dialog[open]').$('h3')).toHaveText('MCP server')
 }
@@ -60,7 +61,7 @@ async function connect(token: string): Promise<Client> {
 }
 
 function sidebarItem(name: string) {
-    return $('aside').$(`div[title="${name}"]`)
+    return $('[data-testid="sidebar"]').$(`div[title="${name}"]`)
 }
 
 async function tabTitles(pane: 'top' | 'bottom'): Promise<string[]> {

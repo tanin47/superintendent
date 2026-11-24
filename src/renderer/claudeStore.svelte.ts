@@ -1,4 +1,4 @@
-import type { ClaudeChatEvent, ClaudeCodeStatus } from '../common/claudeCode';
+import type { ClaudeChatEvent, ClaudeChatOptions, ClaudeCodeStatus, ClaudeModel } from '../common/claudeCode';
 
 export type ChatItem =
   | { kind: 'user'; text: string }
@@ -10,11 +10,73 @@ type Data = Record<string, unknown>;
 
 const MCP_PREFIX = 'mcp__superintendent__';
 
-export const claudeCode = $state<{ status: ClaudeCodeStatus | null }>({ status: null });
+export type Agent = 'claude-code' | 'codex';
+
+export const AGENTS: { value: Agent; label: string }[] = [
+  { value: 'claude-code', label: 'Claude Code' },
+  { value: 'codex', label: 'Codex CLI' },
+];
+
+export const EFFORT_LABELS: Record<string, { long: string; short: string }> = {
+  low: { long: 'Low', short: 'Low' },
+  medium: { long: 'Medium', short: 'Med' },
+  high: { long: 'High', short: 'High' },
+  xhigh: { long: 'Extra high', short: 'XHigh' },
+  max: { long: 'Max', short: 'Max' },
+};
+
+export const claudeCode = $state<{
+  status: ClaudeCodeStatus | null;
+  error: string | null;
+  models: ClaudeModel[] | null;
+  modelsError: string | null;
+}>({ status: null, error: null, models: null, modelsError: null });
+
+function errorMessage(error: unknown): string {
+  return (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+}
+
+export async function loadClaudeModels(): Promise<void> {
+  try {
+    claudeCode.models = await window.electron.getClaudeCodeModels();
+    claudeCode.modelsError = null;
+  } catch (error) {
+    claudeCode.modelsError = errorMessage(error);
+  }
+}
+
+export function modelName(model: ClaudeModel, models: ClaudeModel[]): string {
+  if (model.value !== 'default') return model.displayName;
+  const resolved = models.find((other) => other.value !== 'default' && other.resolvedModel !== null && other.resolvedModel === model.resolvedModel);
+  return resolved?.displayName ?? (model.description.split(' · ')[0] || 'Default');
+}
+
+export function modelLabel(model: ClaudeModel, models: ClaudeModel[]): string {
+  return model.value === 'default' ? `Default (${modelName(model, models)})` : model.displayName;
+}
+
+export function selectedClaudeModel(): ClaudeModel | null {
+  return claudeCode.models?.find((model) => model.value === claude.model) ?? null;
+}
+
+export function claudeChatOptions(): ClaudeChatOptions {
+  const model = selectedClaudeModel();
+  return {
+    model: claude.model,
+    effort: claude.effort !== null && (model?.effortLevels ?? []).includes(claude.effort) ? claude.effort : null,
+    fastMode: claude.fastMode && (model?.supportsFastMode ?? false),
+  };
+}
 
 export async function refreshClaudeCodeStatus(fresh = false): Promise<ClaudeCodeStatus> {
-  claudeCode.status = await window.electron.getClaudeCodeStatus(fresh);
-  return claudeCode.status;
+  try {
+    claudeCode.status = await window.electron.getClaudeCodeStatus(fresh);
+    claudeCode.error = null;
+    return claudeCode.status;
+  } catch (error) {
+    claudeCode.error = errorMessage(error);
+    throw error;
+  }
 }
 
 export function isClaudeCodeReady(status: ClaudeCodeStatus | null): boolean {
@@ -41,12 +103,12 @@ export class ClaudeChat {
 
   constructor(readonly id: number) {}
 
-  async send(text: string): Promise<void> {
+  async send(text: string, options: ClaudeChatOptions): Promise<void> {
     this.items.push({ kind: 'user', text });
     this.running = true;
     this.interrupted = false;
     try {
-      await window.electron.sendClaudeChat(this.id, text);
+      await window.electron.sendClaudeChat(this.id, text, options);
     } catch (error) {
       this.running = false;
       this.items.push({ kind: 'error', text: error instanceof Error ? error.message : String(error) });
@@ -125,14 +187,14 @@ export class ClaudeChat {
   }
 }
 
-let nextChatId = 1;
-
-export const claude = $state<{ open: boolean; chat: ClaudeChat }>({ open: false, chat: new ClaudeChat(nextChatId++) });
-
-export function startNewClaudeChat(): void {
-  void window.electron.closeClaudeChat(claude.chat.id);
-  claude.chat = new ClaudeChat(nextChatId++);
-}
+export const claude = $state<{ open: boolean; agent: Agent; model: string; effort: string | null; fastMode: boolean; chat: ClaudeChat }>({
+  open: false,
+  agent: 'claude-code',
+  model: 'default',
+  effort: null,
+  fastMode: false,
+  chat: new ClaudeChat(1),
+});
 
 export function listenForClaudeChatEvents(): () => void {
   return window.electron.onClaudeChatEvent((chatId, event) => {

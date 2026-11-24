@@ -13,18 +13,17 @@
 </script>
 
 <script lang="ts">
-  import AgentsDialog from './AgentsDialog.svelte';
   import ClaudePanel from './ClaudePanel.svelte';
-  import ClaudeSetupDialog from './ClaudeSetupDialog.svelte';
   import LeftPanel from './LeftPanel.svelte';
   import Tabs from './Tabs.svelte';
+  import { shortcutLabel } from './shortcuts';
+  import { workspace, workspaceName } from './workspaceStore.svelte';
   import { restoreDatabases } from './databaseStore.svelte';
   import { listenForMcpCalls } from './mcpTools';
-  import { mcp, refreshMcpStatus } from './mcpStore.svelte';
+  import { refreshMcpStatus } from './mcpStore.svelte';
   import { restorePreferences } from './preferencesStore.svelte';
   import { bottomTabs, topTabs } from './tabStore.svelte';
-  import { claude, claudeCode, isClaudeCodeReady, listenForClaudeChatEvents, refreshClaudeCodeStatus } from './claudeStore.svelte';
-  import { shortcutLabel } from './shortcuts';
+  import { claude, listenForClaudeChatEvents, refreshClaudeCodeStatus } from './claudeStore.svelte';
 
   const MIN_LEFT_WIDTH = 150;
   const MIN_MAIN_WIDTH = 200;
@@ -37,38 +36,24 @@
   let rightWidth = $state(380);
   let bottomHeight = $state(Math.round(window.innerHeight * 0.7));
   let resizing = $state<'left' | 'right' | 'bottom' | null>(null);
-  let showingAgents = $state(false);
-  let settingUpClaude = $state(false);
 
   restoreDatabases().catch((error) => console.error('Failed to load the saved databases', error));
   restorePreferences().catch((error) => console.error('Failed to load the preferences', error));
   refreshMcpStatus().catch((error) => console.error('Failed to load the MCP server settings', error));
   refreshClaudeCodeStatus().catch((error) => console.error('Failed to check Claude Code', error));
+  document.documentElement.classList.toggle('platform-mac', window.electron.platform === 'darwin');
+  $effect(() => window.electron.onFullScreenChange((fullScreen) => document.documentElement.classList.toggle('fullscreen', fullScreen)));
   $effect(() => listenForMcpCalls());
   $effect(() => listenForClaudeChatEvents());
   $effect(() =>
     window.electron.onMenuCommand((command) => {
-      if (command === 'toggle-claude') void toggleClaude();
+      if (command === 'toggle-claude') toggleClaude();
       else if (command === 'toggle-sidebar') sidebarOpen = !sidebarOpen;
     }),
   );
 
-  async function toggleClaude(): Promise<void> {
-    if (claude.open) {
-      claude.open = false;
-      return;
-    }
-    if (!claudeCode.status?.supported) return;
-    if (isClaudeCodeReady(claudeCode.status)) {
-      claude.open = true;
-      return;
-    }
-    const status = await refreshClaudeCodeStatus(true).catch((error) => {
-      console.error('Failed to check Claude Code', error);
-      return null;
-    });
-    if (isClaudeCodeReady(status)) claude.open = true;
-    else settingUpClaude = true;
+  function toggleClaude(): void {
+    claude.open = !claude.open;
   }
 
   function startResize(event: MouseEvent, target: 'left' | 'right' | 'bottom'): void {
@@ -105,33 +90,21 @@
   class:cursor-row-resize={resizing === 'bottom'}
 >
   <aside class="flex shrink-0 flex-col bg-base-200" class:hidden={!sidebarOpen} style:width="{leftWidth}px" data-testid="sidebar">
-    <div class="min-h-0 flex-1 overflow-auto">
-      <LeftPanel />
-    </div>
-    <div class="flex shrink-0 items-center gap-1 border-t border-base-content/10 px-2 py-1">
-      <button class="btn btn-ghost btn-xs min-w-0 flex-1 justify-start gap-2 font-normal" onclick={() => (showingAgents = true)} data-testid="mcp-server">
-        <span class="flex size-4 shrink-0 items-center justify-center">
-          <span class="size-2 rounded-full {mcp.status?.running ? 'bg-success' : 'bg-base-content/30'}" data-testid="mcp-server-status"></span>
-        </span>
-        <span>MCP server</span>
-      </button>
-      <div class="tooltip tooltip-top z-10 shrink-0" data-tip="Hide sidebar ({shortcutLabel('Mod', 'B')})">
+    <div class="app-drag traffic-light-space flex h-8 shrink-0 items-center gap-1.5 pr-1 pl-3">
+      <span class="min-w-0 truncate text-xs font-medium opacity-80" title={workspace.path ?? 'Not saved yet'} data-testid="titlebar-workspace-name">{workspaceName(workspace.path)}</span>
+      {#if workspace.dirty}
+        <span class="size-1.5 shrink-0 rounded-full bg-base-content opacity-60"></span>
+      {/if}
+      <div class="tooltip tooltip-bottom tooltip-end z-30 ml-auto shrink-0" data-tip="Hide sidebar ({shortcutLabel('Mod', 'B')})">
         <button class="btn btn-ghost btn-xs btn-square" onclick={() => (sidebarOpen = false)} data-testid="sidebar-hide">
           <i class="ph ph-sidebar-simple text-base"></i>
         </button>
       </div>
     </div>
+    <div class="min-h-0 flex-1 overflow-auto">
+      <LeftPanel />
+    </div>
   </aside>
-  {#if showingAgents}
-    <AgentsDialog onclose={() => (showingAgents = false)} />
-  {/if}
-  {#if settingUpClaude}
-    <ClaudeSetupDialog onclose={() => (settingUpClaude = false)} onready={() => {
-      settingUpClaude = false;
-      claude.open = true;
-    }} />
-  {/if}
-
   {#if sidebarOpen}
     <div
       class="w-1 shrink-0 cursor-col-resize bg-base-300"
@@ -142,13 +115,15 @@
 
   <div class="flex min-w-0 flex-1 flex-col">
     <main class="pane-top flex-1 overflow-hidden" style:min-height="{MIN_TOP_HEIGHT}px">
-      <Tabs store={topTabs}>
+      <Tabs store={topTabs} titleBar>
         {#snippet leading()}
           {#if !sidebarOpen}
-            <div class="tooltip tooltip-right ml-1 shrink-0 self-center" data-tip="Show sidebar ({shortcutLabel('Mod', 'B')})">
-              <button class="btn btn-ghost btn-xs btn-square" onclick={() => (sidebarOpen = true)} data-testid="sidebar-show">
-                <i class="ph ph-sidebar-simple text-sm"></i>
-              </button>
+            <div class="traffic-light-space flex shrink-0 self-center pl-1">
+              <div class="tooltip tooltip-right z-30" data-tip="Show sidebar ({shortcutLabel('Mod', 'B')})">
+                <button class="btn btn-ghost btn-xs btn-square" onclick={() => (sidebarOpen = true)} data-testid="sidebar-show">
+                  <i class="ph ph-sidebar-simple text-base"></i>
+                </button>
+              </div>
             </div>
           {/if}
         {/snippet}
@@ -156,11 +131,13 @@
           <button class="btn btn-ghost btn-xs btn-square ml-1 shrink-0 self-center" title="New query" onclick={() => topTabs.create()}>
             <i class="ph ph-plus text-sm"></i>
           </button>
-          {#if claudeCode.status?.supported && !claude.open}
-            <div class="tooltip tooltip-left ml-auto mr-1 shrink-0 self-center" data-tip="Claude ({shortcutLabel('Mod', 'L')})">
-              <button class="btn btn-ghost btn-xs btn-square" onclick={toggleClaude} data-testid="claude-toggle">
-                <i class="ph ph-sparkle text-sm text-warning"></i>
-              </button>
+          {#if !claude.open}
+            <div class="window-controls-space ml-auto flex shrink-0 self-center pr-1">
+              <div class="tooltip tooltip-left z-30" data-tip="AI Agent ({shortcutLabel('Mod', 'L')})">
+                <button class="btn btn-ghost btn-xs btn-square" onclick={toggleClaude} data-testid="claude-toggle">
+                  <i class="ph ph-robot text-base"></i>
+                </button>
+              </div>
             </div>
           {/if}
         {/snippet}
