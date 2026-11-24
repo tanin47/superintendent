@@ -110,9 +110,10 @@
     </div>
     <div class="flex shrink-0 items-center gap-1 border-t border-base-content/10 px-2 py-1">
       <button class="btn btn-ghost btn-xs min-w-0 flex-1 justify-start gap-2 font-normal" onclick={() => (showingAgents = true)} data-testid="mcp-server">
-        <i class="ph ph-robot text-base"></i>
+        <span class="flex size-4 shrink-0 items-center justify-center">
+          <span class="size-2 rounded-full {mcp.status?.running ? 'bg-success' : 'bg-base-content/30'}" data-testid="mcp-server-status"></span>
+        </span>
         <span>MCP server</span>
-        <span class="ml-auto size-1.5 rounded-full {mcp.status?.running ? 'bg-success' : 'bg-base-content/30'}"></span>
       </button>
       <div class="tooltip tooltip-top z-10 shrink-0" data-tip="Hide sidebar ({shortcutLabel('Mod', 'B')})">
         <button class="btn btn-ghost btn-xs btn-square" onclick={() => (sidebarOpen = false)} data-testid="sidebar-hide">
