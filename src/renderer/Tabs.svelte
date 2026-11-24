@@ -68,9 +68,8 @@
           tabindex="0"
           data-tab-id={tab.id}
           title={tooltip(tab.title, tab.database)}
-          class="tab min-w-22.5 max-w-50 shrink justify-start gap-1 whitespace-nowrap border-0 py-0 [--tab-radius-limit:0] {tab.id === store.activeId ? 'bg-(--tab-surface)' : ''}"
+          class="tab min-w-22.5 max-w-50 shrink justify-start gap-1 whitespace-nowrap border-0 py-0 text-xs [--tab-radius-limit:0] {tab.id === store.activeId ? 'bg-(--tab-surface)' : ''}"
           class:tab-active={tab.id === store.activeId}
-          class:text-xs={titleBar}
           class:source-database={tab.database !== null}
           style:--source-hue={findDatabase(tab.database)?.hue}
           onclick={() => (store.activeId = tab.id)}

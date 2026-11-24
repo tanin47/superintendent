@@ -218,6 +218,31 @@ describe('MCP server', () => {
         expect((await callJson(client, 'list_queries', { database: DATABASE })).map((query: { name: string }) => query.name)).not.toContain('eng_team')
     })
 
+    it('downloads a database table and a saved query to the Workspace', async () => {
+        const downloaded = await callJson(client, 'download_to_workspace', { database: DATABASE, name: 'mcp_employees' })
+        expect(downloaded.name).toBe('mcp_employees')
+        expect(downloaded.totalRows).toBe(2)
+        await expect(sidebarItem('mcp_employees')).toBeExisting()
+        expect(await callJson(client, 'list_tables')).toContain({ name: 'mcp_employees', columns: ['id', 'name', 'team'], downloadedFrom: `${DATABASE}.mcp_employees` })
+
+        const taken = await callTool(client, 'download_to_workspace', { database: DATABASE, name: 'mcp_employees' })
+        expect(taken.isError).toBe(true)
+        expect(taken.text).toContain('already has a table or query named "mcp_employees"')
+
+        await callJson(client, 'run_query', { database: DATABASE, name: 'ops_team', sql: `SELECT name FROM mcp_employees WHERE team = 'ops'`, activate: false })
+        const replaced = await callJson(client, 'download_to_workspace', { database: DATABASE, name: 'ops_team', replace_table: 'mcp_employees' })
+        expect(replaced.name).toBe('mcp_employees')
+        expect(replaced.totalRows).toBe(1)
+        const joined = await callJson(client, 'run_query', { sql: 'SELECT name FROM mcp_employees' })
+        expect(joined.rows).toEqual([['Joy']])
+
+        for (const tab of (await callJson(client, 'list_tabs')).queryTabs) await callJson(client, 'close_tab', { id: tab.id })
+        for (const tab of (await callJson(client, 'list_tabs')).resultTabs) await callJson(client, 'close_tab', { id: tab.id })
+        await callJson(client, 'delete_query', { name: joined.name })
+        await callJson(client, 'delete_query', { database: DATABASE, name: 'ops_team' })
+        await callJson(client, 'delete_table', { name: 'mcp_employees' })
+    })
+
     it('opens, moves and closes query tabs and result tabs', async () => {
         const opened = await callJson(client, 'open_query_tab', { sql: 'SELECT 42' })
         expect(opened.active).toBe(true)

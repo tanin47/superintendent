@@ -32,6 +32,7 @@ const TITLES: Record<string, string> = {
   import_csv: 'Import CSV',
   rename_table: 'Rename table',
   delete_table: 'Delete table',
+  download_to_workspace: 'Download to Workspace',
   list_queries: 'List queries',
   rename_query: 'Rename query',
   delete_query: 'Delete query',
@@ -87,6 +88,19 @@ export const MCP_TOOLS = [
     'Delete a Workspace table, and close its tabs.',
     {name: {type: 'string'}},
     ['name'],
+  ),
+  tool(
+    'download_to_workspace',
+    'Copy all rows of a saved database\'s table, or of its saved query\'s result, into the Workspace as a table, and open it in a result tab. ' +
+      'Workspace queries can then join it with other Workspace tables. To download only some rows, save a database query that selects them with run_query and download that query.',
+    {
+      database: {type: 'string', description: 'The name of a saved database from list_sources.'},
+      name: {type: 'string', description: 'The table or saved query in that database to download.'},
+      new_name: {type: 'string', description: 'The name of the new Workspace table. Defaults to name.'},
+      replace_table: {type: 'string', description: 'The name of a Workspace table to replace with the downloaded rows, instead of creating a new table.'},
+      activate: activateArg(),
+    },
+    ['database', 'name'],
   ),
   tool(
     'list_queries',
