@@ -66,7 +66,7 @@ async function saveSettings(next: Settings): Promise<void> {
 async function requireEncryption(): Promise<void> {
   const available = await safeStorage.isAsyncEncryptionAvailable();
   const weak = process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text';
-  if (!available || weak) throw new Error('AI agents need the system keychain to keep database passwords encrypted, and it isn\'t available.');
+  if (!available || weak) throw new Error('The MCP server needs the system keychain to keep database passwords encrypted, and it isn\'t available.');
 }
 
 function rejectRequest(res: http.ServerResponse, status: number, message: string): void {
@@ -184,7 +184,7 @@ async function stop(): Promise<void> {
   const server = httpServer;
   if (!server) return;
   httpServer = null;
-  rejectPendingCalls('AI agents were turned off.');
+  rejectPendingCalls('The MCP server was turned off.');
   await new Promise<void>((resolve) => {
     server.close(() => resolve());
     server.closeAllConnections();

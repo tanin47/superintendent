@@ -288,12 +288,6 @@ function findTab(args: Args): { store: TabStore; tab: Tab } {
   throw new Error(`There's no open tab with id ${id}. Call list_tabs to see the tabs.`);
 }
 
-function activateTab(args: Args): unknown {
-  const { store, tab } = findTab(args);
-  store.activate(tab.id);
-  return describeTabIn(store, tab);
-}
-
 function moveTab(args: Args): unknown {
   const { store, tab } = findTab(args);
   store.move(tab.id, wholeNumber(args, 'index'));
@@ -319,7 +313,6 @@ const TOOLS: Record<string, (args: Args) => unknown> = {
   list_tabs: listTabs,
   open_query_tab: openQueryTabTool,
   open_result_tab: openResultTab,
-  activate_tab: activateTab,
   move_tab: moveTab,
   close_tab: closeTab,
 };

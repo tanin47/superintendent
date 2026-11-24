@@ -73,7 +73,7 @@
   <div class="modal-box flex max-w-2xl flex-col gap-4">
     <h3 class="flex items-center gap-2 text-lg font-semibold">
       <i class="ph ph-robot text-xl"></i>
-      <span>AI agents</span>
+      <span>MCP server</span>
     </h3>
 
     <p class="text-sm opacity-70">
@@ -90,7 +90,7 @@
         onchange={toggle}
         data-testid="mcp-toggle"
       />
-      <span class="text-sm">Allow AI agents</span>
+      <span class="text-sm">Turn on the MCP server</span>
       {#if saving}
         <span class="loading loading-spinner loading-xs opacity-70"></span>
       {:else if mcp.status?.running}
