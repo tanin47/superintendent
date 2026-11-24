@@ -1,5 +1,5 @@
 import { $, browser, expect } from '@wdio/globals'
-import { applyFilter, clearFilter, clickCell, clickSort, clickDeleteRow, deleteRow, expectTable, exportCsv, importCsv, openInsertRow, pinnedWarning, resultTab, rowDeleteButton, setInsertMode, setInsertValue, submitInsertRow, workspaceDirty } from '../pageobjects/workspace.ts'
+import { applyFilter, clearFilter, clickCell, clickSort, clickDeleteRow, deleteRow, expectTable, exportCsv, importCsv, openInsertRow, pinnedWarning, resultTab, rowDeleteButton, setInsertMode, setInsertValue, submitInsertRow, projectDirty } from '../pageobjects/workspace.ts'
 
 const COLUMNS = ['firstname', 'last_quote_name', 'email']
 const HAR = ['Har', 'Wat', 'Har"quote"someone@yopmail.com']
@@ -67,7 +67,7 @@ describe('Workspace table', () => {
         await deleteRow(0)
         await expect($('dialog[open]')).not.toBeExisting()
         await expectTable({ columns: COLUMNS, rows: [JOY] })
-        await expect(workspaceDirty()).toBeExisting()
+        await expect(projectDirty()).toBeExisting()
 
         await deleteRow(0)
         await expect($('dialog[open]')).not.toBeExisting()
@@ -95,7 +95,7 @@ describe('Workspace table', () => {
         const ANN = ['Ann', null, 'ann@example.com']
         await expectTable({ columns: COLUMNS, rows: [ANN, HAR, JOY] })
         await expect(pinnedWarning()).toHaveText(expect.stringContaining('1 new row pinned at the top'))
-        await expect(workspaceDirty()).toBeExisting()
+        await expect(projectDirty()).toBeExisting()
 
         await pinnedWarning().$('button=Reload').click()
         await expect(pinnedWarning()).not.toBeExisting()

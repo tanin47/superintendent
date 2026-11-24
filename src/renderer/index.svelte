@@ -17,8 +17,7 @@
   import LeftPanel from './LeftPanel.svelte';
   import Tabs from './Tabs.svelte';
   import { shortcutLabel } from './shortcuts';
-  import { workspace, workspaceName } from './workspaceStore.svelte';
-  import { restoreDatabases } from './databaseStore.svelte';
+  import { startProject } from './projectFile.svelte';
   import { listenForMcpCalls } from './mcpTools';
   import { refreshMcpStatus } from './mcpStore.svelte';
   import { restorePreferences } from './preferencesStore.svelte';
@@ -37,7 +36,7 @@
   let bottomHeight = $state(Math.round(window.innerHeight * 0.7));
   let resizing = $state<'left' | 'right' | 'bottom' | null>(null);
 
-  restoreDatabases().catch((error) => console.error('Failed to load the saved databases', error));
+  startProject().catch((error) => console.error('Failed to start the project', error));
   restorePreferences().catch((error) => console.error('Failed to load the preferences', error));
   refreshMcpStatus().catch((error) => console.error('Failed to load the MCP server settings', error));
   refreshAgentStatus(claude.agent).catch((error) => console.error('Failed to check Claude Code', error));
@@ -91,10 +90,6 @@
 >
   <aside class="flex shrink-0 flex-col bg-base-200" class:hidden={!sidebarOpen} style:width="{leftWidth}px" data-testid="sidebar">
     <div class="app-drag traffic-light-space flex h-8 shrink-0 items-center gap-1.5 pr-1 pl-3">
-      <span class="min-w-0 truncate text-xs font-medium opacity-80" title={workspace.path ?? 'Not saved yet'} data-testid="titlebar-workspace-name">{workspaceName(workspace.path)}</span>
-      {#if workspace.dirty}
-        <span class="size-1.5 shrink-0 rounded-full bg-base-content opacity-60"></span>
-      {/if}
       <div class="tooltip tooltip-bottom tooltip-end z-30 ml-auto shrink-0" data-tip="Hide sidebar ({shortcutLabel('Mod', 'B')})">
         <button class="btn btn-ghost btn-xs btn-square" onclick={() => (sidebarOpen = false)} data-testid="sidebar-hide">
           <i class="ph ph-sidebar-simple text-base"></i>

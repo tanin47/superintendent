@@ -113,6 +113,7 @@ export function isSnowflakeConnection(connection: DatabaseConnection): connectio
 export type DatabaseEngine = 'postgresql' | 'sqlite' | 'mysql' | 'snowflake' | 'clickhouse'
 
 export interface SavedDatabase {
+  id: string
   name: string
   engine: DatabaseEngine
   hue: number
@@ -173,14 +174,20 @@ export interface Preferences {
   vimMode: boolean
 }
 
-export const WORKSPACE_FILE_VERSION = 1
+export const PROJECT_FILE_VERSION = 2
 
-export const WORKSPACE_EXTENSION = 'super'
+export const PROJECT_EXTENSION = 'super'
 
-export interface WorkspaceManifest {
+export interface ProjectManifest {
   version: number
+  databases?: SavedDatabase[]
   tables: {name: string, columns: string[], origin?: {database: string, name: string, downloadedAt: string}}[]
   queries: {name: string, sql: string, columns: string[]}[]
   importDelimiter?: string
   exportDelimiter?: string
+}
+
+export interface StartupProject {
+  path: string | null
+  databases: SavedDatabase[]
 }

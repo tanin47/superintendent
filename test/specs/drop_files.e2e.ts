@@ -1,8 +1,8 @@
 import { $, browser, expect } from '@wdio/globals'
 import fs from 'node:fs'
 import path from 'node:path'
-import { CSV_DIR, WORKSPACE_FILE } from '../paths.ts'
-import { expectTable, importCsv, saveWorkspace, workspaceDirty, workspaceItem, workspaceName } from '../pageobjects/workspace.ts'
+import { CSV_DIR, machineFile, projectFile } from '../paths.ts'
+import { expectTable, importCsv, projectDirty, projectName, restartFresh, saveProject, workspaceItem } from '../pageobjects/workspace.ts'
 
 const NORMAL = { columns: ['firstname', 'last_quote_name', 'email'], rows: [['Har', 'Wat', 'Har"quote"someone@yopmail.com'], ['Joy', 'something,another', 'another@yopmail.com']] }
 
@@ -37,20 +37,21 @@ async function importFromDialog(files: string[]): Promise<void> {
     await expect(dialog).not.toBeDisplayed()
 }
 
-async function savedWorkspaceCopy(): Promise<string> {
-    fs.mkdirSync(path.dirname(WORKSPACE_FILE), { recursive: true })
-    fs.rmSync(WORKSPACE_FILE, { force: true })
+async function savedProjectCopy(): Promise<string> {
+    fs.mkdirSync(path.dirname(projectFile()), { recursive: true })
+    fs.rmSync(projectFile(), { force: true })
     await importCsv('normal.csv')
-    await saveWorkspace()
-    const copy = path.join(path.dirname(WORKSPACE_FILE), `dropped-${process.env.WDIO_WORKER_ID}.super`)
-    fs.copyFileSync(WORKSPACE_FILE, copy)
+    await saveProject()
+    const copy = path.join(path.dirname(projectFile()), 'dropped.super')
+    fs.copyFileSync(projectFile(), copy)
+    fs.rmSync(machineFile(), { force: true })
     await browser.reloadSession()
     return copy
 }
 
 describe('Drop files', () => {
     afterEach(async () => {
-        await browser.reloadSession()
+        await restartFresh()
     })
 
     it('imports CSV files dropped on the window', async () => {
@@ -63,15 +64,15 @@ describe('Drop files', () => {
         await expectTable(NORMAL)
     })
 
-    it('opens a workspace dropped on the window and imports the CSV files dropped with it', async () => {
-        const workspaceFile = await savedWorkspaceCopy()
+    it('opens a project dropped on the window and imports the CSV files dropped with it', async () => {
+        const droppedFile = await savedProjectCopy()
 
-        await dropFiles([path.join(CSV_DIR, 'pipe.psv'), workspaceFile])
-        await expect(workspaceName()).toHaveText(path.basename(workspaceFile, '.super').toUpperCase())
+        await dropFiles([path.join(CSV_DIR, 'pipe.psv'), droppedFile])
+        await expect(projectName()).toHaveText(path.basename(droppedFile, '.super').toUpperCase())
         await importFromDialog(['pipe.psv'])
 
         await expect(workspaceItem('normal')).toBeDisplayed()
         await expect(workspaceItem('pipe')).toBeDisplayed()
-        await expect(workspaceDirty()).toBeDisplayed()
+        await expect(projectDirty()).toBeDisplayed()
     })
 })

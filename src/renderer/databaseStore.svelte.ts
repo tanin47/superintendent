@@ -4,7 +4,7 @@ import { getRandomName } from '../database/randomName';
 import { queries } from './queryStore.svelte';
 import { csvTables, saveCsvTable } from './tableStore.svelte';
 import { bottomTabs, topTabs } from './tabStore.svelte';
-import { markDirty } from './workspaceStore.svelte';
+import { markDirty } from './projectStore.svelte';
 
 export type { DatabaseEngine };
 
@@ -44,12 +44,14 @@ export type ColumnSpec = { name: string; tpe: ColumnType };
 export type DatabaseTable = { name: string; columns: ColumnSpec[]; rowCount: number; source?: { schema: string; name: string } };
 export type DatabaseQuery = { name: string; sql: string; columns: ColumnSpec[] };
 export type Database = {
+  id: string;
   name: string;
   engine: DatabaseEngine;
   hue: number;
   tables: DatabaseTable[];
   queries: DatabaseQuery[];
   connection?: DatabaseConnection;
+  error?: string;
 };
 
 export const DATABASE_HUES = [250, 25, 150, 195, 340];
@@ -216,8 +218,9 @@ export async function addDatabase(config: ConnectionConfig): Promise<void> {
   const connection = toConnection(config);
   const tables = toDatabaseTables(await loadTables(connection), connection);
   if (findDatabase(config.name)) throw new Error(`A database named "${config.name}" already exists.`);
-  databases.push({ name: config.name, engine: config.engine, hue: config.hue, tables, queries: [], connection });
-  persistDatabases();
+  const db: Database = { id: crypto.randomUUID(), name: config.name, engine: config.engine, hue: config.hue, tables, queries: [], connection };
+  databases.push(db);
+  persistDatabase(db);
 }
 
 export function toConnectionConfig(db: Database): ConnectionConfig {
@@ -261,11 +264,9 @@ export async function updateDatabase(name: string, config: ConnectionConfig): Pr
   db.connection = connection;
   db.hue = config.hue;
   db.tables = tables;
-  if (config.name === name) {
-    persistDatabases();
-  } else {
-    renameDatabase(name, config.name);
-  }
+  db.error = undefined;
+  renameDatabase(name, config.name);
+  persistDatabase(db);
 }
 
 function requireAvailableName(name: string, current: string | null): void {
@@ -293,61 +294,61 @@ function renameDatabase(from: string, to: string): void {
   for (const tab of [...topTabs.tabs, ...bottomTabs.tabs]) {
     if (tab.database === from) tab.database = to;
   }
-  const downloaded = csvTables.filter((table) => table.origin?.database === from);
-  for (const table of downloaded) table.origin!.database = to;
-  if (downloaded.length > 0) markDirty();
-  persistDatabases();
+  for (const table of csvTables) {
+    if (table.origin?.database === from) table.origin.database = to;
+  }
+  markDirty();
 }
 
 export function disconnectDatabase(name: string): void {
   const index = databases.findIndex((database) => database.name === name);
   if (index === -1) return;
   databases.splice(index, 1);
-  persistDatabases();
+  markDirty();
 }
 
 export function setDatabaseHue(name: string, hue: number): void {
   const db = findDatabase(name);
   if (!db) return;
   db.hue = hue;
-  persistDatabases();
+  markDirty();
 }
 
 export async function refreshDatabase(name: string): Promise<void> {
   const db = findDatabase(name);
   if (!db?.connection) return delay(600);
   const connection = $state.snapshot(db.connection);
-  db.tables = toDatabaseTables(await loadTables(connection), connection);
+  try {
+    db.tables = toDatabaseTables(await loadTables(connection), connection);
+    db.error = undefined;
+  } catch (error) {
+    db.error = error instanceof Error ? error.message : String(error);
+    throw error;
+  }
 }
 
-let restoring: Promise<void> = Promise.resolve();
+export function savedDatabases(): SavedDatabase[] {
+  return databases
+    .filter((database) => database.connection)
+    .map((database) => ({ id: database.id, name: database.name, engine: database.engine, hue: database.hue, connection: $state.snapshot(database.connection!) }));
+}
 
-export function restoreDatabases(): Promise<void> {
-  restoring = (async () => {
-    const saved = await window.electron.loadDatabases();
-    for (const { name, engine, hue, connection } of saved) {
-      if (findDatabase(name)) continue;
-      databases.push({ name, engine, hue, tables: [], queries: [], connection });
-      refreshDatabase(name).catch((error) => console.error(`Failed to load the tables of ${name}`, error));
+export function replaceDatabases(saved: SavedDatabase[]): void {
+  for (const map of [remoteSources, mockData]) {
+    for (const key of [...map.keys()]) {
+      if (!key.startsWith('\u0000')) map.delete(key);
     }
-  })();
-  return restoring;
+  }
+  databases.splice(0, databases.length, ...saved.map(({ id, name, engine, hue, connection }) => ({ id, name, engine, hue, tables: [], queries: [], connection })));
+  for (const { name } of saved) {
+    refreshDatabase(name).catch((error) => console.error(`Failed to load the tables of ${name}`, error));
+  }
 }
 
-export function databasesRestored(): Promise<void> {
-  return restoring.catch(() => undefined);
-}
-
-function persistDatabases(): void {
-  restoring
-    .catch(() => undefined)
-    .then(() => {
-      const saved: SavedDatabase[] = databases
-        .filter((database) => database.connection)
-        .map((database) => ({ name: database.name, engine: database.engine, hue: database.hue, connection: $state.snapshot(database.connection!) }));
-      return window.electron.saveDatabases(saved);
-    })
-    .catch((error) => console.error('Failed to save the databases', error));
+function persistDatabase(db: Database): void {
+  const saved = savedDatabases().filter((database) => database.id === db.id);
+  window.electron.storeDatabaseSecrets(saved).catch((error) => console.error('Failed to save the database password', error));
+  markDirty();
 }
 
 function delay(ms: number, signal?: AbortSignal): Promise<void> {

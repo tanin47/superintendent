@@ -13,8 +13,9 @@ import {
     runQuery,
     setInsertValue,
     submitInsertRow,
+    restartFresh,
 } from '../pageobjects/workspace.ts'
-import { chooseQuerySource, openDatabaseTable, restartWithoutDatabases } from '../pageobjects/postgres.ts'
+import { chooseQuerySource, openDatabaseTable } from '../pageobjects/postgres.ts'
 import { addSqlite, querySqlite, seedSqlite } from '../pageobjects/sqlite.ts'
 
 const DATABASE = 'test_sqlite'
@@ -40,7 +41,7 @@ describe('SQLite', () => {
     })
 
     afterEach(async () => {
-        await restartWithoutDatabases()
+        await restartFresh()
     })
 
     it('sorts and filters a table', async () => {

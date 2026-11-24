@@ -1,6 +1,6 @@
 import type { Preferences } from '../common/types';
 import { CSV_DELIMITERS } from '../common/csv';
-import { markDirty, workspace } from './workspaceStore.svelte';
+import { markDirty, project } from './projectStore.svelte';
 
 export type DelimiterKind = 'importDelimiter' | 'exportDelimiter';
 
@@ -30,12 +30,12 @@ export function setVimMode(enabled: boolean): void {
 }
 
 export function preferredDelimiter(kind: DelimiterKind): string {
-  return workspace[kind] ?? preferences[kind] ?? DEFAULT_DELIMITER;
+  return project[kind] ?? preferences[kind] ?? DEFAULT_DELIMITER;
 }
 
 export function rememberDelimiter(kind: DelimiterKind, delimiter: string): void {
-  if (workspace[kind] !== delimiter) {
-    workspace[kind] = delimiter;
+  if (project[kind] !== delimiter) {
+    project[kind] = delimiter;
     markDirty();
   }
   preferences[kind] = delimiter;

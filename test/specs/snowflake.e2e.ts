@@ -9,8 +9,9 @@ import {
     queryTab,
     resultTab,
     runQuery,
+    restartFresh,
 } from '../pageobjects/workspace.ts'
-import { chooseQuerySource, openDatabaseTable, restartWithoutDatabases } from '../pageobjects/postgres.ts'
+import { chooseQuerySource, openDatabaseTable } from '../pageobjects/postgres.ts'
 import { addSnowflake, seedSnowflake, writeKeyPair } from '../pageobjects/snowflake.ts'
 
 const DATABASE = 'test_sf'
@@ -41,7 +42,7 @@ describe('Snowflake', () => {
     })
 
     afterEach(async () => {
-        await restartWithoutDatabases()
+        await restartFresh()
     })
 
     it('says editing is not supported', async () => {
@@ -142,7 +143,7 @@ describe('Snowflake connection', () => {
     })
 
     afterEach(async () => {
-        await restartWithoutDatabases()
+        await restartFresh()
     })
 
     it('explains when the access token is wrong', async () => {

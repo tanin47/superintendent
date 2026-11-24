@@ -12,7 +12,7 @@ import TransferDialog from "../TransferDialog.svelte";
 import CopyDialog from "../CopyDialog.svelte";
 import SourceChip from "../SourceChip.svelte";
 import {deleteStoreRow, ENGINES, findDatabase, insertStoreRow, isDatabaseTable, isMockResult, loadMoreStoreResult, requeryStoreResult, updateStoreCell} from "../databaseStore.svelte";
-import {markDirty} from "../workspaceStore.svelte";
+import {markDirty} from "../projectStore.svelte";
 
 export let result: QueryResult
 export let database: string | null = null

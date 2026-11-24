@@ -1,6 +1,6 @@
 import { $, $$, expect } from '@wdio/globals'
-import { applyFilter, clearFilter, clickCell, clickSort, deleteRow, expectTable, exportCsv, openFilter, insertModes, openInsertRow, pinnedWarning, resultTab, setInsertMode, setInsertValue, submitInsertRow } from '../pageobjects/workspace.ts'
-import { addPostgres, restartWithoutDatabases, openDatabaseTable, withPostgres } from '../pageobjects/postgres.ts'
+import { applyFilter, clearFilter, clickCell, clickSort, deleteRow, expectTable, exportCsv, openFilter, insertModes, openInsertRow, pinnedWarning, resultTab, setInsertMode, setInsertValue, submitInsertRow, restartFresh } from '../pageobjects/workspace.ts'
+import { addPostgres, openDatabaseTable, withPostgres } from '../pageobjects/postgres.ts'
 
 const DATABASE = 'test_pg'
 const COLUMNS = ['id', 'name', 'email']
@@ -28,7 +28,7 @@ describe('PostgreSQL table', () => {
     })
 
     afterEach(async () => {
-        await restartWithoutDatabases()
+        await restartFresh()
     })
 
     afterAll(async () => {

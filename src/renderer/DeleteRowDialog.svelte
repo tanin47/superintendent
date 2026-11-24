@@ -66,7 +66,7 @@
 
     <p class="text-sm">
       {#if database === null}
-        This deletes row {rowNumber.toLocaleString()} from <span class="font-mono">{table}</span>. The Workspace file keeps it until you save it.
+        This deletes row {rowNumber.toLocaleString()} from <span class="font-mono">{table}</span>. The project file keeps it until you save it.
       {:else}
         This deletes row {rowNumber.toLocaleString()} from <span class="font-mono">{table}</span> on {database} right away. It can't be undone.
       {/if}

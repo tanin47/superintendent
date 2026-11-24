@@ -1,7 +1,8 @@
 import {app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, shell, type MenuItemConstructorOptions} from 'electron';
+import {existsSync} from 'node:fs';
 import * as path from 'node:path';
 import {DatabaseApi} from "./databaseApi";
-import {accessBookmark, loadDatabases, saveDatabases} from "./savedDatabases";
+import {accessBookmark, fillDatabaseSecrets, loadLastProject, loadLegacyDatabases, saveLastProject, storeDatabaseSecrets, stripDatabaseSecrets} from "./machineStore";
 import {loadPreferences, savePreferences} from "./preferences";
 import {initializeMcpServer} from "./mcpServer";
 import {initializeAgents} from "./agentBackend";
@@ -9,8 +10,8 @@ import {claudeCodeBackend} from "./claudeCode";
 import {codexBackend} from "./codex";
 import type {CsvImportOptions} from "../common/csv";
 import type {MenuCommand} from "../preload";
-import type {CopySelection, CsvExportSource, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResultType, QueryRowId, Preferences, SavedDatabase, Sort, SqliteConnectionConfig, WorkspaceManifest} from "../common/types";
-import {WORKSPACE_EXTENSION} from "../common/types";
+import type {CopySelection, CsvExportSource, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResultType, QueryRowId, Preferences, ProjectManifest, SavedDatabase, Sort, SqliteConnectionConfig, StartupProject} from "../common/types";
+import {PROJECT_EXTENSION} from "../common/types";
 
 // Injected by @electron-forge/plugin-webpack, named after the "main_window" entry point
 declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
@@ -68,7 +69,11 @@ ipcMain.on('get-preload-path', (e) => {
   e.returnValue = MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY;
 });
 
-const WORKSPACE_FILTERS = [{name: 'Super workspace', extensions: [WORKSPACE_EXTENSION]}];
+const PROJECT_FILTERS = [{name: 'Superintendent project', extensions: [PROJECT_EXTENSION]}];
+
+function isProjectFile(filePath: string): boolean {
+  return filePath.toLowerCase().endsWith(`.${PROJECT_EXTENSION}`);
+}
 
 const openedPaths: string[] = [];
 let openedPathsReceiver: Electron.WebContents | null = null;
@@ -134,10 +139,10 @@ function buildMenu(): Menu {
     {
       label: 'File',
       submenu: [
-        {label: 'Open Workspace…', accelerator: 'CmdOrCtrl+O', click: () => sendMenuCommand('open')},
+        {label: 'Open Project…', accelerator: 'CmdOrCtrl+O', click: () => sendMenuCommand('open')},
         {type: 'separator'},
-        {label: 'Save Workspace', accelerator: 'CmdOrCtrl+S', click: () => sendMenuCommand('save')},
-        {label: 'Save Workspace As…', accelerator: 'CmdOrCtrl+Shift+S', click: () => sendMenuCommand('save-as')},
+        {label: 'Save Project', accelerator: 'CmdOrCtrl+S', click: () => sendMenuCommand('save')},
+        {label: 'Save Project As…', accelerator: 'CmdOrCtrl+Shift+S', click: () => sendMenuCommand('save-as')},
         {type: 'separator'},
         {label: 'Import CSV…', accelerator: 'CmdOrCtrl+P', click: () => sendMenuCommand('import-csv')},
         {type: 'separator'},
@@ -219,41 +224,57 @@ app.whenReady().then(() => {
     });
     await clipboard.write([new ClipboardItem({'text/plain': content.text, 'text/html': content.html})]);
   });
-  ipcMain.handle('choose-workspace-save-path', async (event, name: string) => {
-    // End-to-end tests can't drive the native file dialogs, so they pass the workspace file to use instead.
-    const e2eWorkspaceFile = app.commandLine.getSwitchValue('e2e-workspace-file');
-    if (e2eWorkspaceFile) return e2eWorkspaceFile;
+  ipcMain.handle('choose-project-save-path', async (event, name: string) => {
+    // End-to-end tests can't drive the native file dialogs, so they pass the project file to use instead.
+    const e2eProjectFile = app.commandLine.getSwitchValue('e2e-project-file');
+    if (e2eProjectFile) return e2eProjectFile;
     const window = BrowserWindow.fromWebContents(event.sender);
     const options = {
-      defaultPath: path.join(app.getPath('documents'), `${name}.${WORKSPACE_EXTENSION}`),
-      filters: WORKSPACE_FILTERS,
+      defaultPath: path.join(app.getPath('documents'), `${name}.${PROJECT_EXTENSION}`),
+      filters: PROJECT_FILTERS,
     };
     const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
     return result.canceled || !result.filePath ? null : result.filePath;
   });
-  ipcMain.handle('choose-workspace-open-path', async (event) => {
-    const e2eWorkspaceFile = app.commandLine.getSwitchValue('e2e-workspace-file');
-    if (e2eWorkspaceFile) return e2eWorkspaceFile;
+  ipcMain.handle('choose-project-open-path', async (event) => {
+    const e2eProjectFile = app.commandLine.getSwitchValue('e2e-project-file');
+    if (e2eProjectFile) return e2eProjectFile;
     const window = BrowserWindow.fromWebContents(event.sender);
-    const options: Electron.OpenDialogOptions = {properties: ['openFile'], filters: WORKSPACE_FILTERS};
+    const options: Electron.OpenDialogOptions = {properties: ['openFile'], filters: PROJECT_FILTERS};
     const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
     return result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0];
   });
   ipcMain.handle('choose-sqlite-file', (event) => chooseSqliteFile(BrowserWindow.fromWebContents(event.sender)));
-  ipcMain.handle('save-workspace', (_event, filePath: string, manifest: WorkspaceManifest) => databaseApi.saveWorkspace(filePath, manifest));
-  ipcMain.handle('load-workspace', (_event, filePath: string) => databaseApi.loadWorkspace(filePath));
-  ipcMain.on('set-workspace-state', (event, filePath: string | null, dirty: boolean) => {
+  ipcMain.handle('save-project', async (_event, filePath: string, manifest: ProjectManifest) => {
+    const databases = manifest.databases ?? [];
+    await storeDatabaseSecrets(databases);
+    await databaseApi.saveProject(filePath, {...manifest, databases: databases.map(stripDatabaseSecrets)});
+    await saveLastProject(filePath);
+  });
+  ipcMain.handle('load-project', async (_event, filePath: string) => {
+    const manifest = await databaseApi.loadProject(filePath);
+    const databases = await fillDatabaseSecrets(manifest.databases ?? []);
+    await saveLastProject(filePath);
+    return {...manifest, databases};
+  });
+  ipcMain.handle('load-startup-project', async (): Promise<StartupProject> => {
+    // A project opened from Finder at launch arrives as an open-file event and replaces the last project.
+    if (openedPaths.some(isProjectFile)) return {path: null, databases: []};
+    const lastProject = await loadLastProject();
+    if (lastProject !== null && existsSync(lastProject)) return {path: lastProject, databases: []};
+    return {path: null, databases: await loadLegacyDatabases()};
+  });
+  ipcMain.handle('store-database-secrets', (_event, databases: SavedDatabase[]) => storeDatabaseSecrets(databases));
+  ipcMain.on('set-project-state', (event, filePath: string | null, dirty: boolean) => {
     const window = BrowserWindow.fromWebContents(event.sender);
     if (!window) return;
-    const name = filePath ? path.basename(filePath) : 'Workspace';
+    const name = filePath ? path.basename(filePath) : 'Untitled';
     const unsaved = dirty && process.platform !== 'darwin' ? '• ' : '';
     window.setTitle(`${unsaved}${name} — Superintendent`);
     if (process.platform === 'darwin') window.setDocumentEdited(dirty);
   });
   ipcMain.handle('show-item-in-folder', (_event, filePath: string) => shell.showItemInFolder(filePath));
   ipcMain.handle('cancel-job', (_event, jobId: string) => databaseApi.cancelJob(jobId));
-  ipcMain.handle('load-databases', () => loadDatabases());
-  ipcMain.handle('save-databases', (_event, databases: SavedDatabase[]) => saveDatabases(databases));
   ipcMain.handle('load-preferences', () => loadPreferences());
   ipcMain.handle('save-preferences', (_event, preferences: Preferences) => savePreferences(preferences));
   ipcMain.handle('database-load-tables', (_event, connection: DatabaseConnection) => databaseApi.databaseLoadTables(connection));

@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'ele
 import type { CsvImportOptions } from './common/csv';
 import type { McpStatus } from './common/mcp';
 import type { Agent, AgentChatEvent, AgentChatOptions, AgentModel, AgentStatus, AgentUsage } from './common/agent';
-import type {CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, SqliteConnectionConfig, DatabaseSource, TableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, WorkspaceManifest} from "./common/types";
+import type {CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, SqliteConnectionConfig, DatabaseSource, TableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, ProjectManifest, StartupProject} from "./common/types";
 
 export type MenuCommand = 'open' | 'save' | 'save-as' | 'import-csv' | 'toggle-claude' | 'toggle-sidebar';
 
@@ -31,8 +31,7 @@ const electron = {
     ipcRenderer.invoke('query-table', table, type, filters, sorts),
   loadMore: (table: string, filters: Filter[], sorts: Sort[], offset: number): Promise<QueryRow[]> =>
     ipcRenderer.invoke('load-more', table, filters, sorts, offset),
-  loadDatabases: (): Promise<SavedDatabase[]> => ipcRenderer.invoke('load-databases'),
-  saveDatabases: (databases: SavedDatabase[]): Promise<void> => ipcRenderer.invoke('save-databases', databases),
+  storeDatabaseSecrets: (databases: SavedDatabase[]): Promise<void> => ipcRenderer.invoke('store-database-secrets', databases),
   loadPreferences: (): Promise<Preferences> => ipcRenderer.invoke('load-preferences'),
   savePreferences: (preferences: Preferences): Promise<void> => ipcRenderer.invoke('save-preferences', preferences),
   databaseLoadTables: (connection: DatabaseConnection): Promise<DatabaseTableInfo[]> =>
@@ -55,12 +54,13 @@ const electron = {
   copyCells: (jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], selection: CopySelection): Promise<void> =>
     ipcRenderer.invoke('copy-cells', jobId, source, filters, sorts, selection),
   showItemInFolder: (path: string): Promise<void> => ipcRenderer.invoke('show-item-in-folder', path),
-  chooseWorkspaceSavePath: (name: string): Promise<string | null> => ipcRenderer.invoke('choose-workspace-save-path', name),
-  chooseWorkspaceOpenPath: (): Promise<string | null> => ipcRenderer.invoke('choose-workspace-open-path'),
+  chooseProjectSavePath: (name: string): Promise<string | null> => ipcRenderer.invoke('choose-project-save-path', name),
+  chooseProjectOpenPath: (): Promise<string | null> => ipcRenderer.invoke('choose-project-open-path'),
   chooseSqliteFile: (): Promise<SqliteConnectionConfig | null> => ipcRenderer.invoke('choose-sqlite-file'),
-  saveWorkspace: (path: string, manifest: WorkspaceManifest): Promise<void> => ipcRenderer.invoke('save-workspace', path, manifest),
-  loadWorkspace: (path: string): Promise<WorkspaceManifest> => ipcRenderer.invoke('load-workspace', path),
-  setWorkspaceState: (path: string | null, dirty: boolean): void => ipcRenderer.send('set-workspace-state', path, dirty),
+  saveProject: (path: string, manifest: ProjectManifest): Promise<void> => ipcRenderer.invoke('save-project', path, manifest),
+  loadProject: (path: string): Promise<ProjectManifest> => ipcRenderer.invoke('load-project', path),
+  loadStartupProject: (): Promise<StartupProject> => ipcRenderer.invoke('load-startup-project'),
+  setProjectState: (path: string | null, dirty: boolean): void => ipcRenderer.send('set-project-state', path, dirty),
   onMenuCommand: (callback: (command: MenuCommand) => void): (() => void) => {
     const listener = (_event: IpcRendererEvent, command: MenuCommand): void => callback(command);
     ipcRenderer.on('menu-command', listener);

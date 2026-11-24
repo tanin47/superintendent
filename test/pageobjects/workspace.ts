@@ -2,7 +2,7 @@ import { $, $$, browser, expect } from '@wdio/globals'
 import { Key } from 'webdriverio'
 import path from 'node:path'
 import fs from 'node:fs'
-import { CSV_DIR, exportDir } from '../paths.ts'
+import { CSV_DIR, databasesFile, exportDir, machineFile, projectFile } from '../paths.ts'
 
 export type ImportOptions = { delimiter?: string; withHeader?: boolean }
 export type Table = { columns: string[]; rows: (string | null)[][] }
@@ -190,21 +190,27 @@ export async function exportCsv(name: string, view: string, rows: number, delimi
     return fs.readFileSync(exportPath, 'utf8')
 }
 
-export function workspaceName() {
-    return $('[data-testid="workspace-name"]')
+export function projectName() {
+    return $('[data-testid="project-name"]')
 }
 
-export function workspaceDirty() {
-    return $('[data-testid="workspace-dirty"]')
+export function projectDirty() {
+    return $('[data-testid="project-dirty"]')
 }
 
-export async function saveWorkspace(): Promise<void> {
-    await $('aside [data-tip^="Save workspace"] button').click()
-    await expect(workspaceDirty()).not.toBeExisting()
+export async function saveProject(): Promise<void> {
+    await $('aside [data-tip^="Save project"] button').click()
+    await expect(projectDirty()).not.toBeExisting()
 }
 
-export async function clickOpenWorkspace(): Promise<void> {
-    await $('aside [data-tip^="Open workspace"] button').click()
+export async function clickOpenProject(): Promise<void> {
+    await $('aside [data-tip^="Open project"] button').click()
+}
+
+// Starts the app as if on a new computer: no last project, no saved passwords and no databases from before projects.
+export async function restartFresh(): Promise<void> {
+    for (const file of [machineFile(), projectFile(), databasesFile()]) fs.rmSync(file, { force: true })
+    await browser.reloadSession()
 }
 
 export function workspaceItem(name: string) {

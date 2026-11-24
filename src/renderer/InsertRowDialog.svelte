@@ -96,7 +96,7 @@
 
     <p class="text-sm opacity-70">
       {#if database === null}
-        The Workspace file keeps the table without this row until you save it.
+        The project file keeps the table without this row until you save it.
       {:else}
         This adds the row to {database} right away.
       {/if}
