@@ -1,7 +1,7 @@
 import { $, browser, expect } from '@wdio/globals'
 import { Key } from 'webdriverio'
-import { applyFilter, clickCell, clickSort, copySelection, expectTable, importCsv, readClipboard, resultTab, runQuery } from '../pageobjects/workspace.ts'
-import { addPostgres, chooseQuerySource, openDatabaseTable, restartWithoutDatabases, withPostgres } from '../pageobjects/postgres.ts'
+import { applyFilter, clickCell, clickSort, copySelection, expectTable, importCsv, readClipboard, resultTab, runQuery, restartFresh } from '../pageobjects/workspace.ts'
+import { addPostgres, chooseQuerySource, openDatabaseTable, withPostgres } from '../pageobjects/postgres.ts'
 
 const MOD = process.platform === 'darwin' ? Key.Command : Key.Ctrl
 const DATABASE = 'test_pg'
@@ -108,7 +108,7 @@ describe('Copy', () => {
         })
 
         afterEach(async () => {
-            await restartWithoutDatabases()
+            await restartFresh()
         })
 
         afterAll(async () => {

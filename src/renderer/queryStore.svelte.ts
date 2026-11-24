@@ -1,4 +1,4 @@
-import { markDirty } from './workspaceStore.svelte';
+import { markDirty } from './projectStore.svelte';
 
 export type SavedQuery = { name: string; sql: string; columns: string[] };
 

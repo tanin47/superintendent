@@ -9,8 +9,9 @@ import {
     queryTab,
     resultTab,
     runQuery,
+    restartFresh,
 } from '../pageobjects/workspace.ts'
-import { chooseQuerySource, openDatabaseTable, restartWithoutDatabases } from '../pageobjects/postgres.ts'
+import { chooseQuerySource, openDatabaseTable } from '../pageobjects/postgres.ts'
 import { addClickhouse, runClickhouse, seedClickhouse } from '../pageobjects/clickhouse.ts'
 
 const DATABASE = 'test_ch'
@@ -39,7 +40,7 @@ describe('ClickHouse', () => {
     })
 
     afterEach(async () => {
-        await restartWithoutDatabases()
+        await restartFresh()
     })
 
     afterAll(async () => {
@@ -131,7 +132,7 @@ describe('ClickHouse', () => {
 
 describe('ClickHouse connection', () => {
     afterEach(async () => {
-        await restartWithoutDatabases()
+        await restartFresh()
     })
 
     it('explains when the password is wrong', async () => {

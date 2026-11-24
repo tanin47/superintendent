@@ -5,7 +5,7 @@
 .DS_Store
 .wdio/session/
 .wdio/exports/
-.wdio/workspaces/
+.wdio/projects/
 .wdio/databases/
 .wdio/sqlite/
 .wdio/snowflake/

@@ -1,7 +1,5 @@
-import fs from 'node:fs'
-import { $, browser, expect } from '@wdio/globals'
+import { $, expect } from '@wdio/globals'
 import pg from 'pg'
-import { databasesFile } from '../paths.ts'
 import { queryTab } from './workspace.ts'
 
 export const CONNECTION = {
@@ -20,11 +18,6 @@ export async function withPostgres<T>(action: (client: pg.Client) => Promise<T>)
     } finally {
         await client.end()
     }
-}
-
-export async function restartWithoutDatabases(): Promise<void> {
-    fs.rmSync(databasesFile(), { force: true })
-    await browser.reloadSession()
 }
 
 export function field(label: string) {

@@ -2,7 +2,7 @@ import {MessageChannelMain, MessagePortMain, utilityProcess, UtilityProcess} fro
 import * as path from 'node:path';
 import type {CsvImportOptions} from '../common/csv';
 import {redactSecrets} from '../common/redact';
-import type {ClipboardContent, CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, WorkspaceManifest} from "../common/types";
+import type {ClipboardContent, CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, ProjectManifest} from "../common/types";
 
 type Pending = { resolve: (value: any) => void; reject: (reason: Error) => void; onProgress?: (done: number) => void }
 
@@ -141,12 +141,12 @@ export class DatabaseApi {
     return await this.makeRequest('copyCells', {jobId, source, filters, sorts, selection}, null, onProgress)
   }
 
-  async saveWorkspace(path: string, manifest: WorkspaceManifest): Promise<void> {
-    await this.makeRequest('saveWorkspace', {path, manifest})
+  async saveProject(path: string, manifest: ProjectManifest): Promise<void> {
+    await this.makeRequest('saveProject', {path, manifest})
   }
 
-  async loadWorkspace(path: string): Promise<WorkspaceManifest> {
-    return await this.makeRequest('loadWorkspace', {path})
+  async loadProject(path: string): Promise<ProjectManifest> {
+    return await this.makeRequest('loadProject', {path})
   }
 
   async cancelJob(jobId: string): Promise<void> {

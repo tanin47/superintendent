@@ -1,8 +1,6 @@
-import fs from 'node:fs'
 import { $, browser, expect } from '@wdio/globals'
-import { clickSort, expectTable } from '../pageobjects/workspace.ts'
-import { addPostgres, databaseItem, editConnection, field, openDatabaseTable, restartWithoutDatabases, withPostgres } from '../pageobjects/postgres.ts'
-import { databasesFile } from '../paths.ts'
+import { clickSort, expectTable, restartFresh, saveProject } from '../pageobjects/workspace.ts'
+import { addPostgres, databaseItem, editConnection, field, openDatabaseTable, withPostgres } from '../pageobjects/postgres.ts'
 
 const DATABASE = 'rename_pg'
 const RENAMED = 'renamed_pg'
@@ -25,7 +23,7 @@ describe('Rename database', () => {
     })
 
     afterEach(async () => {
-        await restartWithoutDatabases()
+        await restartFresh()
     })
 
     afterAll(async () => {
@@ -49,7 +47,7 @@ describe('Rename database', () => {
         await clickSort('name')
         await expectTable({ columns: COLUMNS, rows: [TOM, REX] })
 
-        await browser.waitUntil(() => fs.readFileSync(databasesFile(), 'utf8').includes(RENAMED))
+        await saveProject()
         await browser.reloadSession()
         await expect(databaseItem(RENAMED)).toBeDisplayed()
         await expect(databaseItem(DATABASE)).not.toBeExisting()

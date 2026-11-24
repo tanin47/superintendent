@@ -1,4 +1,4 @@
-import { markDirty } from './workspaceStore.svelte';
+import { markDirty } from './projectStore.svelte';
 
 export type TableOrigin = { database: string; name: string; downloadedAt: Date };
 export type CsvTable = { name: string; columns: string[]; origin?: TableOrigin };

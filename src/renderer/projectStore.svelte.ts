@@ -1,6 +1,6 @@
-import { WORKSPACE_EXTENSION } from '../common/types';
+import { PROJECT_EXTENSION } from '../common/types';
 
-export const workspace = $state<{
+export const project = $state<{
   path: string | null;
   dirty: boolean;
   changes: number;
@@ -15,13 +15,13 @@ export const workspace = $state<{
 });
 
 export function markDirty(): void {
-  workspace.dirty = true;
-  workspace.changes++;
+  project.dirty = true;
+  project.changes++;
 }
 
-export function workspaceName(path: string | null): string {
-  if (path === null) return 'Workspace';
+export function projectName(path: string | null): string {
+  if (path === null) return 'Untitled';
   const base = path.split(/[\\/]/).pop() ?? path;
-  const extension = `.${WORKSPACE_EXTENSION}`;
+  const extension = `.${PROJECT_EXTENSION}`;
   return base.endsWith(extension) ? base.slice(0, -extension.length) : base;
 }

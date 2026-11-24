@@ -8,8 +8,7 @@ import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/st
 import {CallToolRequestSchema, ListToolsRequestSchema} from '@modelcontextprotocol/sdk/types.js';
 import {MCP_DEFAULT_PORT, MCP_TOOLS, type McpStatus} from '../common/mcp';
 import {redactSecrets} from '../common/redact';
-import {isSqliteConnection} from '../common/types';
-import {loadDatabases} from './savedDatabases';
+import {allSecretValues} from './machineStore';
 
 type Settings = {enabled: boolean, token: string};
 
@@ -84,20 +83,9 @@ function isAuthorized(header: string | undefined): boolean {
   return [external, chatToken].some((token) => token !== null && matchesToken(header, token));
 }
 
-async function secretValues(): Promise<string[]> {
-  const databases = await loadDatabases();
-  return databases.flatMap(({connection}) => {
-    if (isSqliteConnection(connection)) return [];
-    const values = 'kind' in connection && connection.kind === 'snowflake'
-      ? [connection.token, connection.privateKey, connection.passphrase]
-      : [connection.password];
-    return values.filter((value) => value !== '');
-  });
-}
-
 async function scrub(message: string): Promise<string> {
   let scrubbed = message;
-  for (const secret of await secretValues()) scrubbed = scrubbed.replaceAll(secret, '••••');
+  for (const secret of await allSecretValues()) scrubbed = scrubbed.replaceAll(secret, '••••');
   return scrubbed;
 }
 

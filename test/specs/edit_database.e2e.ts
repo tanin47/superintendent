@@ -1,8 +1,6 @@
-import fs from 'node:fs'
 import { $, browser, expect } from '@wdio/globals'
-import { expectTable } from '../pageobjects/workspace.ts'
-import { addPostgres, CONNECTION, editConnection, field, openDatabaseTable, restartWithoutDatabases, withPostgres } from '../pageobjects/postgres.ts'
-import { databasesFile } from '../paths.ts'
+import { expectTable, restartFresh, saveProject } from '../pageobjects/workspace.ts'
+import { addPostgres, CONNECTION, editConnection, field, openDatabaseTable, withPostgres } from '../pageobjects/postgres.ts'
 
 const DATABASE = 'edit_pg'
 
@@ -21,7 +19,7 @@ describe('Edit database connection', () => {
     })
 
     afterEach(async () => {
-        await restartWithoutDatabases()
+        await restartFresh()
     })
 
     afterAll(async () => {
@@ -58,7 +56,7 @@ describe('Edit database connection', () => {
         await field('SSL').$('select').selectByVisibleText('Prefer')
         await dialog().$('button=Save').click()
         await expect(dialog()).not.toBeExisting()
-        await browser.waitUntil(() => fs.readFileSync(databasesFile(), 'utf8').includes('"ssl": "prefer"'))
+        await saveProject()
 
         await browser.reloadSession()
 

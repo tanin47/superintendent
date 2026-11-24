@@ -5,7 +5,7 @@ import {redactSecrets} from "../common/redact";
 import * as fs from "node:fs";
 import {Parser} from "csv-parse";
 import {getRandomName} from "./randomName";
-import {ClipboardContent, ColumnType, CopySelection, CsvExportResult, CsvExportSource, Filter, FilterOp, InsertValues, DatabaseConnection, DatabaseSource, QueryColumn, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, WORKSPACE_FILE_VERSION, WorkspaceManifest} from "../common/types";
+import {ClipboardContent, ColumnType, CopySelection, CsvExportResult, CsvExportSource, Filter, FilterOp, InsertValues, DatabaseConnection, DatabaseSource, QueryColumn, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, PROJECT_FILE_VERSION, ProjectManifest} from "../common/types";
 import * as path from "node:path";
 import * as os from "node:os";
 import * as remote from "./remote";
@@ -90,11 +90,11 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
     case 'copyCells':
       await reply(data.id, () => copyCells(data.id, data.params))
       break
-    case 'saveWorkspace':
-      await reply(data.id, () => saveWorkspace(data.params))
+    case 'saveProject':
+      await reply(data.id, () => saveProject(data.params))
       break
-    case 'loadWorkspace':
-      await reply(data.id, () => loadWorkspace(data.params))
+    case 'loadProject':
+      await reply(data.id, () => loadProject(data.params))
       break
     case 'cancelJob':
       await reply(data.id, async () => { jobs.get(data.params.jobId)?.abort(); return null })
@@ -182,7 +182,7 @@ const MAX_ROW_LOAD_MORE = 10000
 const WORKSPACE_ALIAS = 'super_workspace_file'
 const WORKSPACE_SCHEMA = 'super_workspace'
 
-function workspaceTableNames(manifest: WorkspaceManifest): string[] {
+function workspaceTableNames(manifest: ProjectManifest): string[] {
   return [...manifest.tables.map((table) => table.name), ...manifest.queries.map((query) => query.name)]
 }
 
@@ -191,7 +191,7 @@ async function currentDatabase(): Promise<string> {
   return String(reader.getRows()[0][0])
 }
 
-async function saveWorkspace({path: filePath, manifest}: {path: string, manifest: WorkspaceManifest}): Promise<null> {
+async function saveProject({path: filePath, manifest}: {path: string, manifest: ProjectManifest}): Promise<null> {
   const tempPath = temporaryPath(filePath, 'tmp')
   const memory = quoteIdentifier(await currentDatabase())
   const ws = quoteIdentifier(WORKSPACE_ALIAS)
@@ -217,7 +217,7 @@ async function saveWorkspace({path: filePath, manifest}: {path: string, manifest
   return null
 }
 
-async function loadWorkspace({path: filePath}: {path: string}): Promise<WorkspaceManifest> {
+async function loadProject({path: filePath}: {path: string}): Promise<ProjectManifest> {
   if (!fs.existsSync(filePath)) throw new Error(`${filePath} doesn't exist.`)
   const memory = quoteIdentifier(await currentDatabase())
   const ws = quoteIdentifier(WORKSPACE_ALIAS)
@@ -226,10 +226,10 @@ async function loadWorkspace({path: filePath}: {path: string}): Promise<Workspac
     await connection!.run(`ATTACH ${quoteString(filePath)} AS ${ws} (READ_ONLY)`)
   } catch (error) {
     console.error(error)
-    throw new Error(`${filePath} isn't a Superintendent workspace file.`)
+    throw new Error(`${filePath} isn't a Superintendent project file.`)
   }
   try {
-    const manifest = await readWorkspaceManifest(filePath)
+    const manifest = await readProjectManifest(filePath)
     const existing = await connection!.runAndReadAll(
       `SELECT table_name FROM duckdb_tables() WHERE database_name = current_database() AND schema_name = 'main'`,
     )
@@ -255,19 +255,19 @@ async function loadWorkspace({path: filePath}: {path: string}): Promise<Workspac
   }
 }
 
-async function readWorkspaceManifest(filePath: string): Promise<WorkspaceManifest> {
-  let manifest: WorkspaceManifest
+async function readProjectManifest(filePath: string): Promise<ProjectManifest> {
+  let manifest: ProjectManifest
   try {
     const reader = await connection!.runAndReadAll(`SELECT manifest FROM ${quoteIdentifier(WORKSPACE_ALIAS)}.${WORKSPACE_SCHEMA}.manifest`)
     manifest = JSON.parse(String(reader.getRows()[0][0]))
   } catch (error) {
     console.error(error)
-    throw new Error(`${filePath} isn't a Superintendent workspace file.`)
+    throw new Error(`${filePath} isn't a Superintendent project file.`)
   }
   if (typeof manifest.version !== 'number' || !Array.isArray(manifest.tables) || !Array.isArray(manifest.queries)) {
-    throw new Error(`${filePath} isn't a Superintendent workspace file.`)
+    throw new Error(`${filePath} isn't a Superintendent project file.`)
   }
-  if (manifest.version > WORKSPACE_FILE_VERSION) {
+  if (manifest.version > PROJECT_FILE_VERSION) {
     throw new Error(`${filePath} was saved by a newer version of Superintendent. Please update Superintendent to open it.`)
   }
   return manifest

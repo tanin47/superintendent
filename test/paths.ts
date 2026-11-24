@@ -2,7 +2,6 @@ import path from 'node:path'
 
 export const CSV_DIR = path.resolve('test/csvs')
 export const EXPORTS_DIR = path.resolve('.wdio/exports')
-export const WORKSPACE_FILE = path.resolve('.wdio/workspaces/test.super')
 export const DATABASES_DIR = path.resolve('.wdio/databases')
 export const FAKE_CLAUDE = path.resolve('test/fake-claude.mjs')
 export const FAKE_CODEX = path.resolve('test/fake-codex.mjs')
@@ -13,6 +12,14 @@ export function exportDir(cid: string = process.env.WDIO_WORKER_ID!): string {
 
 export function preferencesFile(cid: string = process.env.WDIO_WORKER_ID!): string {
     return path.join(DATABASES_DIR, `${cid}.preferences.json`)
+}
+
+export function projectFile(cid: string = process.env.WDIO_WORKER_ID!): string {
+    return path.resolve('.wdio/projects', cid, 'test.super')
+}
+
+export function machineFile(cid: string = process.env.WDIO_WORKER_ID!): string {
+    return path.join(DATABASES_DIR, `${cid}.machine.json`)
 }
 
 export function databasesFile(cid: string = process.env.WDIO_WORKER_ID!): string {

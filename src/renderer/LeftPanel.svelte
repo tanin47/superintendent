@@ -3,8 +3,8 @@
   import RenameDialog from './RenameDialog.svelte';
   import AddDatabaseDialog from './AddDatabaseDialog.svelte';
   import UnsavedChangesDialog from './UnsavedChangesDialog.svelte';
-  import { workspace, workspaceName } from './workspaceStore.svelte';
-  import { isWorkspaceFile, openWorkspace, saveWorkspace } from './workspaceFile.svelte';
+  import { project, projectName } from './projectStore.svelte';
+  import { isProjectFile, openProject, saveProject } from './projectFile.svelte';
   import type { MenuCommand } from '../preload';
   import { shortcutLabel } from './shortcuts';
   import { bottomTabs, topTabs } from './tabStore.svelte';
@@ -187,17 +187,17 @@
     if (added.length > 0) filesToImport = [...filesToImport, ...added];
   }
 
-  let workspaceToOpen: string | null = null;
+  let projectToOpen: string | null = null;
   let csvPathsAfterOpen: string[] = [];
 
   function openPaths(paths: string[]): void {
-    const workspacePath = paths.find(isWorkspaceFile);
-    const csvPaths = paths.filter((path) => !isWorkspaceFile(path));
-    if (workspacePath === undefined) {
+    const projectPath = paths.find(isProjectFile);
+    const csvPaths = paths.filter((path) => !isProjectFile(path));
+    if (projectPath === undefined) {
       importCsvPaths(csvPaths);
       return;
     }
-    void requestOpenWorkspace(workspacePath, csvPaths);
+    void requestOpenProject(projectPath, csvPaths);
   }
 
   $effect(() => window.electron.onOpenFiles(openPaths));
@@ -235,68 +235,68 @@
     if (paths.length > 0) openPaths(paths);
   }
 
-  let workspaceBusy = $state<'saving' | 'opening' | null>(null);
+  let projectBusy = $state<'saving' | 'opening' | null>(null);
   let confirming = $state<'open' | 'close' | null>(null);
 
-  $effect(() => window.electron.setWorkspaceState(workspace.path, workspace.dirty));
+  $effect(() => window.electron.setProjectState(project.path, project.dirty));
 
   $effect(() =>
     window.electron.onMenuCommand((command: MenuCommand) => {
       if (command === 'import-csv') fileInput.click();
-      else if (command === 'open') void requestOpenWorkspace();
-      else if (command === 'save' || command === 'save-as') void runSaveWorkspace(command === 'save-as');
+      else if (command === 'open') void requestOpenProject();
+      else if (command === 'save' || command === 'save-as') void runSaveProject(command === 'save-as');
     }),
   );
 
-  async function runSaveWorkspace(saveAs: boolean): Promise<boolean> {
-    if (workspaceBusy !== null) return false;
-    workspaceBusy = 'saving';
+  async function runSaveProject(saveAs: boolean): Promise<boolean> {
+    if (projectBusy !== null) return false;
+    projectBusy = 'saving';
     actionError = null;
     try {
-      return await saveWorkspace(saveAs);
+      return await saveProject(saveAs);
     } catch (error) {
       console.error(error);
       actionError = error instanceof Error ? error.message : String(error);
       return false;
     } finally {
-      workspaceBusy = null;
+      projectBusy = null;
     }
   }
 
-  async function runOpenWorkspace(): Promise<void> {
-    const path = workspaceToOpen;
+  async function runOpenProject(): Promise<void> {
+    const path = projectToOpen;
     const csvPaths = csvPathsAfterOpen;
-    workspaceToOpen = null;
+    projectToOpen = null;
     csvPathsAfterOpen = [];
-    if (workspaceBusy !== null) return;
-    workspaceBusy = 'opening';
+    if (projectBusy !== null) return;
+    projectBusy = 'opening';
     actionError = null;
     try {
-      await openWorkspace(path);
+      await openProject(path);
     } catch (error) {
       console.error(error);
       actionError = error instanceof Error ? error.message : String(error);
     } finally {
-      workspaceBusy = null;
+      projectBusy = null;
     }
     importCsvPaths(csvPaths);
   }
 
-  async function requestOpenWorkspace(path: string | null = null, csvPaths: string[] = []): Promise<void> {
-    if (workspaceBusy !== null) return;
-    workspaceToOpen = path;
+  async function requestOpenProject(path: string | null = null, csvPaths: string[] = []): Promise<void> {
+    if (projectBusy !== null) return;
+    projectToOpen = path;
     csvPathsAfterOpen = csvPaths;
-    if (workspace.dirty) {
+    if (project.dirty) {
       confirming = 'open';
       return;
     }
-    await runOpenWorkspace();
+    await runOpenProject();
   }
 
   let closeConfirmed = false;
 
   function confirmBeforeUnload(event: BeforeUnloadEvent): void {
-    if (!workspace.dirty || closeConfirmed) return;
+    if (!project.dirty || closeConfirmed) return;
     event.preventDefault();
     event.returnValue = '';
     confirming = 'close';
@@ -314,12 +314,12 @@
   }
 
   function continueAfterConfirm(action: 'open' | 'close' | null): void {
-    if (action === 'open') void runOpenWorkspace();
+    if (action === 'open') void runOpenProject();
     else if (action === 'close') closeWindow();
   }
 
   async function saveThenContinue(action: 'open' | 'close' | null): Promise<void> {
-    if (action !== null && (await runSaveWorkspace(false))) continueAfterConfirm(action);
+    if (action !== null && (await runSaveProject(false))) continueAfterConfirm(action);
   }
 
   async function openCsv(name: string): Promise<void> {
@@ -355,6 +355,49 @@
 {/snippet}
 
 <div class="flex flex-col gap-3 py-2">
+  <section class="border-b border-base-content/10 pb-2">
+    <div class="flex h-6 items-center gap-1 pl-4 pr-2">
+      <h2
+        class="min-w-0 truncate text-xs font-semibold uppercase tracking-wide opacity-80"
+        title={project.path ?? 'Not saved yet'}
+        data-testid="project-name"
+      >
+        {projectName(project.path)}
+      </h2>
+      {#if project.dirty}
+        <span class="size-1.5 shrink-0 rounded-full bg-base-content opacity-60" title="Unsaved changes" data-testid="project-dirty"></span>
+      {/if}
+      <div class="ml-auto flex shrink-0 items-center">
+        {#if projectBusy === 'opening'}
+          <span class="flex size-6 items-center justify-center"><span class="loading loading-spinner loading-xs opacity-70"></span></span>
+        {:else}
+          <div class="tooltip tooltip-bottom tooltip-end z-10 flex" data-tip="Open project ({shortcutLabel('Mod', 'O')})">
+            <button
+              class="flex size-6 cursor-pointer items-center justify-center opacity-60 hover:opacity-100 disabled:cursor-default disabled:opacity-30"
+              disabled={projectBusy !== null}
+              onclick={() => requestOpenProject()}
+            >
+              <i class="ph ph-folder-open text-base"></i>
+            </button>
+          </div>
+        {/if}
+        {#if projectBusy === 'saving'}
+          <span class="flex size-6 items-center justify-center"><span class="loading loading-spinner loading-xs opacity-70"></span></span>
+        {:else}
+          <div class="tooltip tooltip-bottom tooltip-end z-10 flex" data-tip="Save project ({shortcutLabel('Mod', 'S')})">
+            <button
+              class="flex size-6 cursor-pointer items-center justify-center opacity-60 hover:opacity-100 disabled:cursor-default disabled:opacity-30"
+              disabled={projectBusy !== null}
+              onclick={() => runSaveProject(false)}
+            >
+              <i class="ph ph-floppy-disk text-base"></i>
+            </button>
+          </div>
+        {/if}
+      </div>
+    </div>
+  </section>
+
   <section>
     <div class="flex items-center justify-between pl-4 pr-2">
       <h2 class="text-xs font-semibold uppercase tracking-wide text-[#F2DF74]">Databases</h2>
@@ -379,6 +422,11 @@
             <summary class="group min-w-0 pr-1" title="{database.name} · {ENGINES[database.engine].label}">
               <i class="ph ph-database shrink-0 text-base text-source"></i>
               <span class="min-w-0 flex-1 truncate">{database.name}</span>
+              {#if database.error}
+                <div class="tooltip tooltip-bottom z-10 flex shrink-0 whitespace-pre-line" data-tip="Can't connect: {database.error}\n\nEdit the database to fix its connection." data-testid="database-error">
+                  <i class="ph ph-warning text-base text-warning"></i>
+                </div>
+              {/if}
               {@render itemMenuTrigger('database', database.name, database.name)}
             </summary>
             <ul>
@@ -417,45 +465,8 @@
   </section>
 
   <section class="flex flex-col gap-2 border-t border-base-content/10 pt-3">
-    <div class="flex h-6 items-center gap-1 pl-4 pr-2">
-      <h2
-        class="min-w-0 truncate text-xs font-semibold uppercase tracking-wide text-[#F2DF74]"
-        title={workspace.path ?? 'Not saved yet'}
-        data-testid="workspace-name"
-      >
-        {workspaceName(workspace.path)}
-      </h2>
-      {#if workspace.dirty}
-        <span class="size-1.5 shrink-0 rounded-full bg-base-content opacity-60" title="Unsaved changes" data-testid="workspace-dirty"></span>
-      {/if}
-      <div class="ml-auto flex shrink-0 items-center">
-        {#if workspaceBusy === 'opening'}
-          <span class="flex size-6 items-center justify-center"><span class="loading loading-spinner loading-xs opacity-70"></span></span>
-        {:else}
-          <div class="tooltip tooltip-bottom tooltip-end z-10 flex" data-tip="Open workspace ({shortcutLabel('Mod', 'O')})">
-            <button
-              class="flex size-6 cursor-pointer items-center justify-center opacity-60 hover:opacity-100 disabled:cursor-default disabled:opacity-30"
-              disabled={workspaceBusy !== null}
-              onclick={() => requestOpenWorkspace()}
-            >
-              <i class="ph ph-folder-open text-base"></i>
-            </button>
-          </div>
-        {/if}
-        {#if workspaceBusy === 'saving'}
-          <span class="flex size-6 items-center justify-center"><span class="loading loading-spinner loading-xs opacity-70"></span></span>
-        {:else}
-          <div class="tooltip tooltip-bottom tooltip-end z-10 flex" data-tip="Save workspace ({shortcutLabel('Mod', 'S')})">
-            <button
-              class="flex size-6 cursor-pointer items-center justify-center opacity-60 hover:opacity-100 disabled:cursor-default disabled:opacity-30"
-              disabled={workspaceBusy !== null}
-              onclick={() => runSaveWorkspace(false)}
-            >
-              <i class="ph ph-floppy-disk text-base"></i>
-            </button>
-          </div>
-        {/if}
-      </div>
+    <div class="flex h-6 items-center pl-4 pr-2">
+      <h2 class="text-xs font-semibold uppercase tracking-wide text-[#F2DF74]">Workspace</h2>
     </div>
 
     <section>
@@ -590,15 +601,15 @@
 
 {#if confirming}
   <UnsavedChangesDialog
-    name={workspaceName(workspace.path)}
+    name={projectName(project.path)}
     message={confirming === 'open'
-      ? 'Opening another workspace replaces the current one. Unsaved changes will be lost.'
-      : 'Closing the window discards the workspace. Unsaved changes will be lost.'}
+      ? 'Opening another project replaces the current one. Unsaved changes will be lost.'
+      : 'Closing the window discards the project. Unsaved changes will be lost.'}
     onsave={() => void saveThenContinue(takeConfirming())}
     ondiscard={() => continueAfterConfirm(takeConfirming())}
     onclose={() => {
       confirming = null;
-      workspaceToOpen = null;
+      projectToOpen = null;
       csvPathsAfterOpen = [];
     }}
   />

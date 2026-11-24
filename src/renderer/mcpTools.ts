@@ -1,7 +1,8 @@
 import { MCP_DEFAULT_ROWS, MCP_MAX_ROWS } from '../common/mcp';
 import { isSnowflakeConnection, isSqliteConnection } from '../common/types';
 import type { DatabaseConnection, QueryResult } from '../common/types';
-import { cleanIpcError, databases, databasesRestored, ENGINES, findDatabase, refreshDatabase, type Database } from './databaseStore.svelte';
+import { projectStarted } from './projectFile.svelte';
+import { cleanIpcError, databases, ENGINES, findDatabase, refreshDatabase, type Database } from './databaseStore.svelte';
 import { queries } from './queryStore.svelte';
 import { runTabQuery } from './queryRunner';
 import { csvTables } from './tableStore.svelte';
@@ -318,7 +319,7 @@ const TOOLS: Record<string, (args: Args) => unknown> = {
 };
 
 async function callTool(tool: string, args: Args): Promise<unknown> {
-  await databasesRestored();
+  await projectStarted();
   const run = TOOLS[tool];
   if (!run) throw new Error(`Unknown tool: ${tool}`);
   return run(args);
