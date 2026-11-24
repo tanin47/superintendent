@@ -3,10 +3,5 @@
 /out
 /.webpack
 .DS_Store
-.wdio/session/
-.wdio/exports/
-.wdio/projects/
-.wdio/databases/
-.wdio/sqlite/
-.wdio/snowflake/
+/.wdio
 /test/data
