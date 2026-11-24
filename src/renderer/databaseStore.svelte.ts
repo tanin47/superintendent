@@ -493,10 +493,7 @@ export async function openDatabaseTable(database: string, table: string): Promis
   const db = findDatabase(database);
   const spec = db?.tables.find((candidate) => candidate.name === table);
   if (!db || !spec) throw new Error(`relation "${table}" does not exist`);
-  if (db.connection && spec.source) {
-    const sql = `SELECT * FROM ${quoteIdentifier(spec.source.schema)}.${quoteIdentifier(spec.source.name)}`;
-    return runRemote(db, table, { kind: 'table', sql, table: { schema: spec.source.schema, name: spec.source.name } }, [], []);
-  }
+  if (db.connection && spec.source) return runRemote(db, table, savedRemoteSource(db, table)!, [], []);
   await delay(400);
   const key = mockKey(database, table);
   if (!mockData.has(key)) mockData.set(key, generate(table, `SELECT * FROM ${table}`, spec.columns, spec.rowCount));
@@ -693,16 +690,23 @@ function toDatabaseSource(remote: RemoteSource): DatabaseSource {
   return remote.kind === 'table' ? { kind: 'table', table: remote.table } : { kind: 'query', sql: remote.sql };
 }
 
+function savedRemoteSource(db: Database, name: string): RemoteSource | undefined {
+  const table = db.tables.find((candidate) => candidate.name === name)?.source;
+  if (table) return { kind: 'table', sql: `SELECT * FROM ${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)}`, table: { schema: table.schema, name: table.name } };
+  const query = db.queries.find((candidate) => candidate.name === name);
+  return query ? { kind: 'query', sql: query.sql } : undefined;
+}
+
 export async function downloadToWorkspace(
   database: string,
-  result: QueryResult,
+  result: Pick<QueryResult, 'name' | 'filters' | 'sorts'>,
   name: string,
   replace: boolean,
   onprogress: (done: number) => void,
   signal?: AbortSignal,
 ): Promise<QueryResult> {
   const db = findDatabase(database);
-  const remote = remoteSources.get(mockKey(database, result.name));
+  const remote = remoteSources.get(mockKey(database, result.name)) ?? (db?.connection ? savedRemoteSource(db, result.name) : undefined);
   if (!db?.connection || !remote) throw new Error(`${database}.${result.name} can't be downloaded.`);
   const connection = db.connection;
 

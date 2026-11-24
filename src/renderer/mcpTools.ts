@@ -2,7 +2,7 @@ import { MCP_DEFAULT_ROWS, MCP_MAX_ROWS } from '../common/mcp';
 import { isSnowflakeConnection, isSqliteConnection } from '../common/types';
 import type { DatabaseConnection, QueryResult } from '../common/types';
 import { projectStarted } from './projectFile.svelte';
-import { cleanIpcError, databases, ENGINES, findDatabase, refreshDatabase, type Database } from './databaseStore.svelte';
+import { cleanIpcError, databases, downloadToWorkspace, ENGINES, findDatabase, refreshDatabase, type Database } from './databaseStore.svelte';
 import { queries } from './queryStore.svelte';
 import { runTabQuery } from './queryRunner';
 import { csvTables } from './tableStore.svelte';
@@ -160,6 +160,29 @@ async function deleteTable(args: Args): Promise<unknown> {
   return { deleted: name };
 }
 
+async function downloadToWorkspaceTool(args: Args): Promise<unknown> {
+  const db = requireDatabase(requiredString(args, 'database'));
+  const name = requiredString(args, 'name');
+  if (!db.tables.some((table) => table.name === name) && !db.queries.some((query) => query.name === name)) {
+    throw new Error(`${db.name} has no table or saved query named "${name}". Call list_tables or list_queries to see them.`);
+  }
+  const replacing = optionalString(args, 'replace_table');
+  if (replacing !== null && optionalString(args, 'new_name') !== null) throw new Error('Pass either new_name or replace_table, not both.');
+  let target: string;
+  if (replacing !== null) {
+    requireWorkspaceTable(replacing);
+    target = replacing;
+  } else {
+    target = optionalString(args, 'new_name') === null ? name : requiredString(args, 'new_name');
+    if (workspaceNameTaken(target)) {
+      throw new Error(`The Workspace already has a table or query named "${target}". Pass a different new_name, or pass replace_table to replace a table.`);
+    }
+  }
+  const downloaded = await downloadToWorkspace(db.name, { name, filters: [], sorts: [] }, target, replacing !== null, () => {});
+  bottomTabs.open('result', downloaded.name, downloaded, null, optionalBoolean(args, 'activate', true));
+  return { name: downloaded.name, columns: describeColumns(downloaded), totalRows: downloaded.count };
+}
+
 function listQueries(args: Args): unknown {
   const db = optionalDatabase(args);
   if (db === null) return queries.map((query) => ({ name: query.name, sql: query.sql, columns: [...query.columns] }));
@@ -307,6 +330,7 @@ const TOOLS: Record<string, (args: Args) => unknown> = {
   import_csv: importCsv,
   rename_table: renameTable,
   delete_table: deleteTable,
+  download_to_workspace: downloadToWorkspaceTool,
   list_queries: listQueries,
   rename_query: renameQuery,
   delete_query: deleteQuery,

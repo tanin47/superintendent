@@ -358,7 +358,7 @@
   <section class="border-b border-base-content/10 pb-2">
     <div class="flex h-6 items-center gap-1 pl-4 pr-2">
       <h2
-        class="min-w-0 truncate text-xs font-semibold uppercase tracking-wide opacity-80"
+        class="min-w-0 truncate text-[0.6875rem] font-semibold uppercase tracking-wide opacity-80"
         title={project.path ?? 'Not saved yet'}
         data-testid="project-name"
       >
