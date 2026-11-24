@@ -6,7 +6,7 @@
   import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
   import { vim } from '@replit/codemirror-vim';
   import { PostgreSQL, schemaCompletionSource, SQLDialect } from '@codemirror/lang-sql';
-  import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type Completion, type CompletionSource } from '@codemirror/autocomplete';
+  import { acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type Completion, type CompletionSource } from '@codemirror/autocomplete';
   import { bracketMatching, defaultHighlightStyle, HighlightStyle, indentOnInput, LanguageSupport, syntaxHighlighting, syntaxTree } from '@codemirror/language';
   import { tags } from '@lezer/highlight';
   import { type Tab } from '../tabStore.svelte';
@@ -189,6 +189,14 @@
             void run();
             return true;
           },
+        },
+        {
+          key: 'Tab',
+          run: (target) => {
+            acceptCompletion(target);
+            return true;
+          },
+          shift: () => true,
         },
         {
           key: 'Alt-Enter',

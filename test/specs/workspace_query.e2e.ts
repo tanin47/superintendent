@@ -82,6 +82,23 @@ describe('Workspace query', () => {
         expect(await suggestions('SELECT * FROM nor')).toEqual(['normal'])
     })
 
+    it('keeps focus in the editor on Tab and accepts the selected suggestion', async () => {
+        const editor = queryTab().$('.cm-content')
+        await editor.click()
+        await browser.keys([Key.Ctrl, 'a'])
+        await browser.keys(Key.Backspace)
+        await browser.keys('SELECT f')
+        await expect(queryTab().$('.cm-tooltip-autocomplete')).toBeDisplayed()
+        await browser.pause(200)
+        await browser.keys(Key.Tab)
+        await expect(editor).toHaveText('SELECT firstname')
+
+        await browser.keys(Key.Tab)
+        await browser.keys([Key.Shift, Key.Tab])
+        await expect(editor).toHaveText('SELECT firstname')
+        expect(await browser.execute(() => document.activeElement?.classList.contains('cm-content'))).toBe(true)
+    })
+
     it('edits the query and re-runs it into the same result', async () => {
         const name = await queryName()
         await expect(resultTab().$('button=Edit')).toBeDisabled()
