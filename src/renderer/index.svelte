@@ -42,7 +42,7 @@
 
   restoreDatabases().catch((error) => console.error('Failed to load the saved databases', error));
   restorePreferences().catch((error) => console.error('Failed to load the preferences', error));
-  refreshMcpStatus().catch((error) => console.error('Failed to load the AI agent settings', error));
+  refreshMcpStatus().catch((error) => console.error('Failed to load the MCP server settings', error));
   refreshClaudeCodeStatus().catch((error) => console.error('Failed to check Claude Code', error));
   $effect(() => listenForMcpCalls());
   $effect(() => listenForClaudeChatEvents());
@@ -109,9 +109,9 @@
       <LeftPanel />
     </div>
     <div class="flex shrink-0 items-center gap-1 border-t border-base-content/10 px-2 py-1">
-      <button class="btn btn-ghost btn-xs min-w-0 flex-1 justify-start gap-2 font-normal" onclick={() => (showingAgents = true)} data-testid="ai-agents">
+      <button class="btn btn-ghost btn-xs min-w-0 flex-1 justify-start gap-2 font-normal" onclick={() => (showingAgents = true)} data-testid="mcp-server">
         <i class="ph ph-robot text-base"></i>
-        <span>AI agents</span>
+        <span>MCP server</span>
         <span class="ml-auto size-1.5 rounded-full {mcp.status?.running ? 'bg-success' : 'bg-base-content/30'}"></span>
       </button>
       <div class="tooltip tooltip-top z-10 shrink-0" data-tip="Hide sidebar ({shortcutLabel('Mod', 'B')})">

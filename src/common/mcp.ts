@@ -122,12 +122,6 @@ export const MCP_TOOLS = [
     ['name'],
   ),
   tool(
-    'activate_tab',
-    'Switch to a query tab or a result tab so the user sees it. A query tab and a result tab can be active at the same time.',
-    {id: TAB_ID_ARG},
-    ['id'],
-  ),
-  tool(
     'move_tab',
     'Move a tab to a new position among the tabs of its kind. Position 0 is the leftmost.',
     {id: TAB_ID_ARG, index: {type: 'integer', minimum: 0}},

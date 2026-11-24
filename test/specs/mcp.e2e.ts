@@ -30,8 +30,8 @@ function writeDatabases(): void {
 }
 
 async function openAgentsDialog(): Promise<void> {
-    await $('[data-testid="ai-agents"]').click()
-    await expect($('dialog[open]').$('h3')).toHaveText('AI agents')
+    await $('[data-testid="mcp-server"]').click()
+    await expect($('dialog[open]').$('h3')).toHaveText('MCP server')
 }
 
 async function closeDialog(): Promise<void> {
@@ -80,7 +80,7 @@ async function callTool(client: Client, name: string, args: Record<string, unkno
     return { isError: result.isError === true, text: content.text }
 }
 
-describe('AI agents over MCP', () => {
+describe('MCP server', () => {
     let token: string
     let client: Client
 
@@ -236,27 +236,28 @@ describe('AI agents over MCP', () => {
         expect(await tabTitles('bottom')).not.toContain('mcp_employees')
     })
 
-    it('activates query tabs and result tabs', async () => {
-        const first = await callJson(client, 'open_query_tab', { sql: 'SELECT 1' })
-        const second = await callJson(client, 'open_query_tab', { sql: 'SELECT 2' })
+    it('switches back to open tabs by opening them again', async () => {
+        const lucky = await callJson(client, 'run_query', { sql: 'SELECT 7 AS lucky' })
+        const tabs = await callJson(client, 'list_tabs')
+        const luckyQuery = tabs.queryTabs.find((tab: { title: string }) => tab.title === lucky.name)
+        const luckyResult = tabs.resultTabs.find((tab: { title: string }) => tab.title === lucky.name)
+        const other = await callJson(client, 'open_query_tab', { sql: 'SELECT 2' })
         await expect(queryTab().$('.cm-content')).toHaveText('SELECT 2')
 
-        const activated = await callJson(client, 'activate_tab', { id: first.id })
-        expect(activated.active).toBe(true)
-        await expect(queryTab().$('.cm-content')).toHaveText('SELECT 1')
+        const reopened = await callJson(client, 'open_query_tab', { name: lucky.name })
+        expect(reopened.id).toBe(luckyQuery.id)
+        expect(reopened.active).toBe(true)
+        await expect(queryTab().$('.cm-content')).toHaveText('SELECT 7 AS lucky')
 
         const employees = await callJson(client, 'open_result_tab', { database: DATABASE, name: 'mcp_employees' })
-        const lucky = await callJson(client, 'run_query', { sql: 'SELECT 7 AS lucky' })
-        const luckyTab = (await callJson(client, 'list_tabs')).resultTabs.find((tab: { title: string }) => tab.title === lucky.name)
-        expect(luckyTab.active).toBe(true)
-        expect((await callJson(client, 'activate_tab', { id: employees.id })).active).toBe(true)
         await expectTable({ columns: ['id', 'name', 'team'], rows: [['1', 'Har', 'eng'], ['2', 'Joy', 'ops']] })
+        const reshown = await callJson(client, 'open_result_tab', { name: lucky.name })
+        expect(reshown.id).toBe(luckyResult.id)
+        expect(reshown.active).toBe(true)
+        await expectTable({ columns: ['lucky'], rows: [['7']] })
 
-        const missing = await callTool(client, 'activate_tab', { id: 999999 })
-        expect(missing.isError).toBe(true)
-        expect(missing.text).toContain('There\'s no open tab with id 999999.')
-
-        for (const tab of [first, second, employees, luckyTab]) await callJson(client, 'close_tab', { id: tab.id })
+        for (const tab of [luckyQuery, other, luckyResult, employees]) await callJson(client, 'close_tab', { id: tab.id })
+        await callJson(client, 'delete_query', { name: lucky.name })
     })
 
     it('runs queries and opens tabs without leaving the current tabs', async () => {
