@@ -127,10 +127,14 @@ async function requery(filters: Filter[], sorts: Sort[]) {
   try {
     const plainFilters = filters.map(({name, op, value}) => ({name, op, value}))
     const plainSorts = sorts.map(({name, direction}) => ({name, direction}))
-    onchange(await (
+    const requeried = await (
       requeryStoreResult(database, result.name, plainFilters, plainSorts) ??
       window.electron.queryTable(result.name, result.type, plainFilters, plainSorts)
-    ))
+    )
+    // VirtualTable reports the viewport's current scroll back through onScrolled before restoring initialScrollTop, so the viewport itself must be reset.
+    root.querySelector('.virtual-table')?.scrollTo({top: 0})
+    scrollTop = 0
+    onchange(requeried)
   } catch (error) {
     console.error(error)
     errorMessage = error instanceof Error ? error.message : String(error)
