@@ -44,6 +44,25 @@ describe('Workspace query', () => {
         await expectTable({ columns: COLUMNS, rows: [JOY, HAR] })
     })
 
+    it('scrolls back to the top after sorting or filtering', async () => {
+        await runQuery("SELECT range AS n, 'x' || range AS label FROM range(500)")
+        await expect(resultTab().$('[data-testid="result-cell"]=x0')).toBeDisplayed()
+        const viewport = await resultTab().$('.virtual-table').getElement()
+        const scrollDown = async () => {
+            await browser.execute((el) => el.scrollTo(0, 500), viewport)
+            await browser.waitUntil(async () => (await viewport.getProperty('scrollTop')) === 500)
+        }
+
+        await scrollDown()
+        await clickSort('n')
+        await expect(resultTab().$('i.ph-sort-ascending')).toBeDisplayed()
+        await browser.waitUntil(async () => (await viewport.getProperty('scrollTop')) === 0)
+
+        await scrollDown()
+        await applyFilter('label', 'x1')
+        await browser.waitUntil(async () => (await viewport.getProperty('scrollTop')) === 0)
+    })
+
     it('filters a number column', async () => {
         await openFilter('email_length')
         await $('dialog[open] select').selectByVisibleText('>')
