@@ -2,86 +2,88 @@ import type { Configuration } from 'webpack';
 
 import { rules } from './webpack.rules';
 
-export const rendererConfig: Configuration = {
-  module: {
-    rules: [
-      {
-        test: /\.svelte$/,
-        use: {
-          loader: 'svelte-loader',
-          options: {
-            compilerOptions: {
-              dev: true,
-            },
-            emitCss: false,
-            onwarn: (warning: { code: any; }, handler: any) => {
-              const {code} = warning
-              if (code.startsWith('a11y')) return
-              if (code === 'css-unused-selector') return
-              if (code === 'export_let_unused') return
-
-              // Throw exception on warning. This is because unrecognized variable is also a warning.
-              throw warning
-            }
-          },
-        },
-      },
-      {
-        test: /\.svelte\.ts$/,
-        use:  {
-          loader: 'svelte-loader',
-          options: {
-            compilerOptions: {
-              dev: true,
-            },
-            emitCss: false,
-          },
-        },
-      },
-      {
-        test: /assets[\\/]phosphor[\\/].*\.css$/,
-        use: [
-          'style-loader',
-          {
-            loader: 'css-loader',
-            // Only the woff2 font is bundled (inlined, see the woff2 rule below). The other
-            // formats are fallbacks the browser never fetches, so leave their URLs untouched.
-            options: { url: { filter: (url: string) => url.endsWith('.woff2') } },
-          },
-        ],
-      },
-      {
-        test: /\.woff2$/,
-        type: 'asset/inline',
-      },
-      {
-        test: /\.css$/,
-        exclude: /assets[\\/]phosphor[\\/]/,
-        use: [
-          'style-loader',
-          'css-loader',
-          {
-            loader: 'postcss-loader',
+export const rendererConfig = (_env: unknown, args: Record<string, unknown>): Configuration => {
+  const production = args.mode === 'production'
+  return {
+    module: {
+      rules: [
+        {
+          test: /\.svelte$/,
+          use: {
+            loader: 'svelte-loader',
             options: {
-              postcssOptions: {
-                plugins: ['@tailwindcss/postcss'],
+              compilerOptions: {
+                dev: !production,
+              },
+              emitCss: false,
+              onwarn: (warning: { code: any; }, handler: any) => {
+                const {code} = warning
+                if (code.startsWith('a11y')) return
+                if (code === 'css-unused-selector') return
+                if (code === 'export_let_unused') return
+
+                // Throw exception on warning. This is because unrecognized variable is also a warning.
+                throw warning
+              }
+            },
+          },
+        },
+        {
+          test: /\.svelte\.ts$/,
+          use:  {
+            loader: 'svelte-loader',
+            options: {
+              compilerOptions: {
+                dev: !production,
+              },
+              emitCss: false,
+            },
+          },
+        },
+        {
+          test: /assets[\\/]phosphor[\\/].*\.css$/,
+          use: [
+            'style-loader',
+            {
+              loader: 'css-loader',
+              // Only the woff2 font is bundled (inlined, see the woff2 rule below). The other
+              // formats are fallbacks the browser never fetches, so leave their URLs untouched.
+              options: { sourceMap: !production, url: { filter: (url: string) => url.endsWith('.woff2') } },
+            },
+          ],
+        },
+        {
+          test: /\.woff2$/,
+          type: 'asset/inline',
+        },
+        {
+          test: /\.css$/,
+          exclude: /assets[\\/]phosphor[\\/]/,
+          use: [
+            'style-loader',
+            { loader: 'css-loader', options: { sourceMap: !production } },
+            {
+              loader: 'postcss-loader',
+              options: {
+                postcssOptions: {
+                  plugins: ['@tailwindcss/postcss'],
+                },
               },
             },
-          },
-        ],
-      },
-      {
-        test: /node_modules[\\/]svelte[\\/].*\.mjs$/,
-        resolve: { fullySpecified: false },
-      },
-      ...rules,
-    ],
-  },
-  resolve: {
-    extensions: ['.mjs', '.js', '.ts', '.svelte', '.json'],
-    mainFields: ['svelte', 'browser', '...'],
-    conditionNames: ['svelte', 'browser', '...'],
-  },
-  mode: 'development',
-  devtool: 'cheap-module-source-map',
+          ],
+        },
+        {
+          test: /node_modules[\\/]svelte[\\/].*\.mjs$/,
+          resolve: { fullySpecified: false },
+        },
+        ...rules,
+      ],
+    },
+    resolve: {
+      extensions: ['.mjs', '.js', '.ts', '.svelte', '.json'],
+      mainFields: ['svelte', 'browser', '...'],
+      conditionNames: ['svelte', 'browser', '...'],
+    },
+    devtool: production ? 'hidden-source-map' : 'cheap-module-source-map',
+  }
 };
