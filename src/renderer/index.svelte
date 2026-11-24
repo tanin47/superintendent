@@ -28,7 +28,7 @@
   const MIN_BOTTOM_HEIGHT = 50;
 
   let leftWidth = $state(250);
-  let bottomHeight = $state(Math.round(window.innerHeight / 2));
+  let bottomHeight = $state(Math.round(window.innerHeight * 0.7));
   let resizing = $state<'left' | 'bottom' | null>(null);
   let showingAgents = $state(false);
 
