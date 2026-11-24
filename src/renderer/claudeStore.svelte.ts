@@ -1,4 +1,6 @@
-import type { ClaudeChatEvent, ClaudeChatOptions, ClaudeCodeStatus, ClaudeModel } from '../common/claudeCode';
+import type { Agent, AgentChatEvent, AgentChatOptions, AgentModel, AgentStatus } from '../common/agent';
+
+export type { Agent };
 
 export type ChatItem =
   | { kind: 'user'; text: string }
@@ -8,78 +10,99 @@ export type ChatItem =
 
 type Data = Record<string, unknown>;
 
+type ToolItem = Extract<ChatItem, { kind: 'tool' }>;
+
 const MCP_PREFIX = 'mcp__superintendent__';
 
-export type Agent = 'claude-code' | 'codex';
+export type AgentInfo = { value: Agent; label: string; assistant: string };
 
-export const AGENTS: { value: Agent; label: string }[] = [
-  { value: 'claude-code', label: 'Claude Code' },
-  { value: 'codex', label: 'Codex CLI' },
+export const AGENTS: AgentInfo[] = [
+  { value: 'claude-code', label: 'Claude Code', assistant: 'Claude' },
+  { value: 'codex', label: 'Codex CLI', assistant: 'Codex' },
 ];
 
+export function agentInfo(agent: Agent): AgentInfo {
+  return AGENTS.find((info) => info.value === agent)!;
+}
+
 export const EFFORT_LABELS: Record<string, { long: string; short: string }> = {
+  minimal: { long: 'Minimal', short: 'Min' },
   low: { long: 'Low', short: 'Low' },
   medium: { long: 'Medium', short: 'Med' },
   high: { long: 'High', short: 'High' },
   xhigh: { long: 'Extra high', short: 'XHigh' },
   max: { long: 'Max', short: 'Max' },
+  ultra: { long: 'Ultra', short: 'Ultra' },
 };
 
-export const claudeCode = $state<{
-  status: ClaudeCodeStatus | null;
+type AgentState = {
+  status: AgentStatus | null;
   error: string | null;
-  models: ClaudeModel[] | null;
+  models: AgentModel[] | null;
   modelsError: string | null;
-}>({ status: null, error: null, models: null, modelsError: null });
+};
+
+type AgentSettings = { model: string | null; effort: string | null; fastMode: boolean };
+
+function emptyState(): AgentState {
+  return { status: null, error: null, models: null, modelsError: null };
+}
+
+export const agents = $state<Record<Agent, AgentState>>({ 'claude-code': emptyState(), codex: emptyState() });
 
 function errorMessage(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 }
 
-export async function loadClaudeModels(): Promise<void> {
+export async function loadAgentModels(agent: Agent): Promise<void> {
   try {
-    claudeCode.models = await window.electron.getClaudeCodeModels();
-    claudeCode.modelsError = null;
+    agents[agent].models = await window.electron.getAgentModels(agent);
+    agents[agent].modelsError = null;
   } catch (error) {
-    claudeCode.modelsError = errorMessage(error);
+    agents[agent].modelsError = errorMessage(error);
   }
 }
 
-export function modelName(model: ClaudeModel, models: ClaudeModel[]): string {
+export function modelName(model: AgentModel, models: AgentModel[]): string {
   if (model.value !== 'default') return model.displayName;
   const resolved = models.find((other) => other.value !== 'default' && other.resolvedModel !== null && other.resolvedModel === model.resolvedModel);
   return resolved?.displayName ?? (model.description.split(' · ')[0] || 'Default');
 }
 
-export function modelLabel(model: ClaudeModel, models: ClaudeModel[]): string {
+export function modelLabel(model: AgentModel, models: AgentModel[]): string {
   return model.value === 'default' ? `Default (${modelName(model, models)})` : model.displayName;
 }
 
-export function selectedClaudeModel(): ClaudeModel | null {
-  return claudeCode.models?.find((model) => model.value === claude.model) ?? null;
+export function selectedModel(agent: Agent): AgentModel | null {
+  const models = agents[agent].models ?? [];
+  const chosen = claude.settings[agent].model;
+  return models.find((model) => model.value === chosen) ?? models.find((model) => model.isDefault) ?? models[0] ?? null;
 }
 
-export function claudeChatOptions(): ClaudeChatOptions {
-  const model = selectedClaudeModel();
+export function chatOptions(agent: Agent): AgentChatOptions | null {
+  const model = selectedModel(agent);
+  if (model === null) return null;
+  const settings = claude.settings[agent];
   return {
-    model: claude.model,
-    effort: claude.effort !== null && (model?.effortLevels ?? []).includes(claude.effort) ? claude.effort : null,
-    fastMode: claude.fastMode && (model?.supportsFastMode ?? false),
+    model: model.value,
+    effort: settings.effort !== null && model.effortLevels.includes(settings.effort) ? settings.effort : null,
+    fastMode: settings.fastMode && model.supportsFastMode,
   };
 }
 
-export async function refreshClaudeCodeStatus(fresh = false): Promise<ClaudeCodeStatus> {
+export async function refreshAgentStatus(agent: Agent, fresh = false): Promise<AgentStatus> {
   try {
-    claudeCode.status = await window.electron.getClaudeCodeStatus(fresh);
-    claudeCode.error = null;
-    return claudeCode.status;
+    const status = await window.electron.getAgentStatus(agent, fresh);
+    agents[agent].status = status;
+    agents[agent].error = null;
+    return status;
   } catch (error) {
-    claudeCode.error = errorMessage(error);
+    agents[agent].error = errorMessage(error);
     throw error;
   }
 }
 
-export function isClaudeCodeReady(status: ClaudeCodeStatus | null): boolean {
+export function isAgentReady(status: AgentStatus | null): boolean {
   return status !== null && status.installed && status.loggedIn;
 }
 
@@ -95,40 +118,65 @@ function resultText(content: unknown): string {
     .join('\n');
 }
 
-export class ClaudeChat {
+export abstract class AgentChat {
   items = $state<ChatItem[]>([]);
   running = $state(false);
-  private blocks = new Map<number, ChatItem>();
-  private interrupted = false;
+  protected interrupted = false;
 
-  constructor(readonly id: number) {}
+  constructor(
+    readonly agent: Agent,
+    readonly id: number,
+  ) {}
 
-  async send(text: string, options: ClaudeChatOptions): Promise<void> {
+  async send(text: string, options: AgentChatOptions): Promise<void> {
     this.items.push({ kind: 'user', text });
     this.running = true;
     this.interrupted = false;
     try {
-      await window.electron.sendClaudeChat(this.id, text, options);
+      await window.electron.sendAgentChat(this.agent, this.id, text, options);
     } catch (error) {
       this.running = false;
-      this.items.push({ kind: 'error', text: error instanceof Error ? error.message : String(error) });
+      this.items.push({ kind: 'error', text: errorMessage(error) });
     }
   }
 
   stop(): void {
     this.interrupted = true;
-    void window.electron.interruptClaudeChat(this.id);
+    void window.electron.interruptAgentChat(this.agent, this.id);
   }
 
-  handle(event: ClaudeChatEvent): void {
+  handle(event: AgentChatEvent): void {
     if (event.type === 'exit') {
       if (this.running && !this.interrupted && event.code !== 0) {
-        this.items.push({ kind: 'error', text: event.error ?? `Claude Code stopped unexpectedly (exit code ${event.code}).` });
+        this.items.push({ kind: 'error', text: event.error ?? `${agentInfo(this.agent).label} stopped unexpectedly (exit code ${event.code}).` });
       }
       this.running = false;
       return;
     }
+    this.handleEvent(event);
+  }
 
+  protected abstract handleEvent(event: Exclude<AgentChatEvent, { type: 'exit' }>): void;
+
+  protected push<T extends ChatItem>(item: T): T {
+    this.items.push(item);
+    return this.items[this.items.length - 1] as T;
+  }
+
+  protected findTool(id: string): ToolItem | undefined {
+    return this.items.find((item): item is ToolItem => item.kind === 'tool' && item.id === id);
+  }
+}
+
+export class ClaudeChat extends AgentChat {
+  private blocks = new Map<number, ChatItem>();
+
+  constructor(id: number) {
+    super('claude-code', id);
+  }
+
+  protected handleEvent(event: Exclude<AgentChatEvent, { type: 'exit' }>): void {
+    if (event.type !== 'message') return;
     const data = event.data;
     if (data.parent_tool_use_id) return;
     if (data.type === 'stream_event') this.handleStream(data.event as Data);
@@ -146,8 +194,7 @@ export class ClaudeChat {
       if (block.type === 'text') item = { kind: 'assistant', text: '' };
       else if (block.type === 'tool_use') item = { kind: 'tool', id: String(block.id), name: toolName(String(block.name)), input: null, result: null, isError: false };
       if (item === null) return;
-      this.items.push(item);
-      this.blocks.set(event.index as number, this.items[this.items.length - 1]);
+      this.blocks.set(event.index as number, this.push(item));
     } else if (event.type === 'content_block_delta') {
       const delta = event.delta as Data;
       const item = this.blocks.get(event.index as number);
@@ -181,23 +228,83 @@ export class ClaudeChat {
     const errors = Array.isArray(data.errors) ? data.errors.join('\n') : '';
     this.items.push({ kind: 'error', text: (typeof data.result === 'string' && data.result) || errors || 'Claude Code ran into an error.' });
   }
+}
 
-  private findTool(id: string): Extract<ChatItem, { kind: 'tool' }> | undefined {
-    return this.items.find((item): item is Extract<ChatItem, { kind: 'tool' }> => item.kind === 'tool' && item.id === id);
+export class CodexChat extends AgentChat {
+  private messages = new Map<string, Extract<ChatItem, { kind: 'assistant' }>>();
+  private lastError: string | null = null;
+
+  constructor(id: number) {
+    super('codex', id);
+  }
+
+  protected handleEvent(event: Exclude<AgentChatEvent, { type: 'exit' }>): void {
+    if (event.type !== 'notification') return;
+    const params = event.params;
+    if (event.method === 'item/started') this.handleItem(params.item as Data, false);
+    else if (event.method === 'item/completed') this.handleItem(params.item as Data, true);
+    else if (event.method === 'item/agentMessage/delta') this.handleDelta(params);
+    else if (event.method === 'error') this.handleError(params);
+    else if (event.method === 'turn/completed') this.handleTurnCompleted(params.turn as Data);
+  }
+
+  private handleItem(item: Data, completed: boolean): void {
+    const id = String(item.id);
+    if (item.type === 'agentMessage') {
+      const message = this.messages.get(id) ?? this.push({ kind: 'assistant', text: '' });
+      this.messages.set(id, message);
+      if (completed || message.text === '') message.text = typeof item.text === 'string' ? item.text : message.text;
+    } else if (item.type === 'mcpToolCall') {
+      const tool = this.findTool(id) ?? this.push({ kind: 'tool', id, name: String(item.tool), input: item.arguments, result: null, isError: false });
+      if (!completed) return;
+      const error = item.error as Data | null;
+      const result = item.result as Data | null;
+      tool.isError = item.status === 'failed' || (error !== null && error !== undefined);
+      tool.result = error ? String(error.message) : resultText(result?.content);
+    }
+  }
+
+  private handleDelta(params: Data): void {
+    const message = this.messages.get(String(params.itemId));
+    if (message) message.text += String(params.delta);
+  }
+
+  private handleError(params: Data): void {
+    if (params.willRetry === true) return;
+    const message = String((params.error as Data | undefined)?.message ?? 'Codex ran into an error.');
+    this.lastError = message;
+    this.items.push({ kind: 'error', text: message });
+  }
+
+  private handleTurnCompleted(turn: Data): void {
+    this.running = false;
+    const error = turn.error as Data | null;
+    if (turn.status === 'failed' && !this.interrupted) {
+      const message = String(error?.message ?? 'Codex ran into an error.');
+      if (message !== this.lastError) this.items.push({ kind: 'error', text: message });
+    }
+    this.lastError = null;
   }
 }
 
-export const claude = $state<{ open: boolean; agent: Agent; model: string; effort: string | null; fastMode: boolean; chat: ClaudeChat }>({
+export const claude = $state<{
+  open: boolean;
+  agent: Agent;
+  settings: Record<Agent, AgentSettings>;
+  chats: Record<Agent, AgentChat>;
+}>({
   open: false,
   agent: 'claude-code',
-  model: 'default',
-  effort: null,
-  fastMode: false,
-  chat: new ClaudeChat(1),
+  settings: {
+    'claude-code': { model: 'default', effort: null, fastMode: false },
+    codex: { model: null, effort: null, fastMode: false },
+  },
+  chats: { 'claude-code': new ClaudeChat(1), codex: new CodexChat(2) },
 });
 
-export function listenForClaudeChatEvents(): () => void {
-  return window.electron.onClaudeChatEvent((chatId, event) => {
-    if (claude.chat.id === chatId) claude.chat.handle(event);
+export function listenForAgentChatEvents(): () => void {
+  return window.electron.onAgentChatEvent((agent, chatId, event) => {
+    const chat = claude.chats[agent];
+    if (chat.id === chatId) chat.handle(event);
   });
 }

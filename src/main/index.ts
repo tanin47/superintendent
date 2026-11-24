@@ -4,7 +4,9 @@ import {DatabaseApi} from "./databaseApi";
 import {accessBookmark, loadDatabases, saveDatabases} from "./savedDatabases";
 import {loadPreferences, savePreferences} from "./preferences";
 import {initializeMcpServer} from "./mcpServer";
-import {initializeClaudeCode} from "./claudeCode";
+import {initializeAgents} from "./agentBackend";
+import {claudeCodeBackend} from "./claudeCode";
+import {codexBackend} from "./codex";
 import type {CsvImportOptions} from "../common/csv";
 import type {MenuCommand} from "../preload";
 import type {CopySelection, CsvExportSource, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResultType, QueryRowId, Preferences, SavedDatabase, Sort, SqliteConnectionConfig, WorkspaceManifest} from "../common/types";
@@ -257,7 +259,7 @@ app.whenReady().then(() => {
   ipcMain.handle('database-load-tables', (_event, connection: DatabaseConnection) => databaseApi.databaseLoadTables(connection));
   ipcMain.handle('query-table', (_event, table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]) => databaseApi.queryTable(table, type, filters, sorts));
   initializeMcpServer();
-  initializeClaudeCode();
+  initializeAgents({"claude-code": claudeCodeBackend, codex: codexBackend});
   Menu.setApplicationMenu(buildMenu());
   createWindow();
 

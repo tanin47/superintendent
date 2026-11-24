@@ -23,7 +23,7 @@
   import { refreshMcpStatus } from './mcpStore.svelte';
   import { restorePreferences } from './preferencesStore.svelte';
   import { bottomTabs, topTabs } from './tabStore.svelte';
-  import { claude, listenForClaudeChatEvents, refreshClaudeCodeStatus } from './claudeStore.svelte';
+  import { claude, listenForAgentChatEvents, refreshAgentStatus } from './claudeStore.svelte';
 
   const MIN_LEFT_WIDTH = 150;
   const MIN_MAIN_WIDTH = 200;
@@ -40,11 +40,11 @@
   restoreDatabases().catch((error) => console.error('Failed to load the saved databases', error));
   restorePreferences().catch((error) => console.error('Failed to load the preferences', error));
   refreshMcpStatus().catch((error) => console.error('Failed to load the MCP server settings', error));
-  refreshClaudeCodeStatus().catch((error) => console.error('Failed to check Claude Code', error));
+  refreshAgentStatus(claude.agent).catch((error) => console.error('Failed to check Claude Code', error));
   document.documentElement.classList.toggle('platform-mac', window.electron.platform === 'darwin');
   $effect(() => window.electron.onFullScreenChange((fullScreen) => document.documentElement.classList.toggle('fullscreen', fullScreen)));
   $effect(() => listenForMcpCalls());
-  $effect(() => listenForClaudeChatEvents());
+  $effect(() => listenForAgentChatEvents());
   $effect(() =>
     window.electron.onMenuCommand((command) => {
       if (command === 'toggle-claude') toggleClaude();

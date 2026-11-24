@@ -40,7 +40,7 @@ describe('Claude chat', () => {
         await ask('list sources')
 
         const tool = $('[data-testid="claude-tool-call"]')
-        await expect(tool).toHaveText(expect.stringContaining('list_sources'))
+        await expect(tool).toHaveText('List sources')
         await expect(assistantMessages()[0]).toHaveText('Here are your sources.')
         await tool.$('summary').click()
         await expect(tool.$$('pre')[0]).toHaveText(expect.stringContaining('"databases"'))
@@ -149,17 +149,5 @@ describe('Claude chat', () => {
 
         await browser.keys('Escape')
         await expect(usage).not.toBeExisting()
-    })
-
-    it('shows a placeholder for Codex CLI', async () => {
-        await openChat()
-        await chat().$('[data-testid="claude-agent-select"]').selectByVisibleText('Codex CLI')
-        await expect(chat().$('[data-testid="codex-placeholder"]')).toHaveText(expect.stringContaining('coming soon'))
-        await expect(chat().$('[data-testid="claude-input"]')).not.toBeExisting()
-        await expect(chat().$('[data-testid="mcp-server"]')).toBeDisplayed()
-        await expect(chat().$('[data-testid="claude-usage-button"]')).not.toBeExisting()
-
-        await chat().$('[data-testid="claude-agent-select"]').selectByVisibleText('Claude Code')
-        await expect(chat().$('[data-testid="claude-input"]')).toBeDisplayed()
     })
 })

@@ -1,49 +1,52 @@
-export interface ClaudeCodeStatus {
+export type Agent = 'claude-code' | 'codex'
+
+export interface AgentStatus {
   supported: boolean
   installed: boolean
   version: string | null
   loggedIn: boolean
 }
 
-export interface ClaudeModel {
+export interface AgentModel {
   value: string
   displayName: string
   description: string
   resolvedModel: string | null
   effortLevels: string[]
   supportsFastMode: boolean
+  isDefault: boolean
 }
 
-export interface ClaudeUsageLimit {
+export interface AgentUsageLimit {
   kind: string
+  label: string | null
   scope: string | null
   percent: number
   severity: string
   resetsAt: string | null
 }
 
-export interface ClaudeAccount {
+export interface AgentAccount {
   email: string | null
   organization: string | null
   authMethod: string | null
 }
 
-export interface ClaudeUsage {
-  account: ClaudeAccount | null
+export interface AgentUsage {
+  account: AgentAccount | null
   plan: string | null
   available: boolean
-  limits: ClaudeUsageLimit[]
+  limits: AgentUsageLimit[]
   extraUsage: {enabled: boolean, used: number | null, currency: string | null} | null
 }
 
-export interface ClaudeChatOptions {
+export interface AgentChatOptions {
   model: string
   effort: string | null
   fastMode: boolean
 }
 
-export type ClaudeChatMessage = {type: 'message', data: Record<string, unknown>}
-
-export type ClaudeChatExit = {type: 'exit', code: number | null, error: string | null}
-
-export type ClaudeChatEvent = ClaudeChatMessage | ClaudeChatExit
+export type AgentChatEvent =
+  | {type: 'message', data: Record<string, unknown>}
+  | {type: 'notification', method: string, params: Record<string, unknown>}
+  | {type: 'exit', code: number | null, error: string | null}

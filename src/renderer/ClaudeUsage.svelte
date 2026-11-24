@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { ClaudeUsage, ClaudeUsageLimit } from '../common/claudeCode';
-  import { claude } from './claudeStore.svelte';
+  import type { Agent, AgentUsage, AgentUsageLimit } from '../common/agent';
+  import { agentInfo, claude } from './claudeStore.svelte';
+
+  let { agent }: { agent: Agent } = $props();
 
   const KIND_LABELS: Record<string, string> = {
     session: 'Current session',
@@ -11,10 +13,11 @@
   };
 
   const AUTH_METHODS: Record<string, string> = { api_key: 'API key', console: 'Console' };
+  const SUBSCRIPTION_AUTH_METHODS = ['claude.ai', 'chatgpt'];
 
   let open = $state(false);
   let loading = $state(false);
-  let usage = $state<ClaudeUsage | null>(null);
+  let usage = $state<AgentUsage | null>(null);
   let errorMessage = $state<string | null>(null);
   let root: HTMLDivElement;
 
@@ -24,7 +27,7 @@
   onMount(() => void load());
 
   $effect(() => {
-    const running = claude.chat.running;
+    const running = claude.chats[agent].running;
     if (wasRunning && !running) void load();
     wasRunning = running;
   });
@@ -43,7 +46,7 @@
     loading = true;
     errorMessage = null;
     try {
-      usage = await window.electron.getClaudeCodeUsage();
+      usage = await window.electron.getAgentUsage(agent);
     } catch (error) {
       errorMessage = (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
     } finally {
@@ -51,8 +54,8 @@
     }
   }
 
-  function label(limit: ClaudeUsageLimit): string {
-    const base = KIND_LABELS[limit.kind] ?? limit.kind.replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
+  function label(limit: AgentUsageLimit): string {
+    const base = limit.label ?? KIND_LABELS[limit.kind] ?? limit.kind.replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
     return limit.scope ? `${base} · ${limit.scope}` : base;
   }
 
@@ -65,7 +68,7 @@
     return `Resets ${date.toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`;
   }
 
-  function progressClass(limit: ClaudeUsageLimit): string {
+  function progressClass(limit: AgentUsageLimit): string {
     if (limit.severity === 'normal') return '';
     return limit.severity === 'warning' ? 'progress-warning' : 'progress-error';
   }
@@ -134,7 +137,7 @@
               <span class="truncate opacity-50" title={usage.account.organization}>{usage.account.organization}</span>
             {/if}
           </div>
-          {#if usage.account.authMethod && usage.account.authMethod !== 'claude.ai'}
+          {#if usage.account.authMethod && !SUBSCRIPTION_AUTH_METHODS.includes(usage.account.authMethod)}
             <span class="badge badge-ghost badge-sm shrink-0">{AUTH_METHODS[usage.account.authMethod] ?? usage.account.authMethod}</span>
           {/if}
         </div>
@@ -145,7 +148,7 @@
       {:else if usage === null}
         <p class="text-xs opacity-60">Checking your usage…</p>
       {:else if !usage.available || usage.limits.length === 0}
-        <p class="text-xs opacity-60">Claude Code doesn't report plan limits for this account. API key usage is billed per token instead.</p>
+        <p class="text-xs opacity-60">{agentInfo(agent).label} doesn't report plan limits for this account. API key usage is billed per token instead.</p>
       {:else}
         {#each usage.limits as limit (limit.kind + (limit.scope ?? ''))}
           <div class="flex flex-col gap-1" data-testid="claude-usage-limit">

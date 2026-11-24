@@ -1,15 +1,19 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import AgentsDialog from './AgentsDialog.svelte';
   import ClaudeSetup from './ClaudeSetup.svelte';
   import ClaudeModelMenu from './ClaudeModelMenu.svelte';
   import ClaudeUsage from './ClaudeUsage.svelte';
-  import { AGENTS, claude, claudeChatOptions, claudeCode, isClaudeCodeReady, loadClaudeModels, refreshClaudeCodeStatus } from './claudeStore.svelte';
+  import { AGENTS, agentInfo, agents, chatOptions, claude, isAgentReady, loadAgentModels, refreshAgentStatus } from './claudeStore.svelte';
   import { mcp } from './mcpStore.svelte';
   import { renderMarkdown } from './markdown';
+  import { mcpToolTitle } from '../common/mcp';
   import { shortcutLabel } from './shortcuts';
 
-  const chat = $derived(claude.chat);
+  const agent = $derived(claude.agent);
+  const chat = $derived(claude.chats[agent]);
+  const info = $derived(agentInfo(agent));
+  const agentState = $derived(agents[agent]);
   const RESULT_PREVIEW_LENGTH = 4000;
 
   let draft = $state('');
@@ -17,7 +21,7 @@
   let input = $state<HTMLTextAreaElement>();
   let showingMcp = $state(false);
 
-  const ready = $derived(claude.agent === 'claude-code' && isClaudeCodeReady(claudeCode.status));
+  const ready = $derived(isAgentReady(agentState.status));
   let stuckToBottom = true;
 
   function onScroll(): void {
@@ -36,21 +40,22 @@
   });
 
   $effect(() => {
-    if (ready && claudeCode.models === null && claudeCode.modelsError === null) void loadClaudeModels();
+    if (ready && agentState.models === null && agentState.modelsError === null) void loadAgentModels(agent);
   });
 
-  onMount(() => {
-    if (claude.agent === 'claude-code' && !isClaudeCodeReady(claudeCode.status)) {
-      refreshClaudeCodeStatus(true).catch((error) => console.error('Failed to check Claude Code', error));
-    }
+  $effect(() => {
+    const current = agent;
+    if (untrack(() => isAgentReady(agents[current].status))) return;
+    refreshAgentStatus(current, untrack(() => agents[current].status !== null)).catch((error) => console.error(`Failed to check ${agentInfo(current).label}`, error));
   });
 
   async function submit(): Promise<void> {
     const text = draft.trim();
-    if (text === '' || chat.running || !ready) return;
+    const options = chatOptions(agent);
+    if (text === '' || chat.running || !ready || options === null) return;
     draft = '';
     stuckToBottom = true;
-    await chat.send(text, claudeChatOptions());
+    await chat.send(text, options);
   }
 
   function onKeydown(event: KeyboardEvent): void {
@@ -61,6 +66,13 @@
 
   function formatInput(input: unknown): string {
     return input === null || input === undefined ? '' : JSON.stringify(input, null, 2);
+  }
+
+  function toolSubject(input: unknown): string | null {
+    if (input === null || typeof input !== 'object') return null;
+    const args = input as Record<string, unknown>;
+    const subject = [args.name, typeof args.path === 'string' ? args.path.split(/[\\/]/).pop() : null, args.database].find((value) => typeof value === 'string' && value !== '');
+    return typeof subject === 'string' ? subject : null;
   }
 
   function preview(text: string): string {
@@ -89,25 +101,22 @@
     </div>
   </div>
   <div bind:this={scroller} class="min-h-0 flex-1 overflow-auto" onscroll={onScroll}>
-    {#if claude.agent === 'codex'}
-      <div class="flex flex-col items-center gap-2 px-4 py-12 text-center text-sm opacity-60" data-testid="codex-placeholder">
-        <i class="ph ph-hourglass-medium text-3xl"></i>
-        <p>Codex CLI support is coming soon.</p>
-      </div>
-    {:else if !ready}
-      <ClaudeSetup />
+    {#if !ready}
+      {#key agent}
+        <ClaudeSetup {agent} />
+      {/key}
     {:else}
       <div class="flex flex-col gap-3 px-3 py-3 text-xs">
         {#if chat.items.length === 0}
           <div class="flex flex-col items-center gap-2 px-4 py-12 text-center opacity-60">
             <i class="ph ph-sparkle text-3xl"></i>
-            <p>Ask Claude about your Workspace and databases.</p>
+            <p>Ask {info.assistant} about your Workspace and databases.</p>
             <p class="text-xs">It can list tables, run queries and open tabs for you.</p>
           </div>
         {/if}
         {#each chat.items as item, index (index)}
           {#if item.kind === 'user'}
-            <div class="ml-auto max-w-[85%] rounded-box bg-base-300 px-3 py-2 whitespace-pre-wrap select-text" data-testid="claude-user-message">{item.text}</div>
+            <div class="ml-auto max-w-[85%] rounded-box bg-base-300 px-3 py-2 leading-relaxed whitespace-pre-wrap select-text" data-testid="claude-user-message">{item.text}</div>
           {:else if item.kind === 'assistant'}
             <div class="markdown select-text" data-testid="claude-assistant-message">{@html renderMarkdown(item.text)}</div>
           {:else if item.kind === 'tool'}
@@ -120,7 +129,10 @@
                 {:else}
                   <i class="ph ph-check-circle text-sm text-success"></i>
                 {/if}
-                <span class="font-mono">{item.name}</span>
+                <span class="shrink-0">{mcpToolTitle(item.name)}</span>
+                {#if toolSubject(item.input)}
+                  <span class="min-w-0 truncate opacity-50">{toolSubject(item.input)}</span>
+                {/if}
               </summary>
               <div class="flex flex-col gap-2 border-t border-base-content/10 px-2 py-2">
                 {#if formatInput(item.input) !== '{}' && formatInput(item.input) !== ''}
@@ -152,20 +164,22 @@
           bind:value={draft}
           class="textarea textarea-sm min-h-9 w-full resize-none text-xs"
           rows="3"
-          placeholder="Ask Claude…"
+          placeholder="Ask {info.assistant}…"
           onkeydown={onKeydown}
           data-testid="claude-input"
         ></textarea>
         <div class="flex items-center gap-1">
-          <ClaudeUsage />
+          {#key agent}
+            <ClaudeUsage {agent} />
+          {/key}
           <div class="flex-1"></div>
-          <ClaudeModelMenu />
+          <ClaudeModelMenu {agent} />
           {#if chat.running}
             <button class="btn btn-xs shrink-0" onclick={() => chat.stop()} data-testid="claude-stop">
               <i class="ph ph-stop text-xs"></i>Stop
             </button>
           {:else}
-            <button class="btn btn-xs shrink-0" onclick={submit} disabled={draft.trim() === ''} data-testid="claude-send">
+            <button class="btn btn-xs shrink-0" onclick={submit} disabled={draft.trim() === '' || chatOptions(agent) === null} data-testid="claude-send">
               <i class="ph ph-paper-plane-right text-xs"></i>Send
             </button>
           {/if}

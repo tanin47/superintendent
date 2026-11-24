@@ -159,6 +159,7 @@ label:has(> input[type="checkbox"], > input[type="radio"]) {
 
 .markdown {
   overflow-wrap: anywhere;
+  line-height: 1.6;
 
   > :first-child { margin-top: 0; }
   > :last-child { margin-bottom: 0; }

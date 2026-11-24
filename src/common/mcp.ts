@@ -26,8 +26,30 @@ function activateArg(tabs = 'the tab') {
   }
 }
 
+const TITLES: Record<string, string> = {
+  list_sources: 'List sources',
+  list_tables: 'List tables',
+  import_csv: 'Import CSV',
+  rename_table: 'Rename table',
+  delete_table: 'Delete table',
+  list_queries: 'List queries',
+  rename_query: 'Rename query',
+  delete_query: 'Delete query',
+  run_query: 'Run query',
+  list_tabs: 'List tabs',
+  open_query_tab: 'Open query tab',
+  open_result_tab: 'Open result tab',
+  move_tab: 'Move tab',
+  close_tab: 'Close tab',
+  show_window: 'Show window',
+}
+
+export function mcpToolTitle(name: string): string {
+  return TITLES[name] ?? name.replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase())
+}
+
 function tool(name: string, description: string, properties: Record<string, unknown> = {}, required: string[] = []) {
-  return {name, description, inputSchema: {type: 'object', properties, ...(required.length > 0 ? {required} : {})}}
+  return {name, title: mcpToolTitle(name), description, inputSchema: {type: 'object', properties, ...(required.length > 0 ? {required} : {})}}
 }
 
 export const MCP_TOOLS = [
