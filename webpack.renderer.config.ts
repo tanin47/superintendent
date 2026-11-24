@@ -82,6 +82,5 @@ export const rendererConfig: Configuration = {
     mainFields: ['svelte', 'browser', '...'],
     conditionNames: ['svelte', 'browser', '...'],
   },
-  mode: 'development',
   devtool: 'cheap-module-source-map',
 };
