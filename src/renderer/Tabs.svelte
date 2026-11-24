@@ -8,9 +8,10 @@
   let {
     store,
     placement = 'top',
+    leading,
     actions,
     empty,
-  }: { store: TabStore; placement?: 'top' | 'bottom'; actions?: Snippet; empty?: Snippet } = $props();
+  }: { store: TabStore; placement?: 'top' | 'bottom'; leading?: Snippet; actions?: Snippet; empty?: Snippet } = $props();
 
   let scroller: HTMLDivElement;
   let fadeLeft = $state(false);
@@ -50,6 +51,7 @@
     : 'flex-col-reverse'}"
 >
   <div class="relative z-20 flex min-h-8 shrink-0 bg-(--tab-bar) {placement === 'top' ? 'items-end' : 'items-start'}">
+    {@render leading?.()}
     <div
       bind:this={scroller}
       role="tablist"

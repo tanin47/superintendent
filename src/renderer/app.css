@@ -122,3 +122,57 @@
 .select {
   outline: none;
 }
+
+.markdown {
+  overflow-wrap: anywhere;
+
+  > :first-child { margin-top: 0; }
+  > :last-child { margin-bottom: 0; }
+
+  :where(p, ul, ol, pre, table, blockquote) { margin-block: 0.5em; }
+  :where(h1, h2, h3, h4, h5, h6) { margin-block: 0.9em 0.3em; font-weight: 600; }
+  h1 { font-size: 1.2em; }
+  h2 { font-size: 1.1em; }
+
+  ul { list-style: disc; padding-left: 1.25em; }
+  ol { list-style: decimal; padding-left: 1.5em; }
+  li + li { margin-top: 0.15em; }
+  :where(li) > :where(ul, ol) { margin-block: 0.15em; }
+
+  strong { font-weight: 600; }
+  a { color: var(--color-info); text-decoration: underline; }
+
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    padding: 0.1em 0.3em;
+    border-radius: 0.25rem;
+    background: color-mix(in oklch, var(--color-base-content) 10%, transparent);
+  }
+
+  pre {
+    overflow-x: auto;
+    padding: 0.5em 0.75em;
+    border-radius: var(--radius-box);
+    background: var(--color-base-300);
+    font-size: 0.9em;
+  }
+
+  pre code { padding: 0; background: none; font-size: inherit; }
+
+  table { display: block; overflow-x: auto; border-collapse: collapse; font-size: 0.9em; }
+  :where(th, td) {
+    padding: 0.25em 0.5em;
+    border: 1px solid color-mix(in oklch, var(--color-base-content) 15%, transparent);
+    text-align: left;
+  }
+  th { font-weight: 600; background: color-mix(in oklch, var(--color-base-content) 6%, transparent); }
+
+  blockquote {
+    padding-left: 0.75em;
+    border-left: 3px solid color-mix(in oklch, var(--color-base-content) 20%, transparent);
+    opacity: 0.8;
+  }
+
+  hr { margin-block: 0.75em; border-color: color-mix(in oklch, var(--color-base-content) 15%, transparent); }
+}

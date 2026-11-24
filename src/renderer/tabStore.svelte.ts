@@ -46,14 +46,18 @@ export class TabStore {
     return this.tabs.find((tab) => tab.kind === kind && tab.title === title && tab.database === database);
   }
 
-  open(kind: TabKind, title: string, result: QueryResult | null, database: string | null = null): void {
+  open(kind: TabKind, title: string, result: QueryResult | null, database: string | null = null, activate = true): void {
     const existing = this.find(kind, title, database);
     if (existing) {
       if (result) existing.result = result;
-      this.activeId = existing.id;
+      if (activate) this.activeId = existing.id;
     } else if (result) {
-      this.add(kind, title, { result, database });
+      this.add(kind, title, { result, database }, activate);
     }
+  }
+
+  activate(id: number, activate = true): void {
+    if (activate || this.activeId === null) this.activeId = id;
   }
 
   close(id: number): void {
@@ -71,10 +75,10 @@ export class TabStore {
     this.tabs.splice(Math.max(0, Math.min(index, this.tabs.length)), 0, tab);
   }
 
-  add(kind: TabKind, title: string, init: TabInit = {}): Tab {
+  add(kind: TabKind, title: string, init: TabInit = {}, activate = true): Tab {
     const tab = new Tab(nextId++, kind, title, init);
     this.tabs.push(tab);
-    this.activeId = tab.id;
+    this.activate(tab.id, activate);
     return tab;
   }
 }

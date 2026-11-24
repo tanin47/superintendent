@@ -69,43 +69,44 @@ export async function deleteItem({ kind, name, database }: Item): Promise<void> 
   if (resultTab) bottomTabs.close(resultTab.id);
 }
 
-export function addImportedCsv(result: QueryResult): void {
+export function addImportedCsv(result: QueryResult, activate = true): void {
   saveCsvTable(result.name, result.columns.map((column) => column.name));
-  bottomTabs.open('result', result.name, result);
+  bottomTabs.open('result', result.name, result, null, activate);
 }
 
-export function openQueryTab(name: string, sql: string, database: string | null): Tab {
+export function openQueryTab(name: string, sql: string, database: string | null, activate = true): Tab {
   const queryTab = topTabs.find('query', name, database);
   if (queryTab) {
-    topTabs.activeId = queryTab.id;
+    topTabs.activate(queryTab.id, activate);
     return queryTab;
   }
-  return topTabs.add('query', name, { sql, queryName: name, database });
+  return topTabs.add('query', name, { sql, queryName: name, database }, activate);
 }
 
-function openedResult(name: string, database: string | null): Tab | null {
+function openedResult(name: string, database: string | null, activate: boolean): Tab | null {
   if (!bottomTabs.has('result', name, database)) return null;
-  bottomTabs.open('result', name, null, database);
+  bottomTabs.open('result', name, null, database, activate);
   return bottomTabs.find('result', name, database)!;
 }
 
-function showResult(result: QueryResult, database: string | null): Tab {
-  bottomTabs.open('result', result.name, result, database);
+function showResult(result: QueryResult, database: string | null, activate: boolean): Tab {
+  bottomTabs.open('result', result.name, result, database, activate);
   return bottomTabs.find('result', result.name, database)!;
 }
 
-export async function openCsvResult(name: string): Promise<Tab> {
-  return openedResult(name, null) ?? showResult(await (requeryStoreResult(null, name, [], []) ?? window.electron.queryTable(name, 'csv', [], [])), null);
+export async function openCsvResult(name: string, activate = true): Promise<Tab> {
+  return openedResult(name, null, activate)
+    ?? showResult(await (requeryStoreResult(null, name, [], []) ?? window.electron.queryTable(name, 'csv', [], [])), null, activate);
 }
 
-export async function openQueryResult(name: string): Promise<Tab> {
-  return openedResult(name, null) ?? showResult(await window.electron.queryTable(name, 'query', [], []), null);
+export async function openQueryResult(name: string, activate = true): Promise<Tab> {
+  return openedResult(name, null, activate) ?? showResult(await window.electron.queryTable(name, 'query', [], []), null, activate);
 }
 
-export async function openDbTableResult(database: string, table: string): Promise<Tab> {
-  return openedResult(table, database) ?? showResult(await openDatabaseTable(database, table), database);
+export async function openDbTableResult(database: string, table: string, activate = true): Promise<Tab> {
+  return openedResult(table, database, activate) ?? showResult(await openDatabaseTable(database, table), database, activate);
 }
 
-export async function openDbQueryResult(database: string, name: string, sql: string): Promise<Tab> {
-  return openedResult(name, database) ?? showResult(await runDatabaseQuery(database, sql, name), database);
+export async function openDbQueryResult(database: string, name: string, sql: string, activate = true): Promise<Tab> {
+  return openedResult(name, database, activate) ?? showResult(await runDatabaseQuery(database, sql, name), database, activate);
 }

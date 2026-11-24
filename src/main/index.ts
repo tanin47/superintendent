@@ -4,6 +4,7 @@ import {DatabaseApi} from "./databaseApi";
 import {accessBookmark, loadDatabases, saveDatabases} from "./savedDatabases";
 import {loadPreferences, savePreferences} from "./preferences";
 import {initializeMcpServer} from "./mcpServer";
+import {initializeClaudeCode} from "./claudeCode";
 import type {CsvImportOptions} from "../common/csv";
 import type {MenuCommand} from "../preload";
 import type {CopySelection, CsvExportSource, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResultType, QueryRowId, Preferences, SavedDatabase, Sort, SqliteConnectionConfig, WorkspaceManifest} from "../common/types";
@@ -14,6 +15,10 @@ declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
 declare const MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY: string;
 
 const databaseApi = new DatabaseApi()
+
+function openExternalLink(url: string): void {
+  if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url);
+}
 
 const createWindow = (): void => {
   const mainWindow = new BrowserWindow({
@@ -27,6 +32,14 @@ const createWindow = (): void => {
   });
 
   mainWindow.once('ready-to-show', () => mainWindow.show());
+  mainWindow.webContents.setWindowOpenHandler(({url}) => {
+    openExternalLink(url);
+    return {action: 'deny'};
+  });
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    event.preventDefault();
+    openExternalLink(url);
+  });
 
   mainWindow.loadURL(MAIN_WINDOW_WEBPACK_ENTRY);
 
@@ -117,7 +130,25 @@ function buildMenu(): Menu {
       ],
     },
     {role: 'editMenu'},
-    {role: 'viewMenu'},
+    {
+      label: 'View',
+      submenu: [
+        {label: 'Toggle Sidebar', accelerator: 'CmdOrCtrl+B', click: () => sendMenuCommand('toggle-sidebar')},
+        ...(process.mas ? [] : [
+          {label: 'Toggle Claude', accelerator: 'CmdOrCtrl+L', click: () => sendMenuCommand('toggle-claude')},
+        ] as MenuItemConstructorOptions[]),
+        {type: 'separator'},
+        {role: 'reload'},
+        {role: 'forceReload'},
+        {role: 'toggleDevTools'},
+        {type: 'separator'},
+        {role: 'resetZoom'},
+        {role: 'zoomIn'},
+        {role: 'zoomOut'},
+        {type: 'separator'},
+        {role: 'togglefullscreen'},
+      ],
+    },
     {role: 'windowMenu'},
   ];
   return Menu.buildFromTemplate(template);
@@ -215,6 +246,7 @@ app.whenReady().then(() => {
   ipcMain.handle('database-load-tables', (_event, connection: DatabaseConnection) => databaseApi.databaseLoadTables(connection));
   ipcMain.handle('query-table', (_event, table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]) => databaseApi.queryTable(table, type, filters, sorts));
   initializeMcpServer();
+  initializeClaudeCode();
   Menu.setApplicationMenu(buildMenu());
   createWindow();
 

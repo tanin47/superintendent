@@ -1,9 +1,10 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { CsvImportOptions } from './common/csv';
 import type { McpStatus } from './common/mcp';
+import type { ClaudeChatEvent, ClaudeCodeStatus } from './common/claudeCode';
 import type {CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, SqliteConnectionConfig, DatabaseSource, TableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, WorkspaceManifest} from "./common/types";
 
-export type MenuCommand = 'open' | 'save' | 'save-as' | 'import-csv';
+export type MenuCommand = 'open' | 'save' | 'save-as' | 'import-csv' | 'toggle-claude' | 'toggle-sidebar';
 
 const versions = {
   node: (): string => process.versions.node,
@@ -82,6 +83,22 @@ const electron = {
     ipcRenderer.on('mcp-call', listener);
     ipcRenderer.send('listen-mcp-calls');
     return () => ipcRenderer.off('mcp-call', listener);
+  },
+  getClaudeCodeStatus: (fresh = false): Promise<ClaudeCodeStatus> => ipcRenderer.invoke('claude-code-status', fresh),
+  installClaudeCode: (): Promise<ClaudeCodeStatus> => ipcRenderer.invoke('claude-code-install'),
+  logInToClaudeCode: (): Promise<ClaudeCodeStatus> => ipcRenderer.invoke('claude-code-log-in'),
+  onClaudeCodeOutput: (callback: (text: string) => void): (() => void) => {
+    const listener = (_event: IpcRendererEvent, text: string): void => callback(text);
+    ipcRenderer.on('claude-code-output', listener);
+    return () => ipcRenderer.off('claude-code-output', listener);
+  },
+  sendClaudeChat: (chatId: number, text: string): Promise<void> => ipcRenderer.invoke('claude-chat-send', chatId, text),
+  interruptClaudeChat: (chatId: number): Promise<void> => ipcRenderer.invoke('claude-chat-interrupt', chatId),
+  closeClaudeChat: (chatId: number): Promise<void> => ipcRenderer.invoke('claude-chat-close', chatId),
+  onClaudeChatEvent: (callback: (chatId: number, event: ClaudeChatEvent) => void): (() => void) => {
+    const listener = (_event: IpcRendererEvent, chatId: number, event: ClaudeChatEvent): void => callback(chatId, event);
+    ipcRenderer.on('claude-chat-event', listener);
+    return () => ipcRenderer.off('claude-chat-event', listener);
   },
   cancelJob: (jobId: string): Promise<void> => ipcRenderer.invoke('cancel-job', jobId),
   onJobProgress: (jobId: string, callback: (done: number) => void): (() => void) => {

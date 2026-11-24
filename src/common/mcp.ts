@@ -19,6 +19,13 @@ const DATABASE_ARG = {
 
 const TAB_ID_ARG = {type: 'integer', description: 'A tab id from list_tabs.'}
 
+function activateArg(tabs = 'the tab') {
+  return {
+    type: 'boolean',
+    description: `Whether to switch to ${tabs}. Defaults to true. Set it to false to work in the background and keep the user on the tabs they're looking at.`,
+  }
+}
+
 function tool(name: string, description: string, properties: Record<string, unknown> = {}, required: string[] = []) {
   return {name, description, inputSchema: {type: 'object', properties, ...(required.length > 0 ? {required} : {})}}
 }
@@ -43,6 +50,7 @@ export const MCP_TOOLS = [
       delimiter: {type: 'string', description: 'The column delimiter. Defaults to a comma.'},
       with_header: {type: 'boolean', description: 'Whether the first row holds the column names. Defaults to true.'},
       replace_table: {type: 'string', description: 'The name of a Workspace table to replace with this file. Omit it to create a new table.'},
+      activate: activateArg(),
     },
     ['path'],
   ),
@@ -88,6 +96,7 @@ export const MCP_TOOLS = [
       database: DATABASE_ARG,
       name: {type: 'string', description: 'Save the query under this name, replacing the saved query with that name if there is one. Omit it to save under a new random name.'},
       max_rows: {type: 'integer', minimum: 0, maximum: MCP_MAX_ROWS, description: `How many rows to return. Defaults to ${MCP_DEFAULT_ROWS}.`},
+      activate: activateArg('the query tab and the result tab'),
     },
     ['sql'],
   ),
@@ -98,18 +107,25 @@ export const MCP_TOOLS = [
   ),
   tool(
     'open_query_tab',
-    'Open a saved query in a query tab, or open a new query tab with the given SQL without running it. Switches to the tab if it\'s already open.',
+    'Open a saved query in a query tab, or open a new query tab with the given SQL without running it.',
     {
       name: {type: 'string', description: 'The saved query to open. Omit it to open a new query tab.'},
       database: DATABASE_ARG,
       sql: {type: 'string', description: 'The SQL to put in a new query tab.'},
+      activate: activateArg(),
     },
   ),
   tool(
     'open_result_tab',
-    'Show a table or a saved query\'s result in a result tab. Switches to the tab if it\'s already open.',
-    {name: {type: 'string', description: 'The table or saved query to show.'}, database: DATABASE_ARG},
+    'Show a table or a saved query\'s result in a result tab, reusing the tab if it\'s already open.',
+    {name: {type: 'string', description: 'The table or saved query to show.'}, database: DATABASE_ARG, activate: activateArg()},
     ['name'],
+  ),
+  tool(
+    'activate_tab',
+    'Switch to a query tab or a result tab so the user sees it. A query tab and a result tab can be active at the same time.',
+    {id: TAB_ID_ARG},
+    ['id'],
   ),
   tool(
     'move_tab',

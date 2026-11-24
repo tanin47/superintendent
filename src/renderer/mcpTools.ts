@@ -131,7 +131,7 @@ async function importCsv(args: Args): Promise<unknown> {
   } catch (error) {
     throw cleanIpcError(error);
   }
-  addImportedCsv(result);
+  addImportedCsv(result, optionalBoolean(args, 'activate', true));
   return { name: result.name, columns: describeColumns(result), totalRows: result.count };
 }
 
@@ -215,14 +215,15 @@ async function runQuery(args: Args): Promise<unknown> {
   const database = optionalDatabase(args)?.name ?? null;
   const name = optionalString(args, 'name') === null ? null : requiredString(args, 'name');
   const limit = Math.min(wholeNumber(args, 'max_rows', MCP_DEFAULT_ROWS), MCP_MAX_ROWS);
+  const activate = optionalBoolean(args, 'activate', true);
   if (name !== null && database === null && csvTables.some((table) => table.name === name)) {
     throw new Error(`"${name}" is a Workspace table, so a query can't be saved under that name.`);
   }
   const tab = (name === null ? undefined : queryTabFor(name, database))
-    ?? topTabs.add('query', name ?? 'New query', { sql, database, queryName: name ?? undefined });
+    ?? topTabs.add('query', name ?? 'New query', { sql, database, queryName: name ?? undefined }, activate);
   tab.sql = sql;
-  topTabs.activeId = tab.id;
-  return describeResult(await runTabQuery(tab, sql), limit);
+  topTabs.activate(tab.id, activate);
+  return describeResult(await runTabQuery(tab, sql, activate), limit);
 }
 
 function describeTab(store: TabStore, tab: Tab, position: number): unknown {
@@ -251,27 +252,29 @@ function openQueryTabTool(args: Args): unknown {
   const db = optionalDatabase(args);
   const database = db?.name ?? null;
   const name = optionalString(args, 'name');
+  const activate = optionalBoolean(args, 'activate', true);
   if (name !== null) {
     const query = requireQuery(db, name);
-    return describeTabIn(topTabs, openQueryTab(query.name, query.sql, database));
+    return describeTabIn(topTabs, openQueryTab(query.name, query.sql, database, activate));
   }
-  return describeTabIn(topTabs, topTabs.add('query', 'New query', { sql: optionalString(args, 'sql') ?? '', database }));
+  return describeTabIn(topTabs, topTabs.add('query', 'New query', { sql: optionalString(args, 'sql') ?? '', database }, activate));
 }
 
 async function openResultTab(args: Args): Promise<unknown> {
   const db = optionalDatabase(args);
   const name = requiredString(args, 'name');
+  const activate = optionalBoolean(args, 'activate', true);
   let tab: Tab;
   if (db === null) {
-    if (csvTables.some((table) => table.name === name)) tab = await openCsvResult(name);
-    else if (queries.some((query) => query.name === name)) tab = await openQueryResult(name);
+    if (csvTables.some((table) => table.name === name)) tab = await openCsvResult(name, activate);
+    else if (queries.some((query) => query.name === name)) tab = await openQueryResult(name, activate);
     else throw new Error(`There's no Workspace table or saved query named "${name}".`);
   } else if (db.tables.some((table) => table.name === name)) {
-    tab = await openDbTableResult(db.name, name);
+    tab = await openDbTableResult(db.name, name, activate);
   } else {
     const query = db.queries.find((candidate) => candidate.name === name);
     if (!query) throw new Error(`${db.name} has no table or saved query named "${name}". Call list_tables or list_queries to see them.`);
-    tab = await openDbQueryResult(db.name, query.name, query.sql);
+    tab = await openDbQueryResult(db.name, query.name, query.sql, activate);
   }
   return describeTabIn(bottomTabs, tab);
 }
@@ -283,6 +286,12 @@ function findTab(args: Args): { store: TabStore; tab: Tab } {
     if (tab) return { store, tab };
   }
   throw new Error(`There's no open tab with id ${id}. Call list_tabs to see the tabs.`);
+}
+
+function activateTab(args: Args): unknown {
+  const { store, tab } = findTab(args);
+  store.activate(tab.id);
+  return describeTabIn(store, tab);
 }
 
 function moveTab(args: Args): unknown {
@@ -310,6 +319,7 @@ const TOOLS: Record<string, (args: Args) => unknown> = {
   list_tabs: listTabs,
   open_query_tab: openQueryTabTool,
   open_result_tab: openResultTab,
+  activate_tab: activateTab,
   move_tab: moveTab,
   close_tab: closeTab,
 };
