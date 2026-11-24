@@ -11,7 +11,8 @@
     leading,
     actions,
     empty,
-  }: { store: TabStore; placement?: 'top' | 'bottom'; leading?: Snippet; actions?: Snippet; empty?: Snippet } = $props();
+    titleBar = false,
+  }: { store: TabStore; placement?: 'top' | 'bottom'; leading?: Snippet; actions?: Snippet; empty?: Snippet; titleBar?: boolean } = $props();
 
   let scroller: HTMLDivElement;
   let fadeLeft = $state(false);
@@ -50,7 +51,7 @@
     ? 'flex-col'
     : 'flex-col-reverse'}"
 >
-  <div class="relative z-20 flex min-h-8 shrink-0 bg-(--tab-bar) {placement === 'top' ? 'items-end' : 'items-start'}">
+  <div class="relative z-20 flex min-h-8 shrink-0 bg-(--tab-bar) {placement === 'top' ? 'items-end' : 'items-start'}" class:app-drag={titleBar}>
     {@render leading?.()}
     <div
       bind:this={scroller}
@@ -69,6 +70,7 @@
           title={tooltip(tab.title, tab.database)}
           class="tab min-w-22.5 max-w-50 shrink justify-start gap-1 whitespace-nowrap border-0 py-0 [--tab-radius-limit:0] {tab.id === store.activeId ? 'bg-(--tab-surface)' : ''}"
           class:tab-active={tab.id === store.activeId}
+          class:text-xs={titleBar}
           class:source-database={tab.database !== null}
           style:--source-hue={findDatabase(tab.database)?.hue}
           onclick={() => (store.activeId = tab.id)}

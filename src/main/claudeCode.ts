@@ -4,10 +4,10 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as readline from 'node:readline';
-import type {ClaudeChatEvent, ClaudeCodeStatus} from '../common/claudeCode';
+import type {ClaudeAccount, ClaudeChatEvent, ClaudeChatOptions, ClaudeCodeStatus, ClaudeModel, ClaudeUsage, ClaudeUsageLimit} from '../common/claudeCode';
 import {chatMcpServer} from './mcpServer';
 
-type Session = {process: ChildProcess | null, sessionId: string | null, sender: WebContents, stderr: string};
+type Session = {process: ChildProcess | null, sessionId: string | null, options: ClaudeChatOptions, sender: WebContents, stderr: string};
 
 type Environment = {claude: string | null, path: string};
 
@@ -18,9 +18,12 @@ const SYSTEM_PROMPT = [
 ].join(' ');
 
 const STDERR_LIMIT = 4000;
+const CONTROL_TIMEOUT_MS = 30000;
+const STREAM_ARGS = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'];
 
 const sessions = new Map<number, Session>();
 let environment: Promise<Environment> | null = null;
+let models: Promise<ClaudeModel[]> | null = null;
 
 function run(file: string, args: string[], env: NodeJS.ProcessEnv = process.env): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -84,7 +87,10 @@ function childEnv(env: Environment): NodeJS.ProcessEnv {
 
 async function status(fresh = false): Promise<ClaudeCodeStatus> {
   if (process.mas) return {supported: false, installed: false, version: null, loggedIn: false};
-  if (fresh) environment = null;
+  if (fresh) {
+    environment = null;
+    models = null;
+  }
   const env = await currentEnvironment();
   if (env.claude === null) return {supported: true, installed: false, version: null, loggedIn: false};
 
@@ -94,6 +100,113 @@ async function status(fresh = false): Promise<ClaudeCodeStatus> {
     () => false,
   );
   return {supported: true, installed: version !== null, version, loggedIn};
+}
+
+async function chatDirectory(): Promise<string> {
+  const cwd = path.join(app.getPath('userData'), 'claude-chat');
+  await fs.mkdir(cwd, {recursive: true});
+  return cwd;
+}
+
+function toModel(data: Record<string, unknown>): ClaudeModel {
+  return {
+    value: String(data.value),
+    displayName: String(data.displayName ?? data.value),
+    description: typeof data.description === 'string' ? data.description : '',
+    resolvedModel: typeof data.resolvedModel === 'string' ? data.resolvedModel : null,
+    effortLevels: data.supportsEffort === true && Array.isArray(data.supportedEffortLevels) ? data.supportedEffortLevels.map(String) : [],
+    supportsFastMode: data.supportsFastMode === true,
+  };
+}
+
+async function controlRequest(request: Record<string, unknown>, what: string): Promise<Record<string, unknown>> {
+  const env = await currentEnvironment();
+  if (env.claude === null) throw new Error('Claude Code isn\'t installed.');
+  const child = spawn(env.claude, [...STREAM_ARGS, '--tools', '', '--strict-mcp-config'], {cwd: await chatDirectory(), env: childEnv(env), stdio: ['pipe', 'pipe', 'ignore']});
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error(`Claude Code took too long to ${what}.`));
+    }, CONTROL_TIMEOUT_MS);
+    readline.createInterface({input: child.stdout!}).on('line', (line) => {
+      let data: Record<string, unknown>;
+      try {
+        data = JSON.parse(line);
+      } catch {
+        return;
+      }
+      if (data.type !== 'control_response') return;
+      const response = data.response as Record<string, unknown> | undefined;
+      clearTimeout(timer);
+      child.kill();
+      if (response?.subtype === 'success' && response.response) resolve(response.response as Record<string, unknown>);
+      else reject(new Error(typeof response?.error === 'string' ? response.error : `Claude Code couldn't ${what}.`));
+    });
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.on('exit', (code) => {
+      clearTimeout(timer);
+      reject(new Error(`Claude Code exited with code ${code} before it could ${what}.`));
+    });
+    child.stdin!.write(`${JSON.stringify({type: 'control_request', request_id: 'request', request})}\n`);
+  });
+}
+
+async function loadModels(): Promise<ClaudeModel[]> {
+  const response = await controlRequest({subtype: 'initialize'}, 'list its models');
+  if (!Array.isArray(response.models)) throw new Error('Claude Code didn\'t list its models.');
+  return response.models.map(toModel);
+}
+
+function toUsageLimit(data: Record<string, unknown>): ClaudeUsageLimit {
+  return {
+    kind: String(data.kind),
+    scope: typeof data.scope === 'string' ? data.scope : null,
+    percent: typeof data.percent === 'number' ? data.percent : 0,
+    severity: typeof data.severity === 'string' ? data.severity : 'normal',
+    resetsAt: typeof data.resets_at === 'string' ? data.resets_at : null,
+  };
+}
+
+async function account(): Promise<ClaudeAccount | null> {
+  const env = await currentEnvironment();
+  if (env.claude === null) return null;
+  try {
+    const data = JSON.parse(await run(env.claude, ['auth', 'status', '--json'], childEnv(env)));
+    const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
+    return {email: text(data.email), organization: text(data.orgName), authMethod: text(data.authMethod)};
+  } catch {
+    return null;
+  }
+}
+
+async function usage(): Promise<ClaudeUsage> {
+  const [response, connected] = await Promise.all([controlRequest({subtype: 'get_usage', skip_behaviors: true}, 'read its usage'), account()]);
+  const rateLimits = (response.rate_limits ?? null) as Record<string, unknown> | null;
+  const extra = (rateLimits?.extra_usage ?? null) as Record<string, unknown> | null;
+  const spend = (rateLimits?.spend ?? null) as Record<string, unknown> | null;
+  const used = (spend?.used ?? null) as Record<string, unknown> | null;
+  return {
+    account: connected,
+    plan: typeof response.subscription_type === 'string' ? response.subscription_type : null,
+    available: response.rate_limits_available === true,
+    limits: Array.isArray(rateLimits?.limits) ? rateLimits.limits.map(toUsageLimit) : [],
+    extraUsage: extra === null ? null : {
+      enabled: extra.is_enabled === true,
+      used: typeof used?.amount_minor === 'number' ? used.amount_minor / 10 ** (typeof used.exponent === 'number' ? used.exponent : 2) : null,
+      currency: typeof used?.currency === 'string' ? used.currency : null,
+    },
+  };
+}
+
+function listModels(): Promise<ClaudeModel[]> {
+  models ??= loadModels().catch((error) => {
+    models = null;
+    throw error;
+  });
+  return models;
 }
 
 function streamOutput(child: ChildProcess, sender: WebContents): void {
@@ -138,20 +251,20 @@ async function startProcess(chatId: number, session: Session): Promise<ChildProc
   if (env.claude === null) throw new Error('Claude Code isn\'t installed.');
   const mcp = await chatMcpServer();
   const mcpConfig = {mcpServers: {superintendent: {type: 'http', url: mcp.url, headers: {Authorization: `Bearer ${mcp.token}`}}}};
-  const cwd = path.join(app.getPath('userData'), 'claude-chat');
-  await fs.mkdir(cwd, {recursive: true});
+  const cwd = await chatDirectory();
+  const {model, effort, fastMode} = session.options;
 
   const args = [
-    '-p',
-    '--input-format', 'stream-json',
-    '--output-format', 'stream-json',
-    '--verbose',
+    ...STREAM_ARGS,
     '--include-partial-messages',
     '--tools', '',
     '--strict-mcp-config',
     '--mcp-config', JSON.stringify(mcpConfig),
     '--allowedTools', 'mcp__superintendent',
     '--append-system-prompt', SYSTEM_PROMPT,
+    ...(model !== 'default' ? ['--model', model] : []),
+    ...(effort ? ['--effort', effort] : []),
+    ...(fastMode ? ['--settings', JSON.stringify({fastMode: true})] : []),
     ...(session.sessionId ? ['--resume', session.sessionId] : []),
   ];
   const child = spawn(env.claude, args, {cwd, env: childEnv(env), stdio: ['pipe', 'pipe', 'pipe']});
@@ -189,16 +302,20 @@ function stopProcess(session: Session): void {
   child?.kill();
 }
 
-async function send(sender: WebContents, chatId: number, text: string): Promise<void> {
+async function send(sender: WebContents, chatId: number, text: string, options: ClaudeChatOptions): Promise<void> {
   let session = sessions.get(chatId);
   if (session && session.sender !== sender) {
     stopProcess(session);
     session = undefined;
   }
   if (!session) {
-    session = {process: null, sessionId: null, sender, stderr: ''};
+    session = {process: null, sessionId: null, options, sender, stderr: ''};
     sessions.set(chatId, session);
     sender.once('destroyed', () => closeSession(chatId));
+  }
+  if (JSON.stringify(session.options) !== JSON.stringify(options)) {
+    stopProcess(session);
+    session.options = options;
   }
   session.process ??= await startProcess(chatId, session);
   session.process.stdin!.write(`${JSON.stringify({type: 'user', message: {role: 'user', content: text}})}\n`);
@@ -220,9 +337,11 @@ function closeSession(chatId: number): void {
 
 export function initializeClaudeCode(): void {
   ipcMain.handle('claude-code-status', (_event, fresh: boolean) => status(fresh));
+  ipcMain.handle('claude-code-models', () => listModels());
+  ipcMain.handle('claude-code-usage', () => usage());
   ipcMain.handle('claude-code-install', (event) => install(event.sender));
   ipcMain.handle('claude-code-log-in', (event) => logIn(event.sender));
-  ipcMain.handle('claude-chat-send', (event, chatId: number, text: string) => send(event.sender, chatId, text));
+  ipcMain.handle('claude-chat-send', (event, chatId: number, text: string, options: ClaudeChatOptions) => send(event.sender, chatId, text, options));
   ipcMain.handle('claude-chat-interrupt', (_event, chatId: number) => interrupt(chatId));
   ipcMain.handle('claude-chat-close', (_event, chatId: number) => closeSession(chatId));
   app.on('will-quit', () => {

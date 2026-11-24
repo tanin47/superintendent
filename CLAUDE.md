@@ -9,6 +9,10 @@
 
 - Don't install npm packages automatically. If a task needs a new package, ask the user and let them install it.
 
+## Colors
+
+- Avoid the primary color (`btn-primary`, `text-primary`, `bg-primary`, …). In the sunset theme it's a bright orange that is too loud. Prefer low-key, neutral styles such as `btn-ghost`, base colors and opacity.
+
 ## Icons
 
 - Use [Phosphor icons](https://phosphoricons.com) via the icon font in `src/renderer/assets/phosphor`, e.g. `<i class="ph ph-file-csv"></i>`. Only the regular weight (`ph`) is loaded, imported in `src/renderer/index.svelte`. Size icons with font-size utilities (`text-base`) and color them with text color utilities. Don't hand-write SVG icons or use text glyphs like `✕`/`+`.

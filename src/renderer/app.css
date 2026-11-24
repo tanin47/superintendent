@@ -13,6 +13,40 @@
   max-width: 14rem;
 }
 
+button:not(:disabled),
+select:not(:disabled),
+summary,
+a[href],
+[role="tab"],
+input[type="checkbox"]:not(:disabled),
+input[type="radio"]:not(:disabled),
+label:has(> input[type="checkbox"], > input[type="radio"]) {
+  cursor: pointer;
+}
+
+.app-drag {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.app-drag :is(button, [role="tab"], input, select, a, .app-no-drag) {
+  -webkit-app-region: no-drag;
+}
+
+/* A hidden tooltip bubble is still laid out and inherits the drag region, so it would cover the buttons next to it and swallow real clicks. */
+.app-drag .tooltip:not(:hover, .tooltip-open, :has(:focus-visible))::before,
+.app-drag .tooltip:not(:hover, .tooltip-open, :has(:focus-visible))::after {
+  display: none;
+}
+
+.platform-mac:not(.fullscreen) .traffic-light-space {
+  padding-left: 82px;
+}
+
+:root:not(.platform-mac) .window-controls-space {
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+}
+
 .pane-top {
   --tab-bar: var(--color-base-300);
   --tab-surface: color-mix(in oklch, var(--color-base-100), var(--color-base-content) 6%);

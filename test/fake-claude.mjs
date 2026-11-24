@@ -9,7 +9,7 @@ if (args[0] === '--version') {
 }
 
 if (args[0] === 'auth' && args[1] === 'status') {
-    console.log(JSON.stringify({ loggedIn: true }))
+    console.log(JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', email: 'fake@example.com', orgName: 'Fake Organization' }))
     process.exit(0)
 }
 
@@ -18,9 +18,29 @@ function option(name) {
     return index === -1 ? null : args[index + 1]
 }
 
+const MODELS = [
+    { value: 'default', resolvedModel: 'fake-opus', displayName: 'Default (recommended)', description: 'Fake Opus · Best for everyday tasks', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], supportsFastMode: true },
+    { value: 'opus', resolvedModel: 'fake-opus', displayName: 'Fake Opus', description: 'Best for everyday tasks', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], supportsFastMode: true },
+    { value: 'sonnet', resolvedModel: 'fake-sonnet', displayName: 'Fake Sonnet', description: 'Efficient', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high'] },
+    { value: 'fake-haiku-old', resolvedModel: 'fake-haiku-old', displayName: 'Fake Haiku Old with a very long display name that will not fit', description: 'Fastest for quick answers, with a long description that should be truncated in the menu' },
+]
+
+const USAGE = {
+    subscription_type: 'pro',
+    rate_limits_available: true,
+    rate_limits: {
+        limits: [
+            { kind: 'session', group: 'session', percent: 18, severity: 'normal', resets_at: new Date(Date.now() + 3 * 3600 * 1000).toISOString(), scope: null },
+            { kind: 'weekly_all', group: 'weekly', percent: 92, severity: 'warning', resets_at: new Date(Date.now() + 2 * 86400 * 1000).toISOString(), scope: null },
+        ],
+        extra_usage: { is_enabled: false },
+        spend: { used: { amount_minor: 0, currency: 'USD', exponent: 2 }, percent: 0 },
+    },
+}
+
 const resumed = option('--resume')
 const sessionId = resumed ?? 'fake-session'
-const mcp = JSON.parse(option('--mcp-config')).mcpServers.superintendent
+const mcp = option('--mcp-config') ? JSON.parse(option('--mcp-config')).mcpServers.superintendent : null
 
 function emit(data) {
     process.stdout.write(`${JSON.stringify({ ...data, session_id: sessionId, parent_tool_use_id: null })}\n`)
@@ -60,6 +80,9 @@ async function reply(text) {
         const result = await callTool('list_sources')
         emit({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tool-1', ...result }] } })
         streamText('Here are your sources.')
+    } else if (text === 'model') {
+        const fast = JSON.parse(option('--settings') ?? '{}').fastMode === true
+        streamText(`Model: ${option('--model') ?? 'default'}, effort: ${option('--effort') ?? 'default'}, fast: ${fast ? 'on' : 'off'}`)
     } else if (text === 'markdown') {
         streamText('**Bold** and `code`\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n<img src=x onerror="document.body.dataset.injected=1">')
     } else {
@@ -72,5 +95,10 @@ emit({ type: 'system', subtype: 'init' })
 
 readline.createInterface({ input: process.stdin }).on('line', (line) => {
     const message = JSON.parse(line)
+    if (message.type === 'control_request') {
+        const response = message.request.subtype === 'get_usage' ? USAGE : { models: MODELS }
+        process.stdout.write(`${JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: message.request_id, response } })}\n`)
+        return
+    }
     void reply(message.message.content)
 })
