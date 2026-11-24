@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { CsvImportOptions } from './common/csv';
 import type { McpStatus } from './common/mcp';
-import type { ClaudeChatEvent, ClaudeChatOptions, ClaudeCodeStatus, ClaudeModel, ClaudeUsage } from './common/claudeCode';
+import type { Agent, AgentChatEvent, AgentChatOptions, AgentModel, AgentStatus, AgentUsage } from './common/agent';
 import type {CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, SqliteConnectionConfig, DatabaseSource, TableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, WorkspaceManifest} from "./common/types";
 
 export type MenuCommand = 'open' | 'save' | 'save-as' | 'import-csv' | 'toggle-claude' | 'toggle-sidebar';
@@ -90,23 +90,23 @@ const electron = {
     ipcRenderer.send('listen-mcp-calls');
     return () => ipcRenderer.off('mcp-call', listener);
   },
-  getClaudeCodeStatus: (fresh = false): Promise<ClaudeCodeStatus> => ipcRenderer.invoke('claude-code-status', fresh),
-  installClaudeCode: (): Promise<ClaudeCodeStatus> => ipcRenderer.invoke('claude-code-install'),
-  logInToClaudeCode: (): Promise<ClaudeCodeStatus> => ipcRenderer.invoke('claude-code-log-in'),
-  onClaudeCodeOutput: (callback: (text: string) => void): (() => void) => {
+  getAgentStatus: (agent: Agent, fresh = false): Promise<AgentStatus> => ipcRenderer.invoke('agent-status', agent, fresh),
+  installAgent: (agent: Agent): Promise<AgentStatus> => ipcRenderer.invoke('agent-install', agent),
+  logInToAgent: (agent: Agent): Promise<AgentStatus> => ipcRenderer.invoke('agent-log-in', agent),
+  onAgentSetupOutput: (callback: (text: string) => void): (() => void) => {
     const listener = (_event: IpcRendererEvent, text: string): void => callback(text);
-    ipcRenderer.on('claude-code-output', listener);
-    return () => ipcRenderer.off('claude-code-output', listener);
+    ipcRenderer.on('agent-setup-output', listener);
+    return () => ipcRenderer.off('agent-setup-output', listener);
   },
-  getClaudeCodeModels: (): Promise<ClaudeModel[]> => ipcRenderer.invoke('claude-code-models'),
-  getClaudeCodeUsage: (): Promise<ClaudeUsage> => ipcRenderer.invoke('claude-code-usage'),
-  sendClaudeChat: (chatId: number, text: string, options: ClaudeChatOptions): Promise<void> => ipcRenderer.invoke('claude-chat-send', chatId, text, options),
-  interruptClaudeChat: (chatId: number): Promise<void> => ipcRenderer.invoke('claude-chat-interrupt', chatId),
-  closeClaudeChat: (chatId: number): Promise<void> => ipcRenderer.invoke('claude-chat-close', chatId),
-  onClaudeChatEvent: (callback: (chatId: number, event: ClaudeChatEvent) => void): (() => void) => {
-    const listener = (_event: IpcRendererEvent, chatId: number, event: ClaudeChatEvent): void => callback(chatId, event);
-    ipcRenderer.on('claude-chat-event', listener);
-    return () => ipcRenderer.off('claude-chat-event', listener);
+  getAgentModels: (agent: Agent): Promise<AgentModel[]> => ipcRenderer.invoke('agent-models', agent),
+  getAgentUsage: (agent: Agent): Promise<AgentUsage> => ipcRenderer.invoke('agent-usage', agent),
+  sendAgentChat: (agent: Agent, chatId: number, text: string, options: AgentChatOptions): Promise<void> => ipcRenderer.invoke('agent-chat-send', agent, chatId, text, options),
+  interruptAgentChat: (agent: Agent, chatId: number): Promise<void> => ipcRenderer.invoke('agent-chat-interrupt', agent, chatId),
+  closeAgentChat: (agent: Agent, chatId: number): Promise<void> => ipcRenderer.invoke('agent-chat-close', agent, chatId),
+  onAgentChatEvent: (callback: (agent: Agent, chatId: number, event: AgentChatEvent) => void): (() => void) => {
+    const listener = (_event: IpcRendererEvent, agent: Agent, chatId: number, event: AgentChatEvent): void => callback(agent, chatId, event);
+    ipcRenderer.on('agent-chat-event', listener);
+    return () => ipcRenderer.off('agent-chat-event', listener);
   },
   cancelJob: (jobId: string): Promise<void> => ipcRenderer.invoke('cancel-job', jobId),
   onJobProgress: (jobId: string, callback: (done: number) => void): (() => void) => {

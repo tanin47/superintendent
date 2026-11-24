@@ -1,18 +1,23 @@
 <script lang="ts">
-  import { EFFORT_LABELS, claude, claudeCode, modelLabel, modelName, selectedClaudeModel } from './claudeStore.svelte';
+  import type { Agent } from '../common/agent';
+  import { EFFORT_LABELS, agents, claude, modelLabel, modelName, selectedModel } from './claudeStore.svelte';
+
+  let { agent }: { agent: Agent } = $props();
 
   let open = $state(false);
   let root: HTMLDivElement;
 
-  const models = $derived(claudeCode.models ?? []);
-  const selected = $derived(selectedClaudeModel());
+  const settings = $derived(claude.settings[agent]);
+  const modelsError = $derived(agents[agent].modelsError);
+  const models = $derived(agents[agent].models ?? []);
+  const selected = $derived(selectedModel(agent));
   const effortLevels = $derived(selected?.effortLevels ?? []);
-  const effort = $derived(claude.effort !== null && effortLevels.includes(claude.effort) ? claude.effort : null);
-  const fastMode = $derived(claude.fastMode && (selected?.supportsFastMode ?? false));
-  const name = $derived(selected ? modelName(selected, models) : claudeCode.modelsError === null ? 'Loading…' : 'Default');
+  const effort = $derived(settings.effort !== null && effortLevels.includes(settings.effort) ? settings.effort : null);
+  const fastMode = $derived(settings.fastMode && (selected?.supportsFastMode ?? false));
+  const name = $derived(selected ? modelName(selected, models) : modelsError === null ? 'Loading…' : 'Default');
 
   $effect(() => {
-    if (selected !== null && claude.effort !== null && !effortLevels.includes(claude.effort)) claude.effort = null;
+    if (selected !== null && settings.effort !== null && !effortLevels.includes(settings.effort)) settings.effort = null;
   });
 
   function closeOnOutsideClick(event: MouseEvent): void {
@@ -45,19 +50,19 @@
       data-testid="claude-model-menu"
     >
       <div class="px-1 text-xs font-medium opacity-50">Model</div>
-      {#if claudeCode.modelsError !== null}
-        <p class="px-1 text-xs text-error select-text">{claudeCode.modelsError}</p>
+      {#if modelsError !== null}
+        <p class="px-1 text-xs text-error select-text">{modelsError}</p>
       {/if}
       <ul class="menu menu-sm max-h-64 w-full flex-nowrap overflow-x-hidden overflow-y-auto p-0">
         {#each models as model (model.value)}
           <li class="min-w-0">
             <button
               class="flex w-full min-w-0 items-start gap-2"
-              class:menu-active={model.value === claude.model}
-              onclick={() => (claude.model = model.value)}
+              class:menu-active={model.value === selected?.value}
+              onclick={() => (settings.model = model.value)}
               data-testid="claude-model-option" data-value={model.value}
             >
-              <i class="ph ph-check mt-0.5 text-sm" class:invisible={model.value !== claude.model}></i>
+              <i class="ph ph-check mt-0.5 text-sm" class:invisible={model.value !== selected?.value}></i>
               <span class="flex min-w-0 flex-1 flex-col">
                 <span class="truncate">{modelLabel(model, models)}</span>
                 {#if model.description}
@@ -73,14 +78,14 @@
         <div class="border-t border-base-content/10 pt-2">
           <div class="px-1 pb-1 text-xs font-medium opacity-50">Effort</div>
           <div class="flex w-full gap-0.5 rounded-field bg-base-300 p-0.5">
-            <button class="btn btn-ghost btn-xs flex-1 px-0 font-normal opacity-60" class:effort-active={effort === null} onclick={() => (claude.effort = null)} data-testid="claude-effort-option" data-value="default">
+            <button class="btn btn-ghost btn-xs flex-1 px-0 font-normal opacity-60" class:effort-active={effort === null} onclick={() => (settings.effort = null)} data-testid="claude-effort-option" data-value="default">
               Default
             </button>
             {#each effortLevels as level (level)}
               <button
                 class="btn btn-ghost btn-xs flex-1 px-0 font-normal opacity-60"
                 class:effort-active={effort === level}
-                onclick={() => (claude.effort = level)}
+                onclick={() => (settings.effort = level)}
                 data-testid="claude-effort-option"
                 data-value={level}
               >
@@ -93,9 +98,9 @@
 
       {#if selected?.supportsFastMode}
         <label class="flex items-center gap-2 border-t border-base-content/10 px-1 pt-2">
-          <i class="ph ph-lightning text-sm" class:text-warning={claude.fastMode}></i>
+          <i class="ph ph-lightning text-sm" class:text-warning={settings.fastMode}></i>
           <span class="flex-1">Fast mode</span>
-          <input type="checkbox" class="toggle toggle-xs toggle-warning" bind:checked={claude.fastMode} data-testid="claude-fast-mode" />
+          <input type="checkbox" class="toggle toggle-xs toggle-warning" bind:checked={settings.fastMode} data-testid="claude-fast-mode" />
         </label>
       {/if}
     </div>
