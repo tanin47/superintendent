@@ -82,9 +82,9 @@ function childEnv(env: Environment): NodeJS.ProcessEnv {
   return {...process.env, PATH: env.path};
 }
 
-async function status(): Promise<ClaudeCodeStatus> {
+async function status(fresh = false): Promise<ClaudeCodeStatus> {
   if (process.mas) return {supported: false, installed: false, version: null, loggedIn: false};
-  environment = null;
+  if (fresh) environment = null;
   const env = await currentEnvironment();
   if (env.claude === null) return {supported: true, installed: false, version: null, loggedIn: false};
 
@@ -117,7 +117,7 @@ async function install(sender: WebContents): Promise<ClaudeCodeStatus> {
     : spawn('/bin/bash', ['-c', 'curl -fsSL https://claude.ai/install.sh | bash']);
   streamOutput(child, sender);
   await waitForExit(child);
-  return status();
+  return status(true);
 }
 
 async function logIn(sender: WebContents): Promise<ClaudeCodeStatus> {
@@ -129,11 +129,11 @@ async function logIn(sender: WebContents): Promise<ClaudeCodeStatus> {
   return status();
 }
 
-function sendEvent(session: Session, tabId: number, event: ClaudeChatEvent): void {
-  if (!session.sender.isDestroyed()) session.sender.send('claude-chat-event', tabId, event);
+function sendEvent(session: Session, chatId: number, event: ClaudeChatEvent): void {
+  if (!session.sender.isDestroyed()) session.sender.send('claude-chat-event', chatId, event);
 }
 
-async function startProcess(tabId: number, session: Session): Promise<ChildProcess> {
+async function startProcess(chatId: number, session: Session): Promise<ChildProcess> {
   const env = await currentEnvironment();
   if (env.claude === null) throw new Error('Claude Code isn\'t installed.');
   const mcp = await chatMcpServer();
@@ -165,7 +165,7 @@ async function startProcess(tabId: number, session: Session): Promise<ChildProce
       return;
     }
     if (typeof data.session_id === 'string') session.sessionId = data.session_id;
-    sendEvent(session, tabId, {type: 'message', data});
+    sendEvent(session, chatId, {type: 'message', data});
   });
   child.stderr!.on('data', (chunk: Buffer) => {
     session.stderr = (session.stderr + chunk.toString()).slice(-STDERR_LIMIT);
@@ -173,12 +173,12 @@ async function startProcess(tabId: number, session: Session): Promise<ChildProce
   child.on('error', (error) => {
     if (session.process !== child) return;
     session.process = null;
-    sendEvent(session, tabId, {type: 'exit', code: null, error: error.message});
+    sendEvent(session, chatId, {type: 'exit', code: null, error: error.message});
   });
   child.on('exit', (code) => {
     if (session.process !== child) return;
     session.process = null;
-    sendEvent(session, tabId, {type: 'exit', code, error: session.stderr.trim() || null});
+    sendEvent(session, chatId, {type: 'exit', code, error: session.stderr.trim() || null});
   });
   return child;
 }
@@ -189,43 +189,43 @@ function stopProcess(session: Session): void {
   child?.kill();
 }
 
-async function send(sender: WebContents, tabId: number, text: string): Promise<void> {
-  let session = sessions.get(tabId);
+async function send(sender: WebContents, chatId: number, text: string): Promise<void> {
+  let session = sessions.get(chatId);
   if (session && session.sender !== sender) {
     stopProcess(session);
     session = undefined;
   }
   if (!session) {
     session = {process: null, sessionId: null, sender, stderr: ''};
-    sessions.set(tabId, session);
-    sender.once('destroyed', () => closeSession(tabId));
+    sessions.set(chatId, session);
+    sender.once('destroyed', () => closeSession(chatId));
   }
-  session.process ??= await startProcess(tabId, session);
+  session.process ??= await startProcess(chatId, session);
   session.process.stdin!.write(`${JSON.stringify({type: 'user', message: {role: 'user', content: text}})}\n`);
 }
 
-function interrupt(tabId: number): void {
-  const session = sessions.get(tabId);
+function interrupt(chatId: number): void {
+  const session = sessions.get(chatId);
   if (!session?.process) return;
   stopProcess(session);
-  sendEvent(session, tabId, {type: 'exit', code: null, error: null});
+  sendEvent(session, chatId, {type: 'exit', code: null, error: null});
 }
 
-function closeSession(tabId: number): void {
-  const session = sessions.get(tabId);
+function closeSession(chatId: number): void {
+  const session = sessions.get(chatId);
   if (!session) return;
-  sessions.delete(tabId);
+  sessions.delete(chatId);
   stopProcess(session);
 }
 
 export function initializeClaudeCode(): void {
-  ipcMain.handle('claude-code-status', () => status());
+  ipcMain.handle('claude-code-status', (_event, fresh: boolean) => status(fresh));
   ipcMain.handle('claude-code-install', (event) => install(event.sender));
   ipcMain.handle('claude-code-log-in', (event) => logIn(event.sender));
-  ipcMain.handle('claude-chat-send', (event, tabId: number, text: string) => send(event.sender, tabId, text));
-  ipcMain.handle('claude-chat-interrupt', (_event, tabId: number) => interrupt(tabId));
-  ipcMain.handle('claude-chat-close', (_event, tabId: number) => closeSession(tabId));
+  ipcMain.handle('claude-chat-send', (event, chatId: number, text: string) => send(event.sender, chatId, text));
+  ipcMain.handle('claude-chat-interrupt', (_event, chatId: number) => interrupt(chatId));
+  ipcMain.handle('claude-chat-close', (_event, chatId: number) => closeSession(chatId));
   app.on('will-quit', () => {
-    for (const tabId of [...sessions.keys()]) closeSession(tabId);
+    for (const chatId of [...sessions.keys()]) closeSession(chatId);
   });
 }

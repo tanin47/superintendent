@@ -244,7 +244,7 @@
     window.electron.onMenuCommand((command: MenuCommand) => {
       if (command === 'import-csv') fileInput.click();
       else if (command === 'open') void requestOpenWorkspace();
-      else void runSaveWorkspace(command === 'save-as');
+      else if (command === 'save' || command === 'save-as') void runSaveWorkspace(command === 'save-as');
     }),
   );
 

@@ -12,8 +12,8 @@ const MCP_PREFIX = 'mcp__superintendent__';
 
 export const claudeCode = $state<{ status: ClaudeCodeStatus | null }>({ status: null });
 
-export async function refreshClaudeCodeStatus(): Promise<ClaudeCodeStatus> {
-  claudeCode.status = await window.electron.getClaudeCodeStatus();
+export async function refreshClaudeCodeStatus(fresh = false): Promise<ClaudeCodeStatus> {
+  claudeCode.status = await window.electron.getClaudeCodeStatus(fresh);
   return claudeCode.status;
 }
 
@@ -39,14 +39,14 @@ export class ClaudeChat {
   private blocks = new Map<number, ChatItem>();
   private interrupted = false;
 
-  constructor(readonly tabId: number) {}
+  constructor(readonly id: number) {}
 
   async send(text: string): Promise<void> {
     this.items.push({ kind: 'user', text });
     this.running = true;
     this.interrupted = false;
     try {
-      await window.electron.sendClaudeChat(this.tabId, text);
+      await window.electron.sendClaudeChat(this.id, text);
     } catch (error) {
       this.running = false;
       this.items.push({ kind: 'error', text: error instanceof Error ? error.message : String(error) });
@@ -55,7 +55,7 @@ export class ClaudeChat {
 
   stop(): void {
     this.interrupted = true;
-    void window.electron.interruptClaudeChat(this.tabId);
+    void window.electron.interruptClaudeChat(this.id);
   }
 
   handle(event: ClaudeChatEvent): void {
@@ -125,6 +125,17 @@ export class ClaudeChat {
   }
 }
 
-export function listenForClaudeChatEvents(findChat: (tabId: number) => ClaudeChat | null | undefined): () => void {
-  return window.electron.onClaudeChatEvent((tabId, event) => findChat(tabId)?.handle(event));
+let nextChatId = 1;
+
+export const claude = $state<{ open: boolean; chat: ClaudeChat }>({ open: false, chat: new ClaudeChat(nextChatId++) });
+
+export function startNewClaudeChat(): void {
+  void window.electron.closeClaudeChat(claude.chat.id);
+  claude.chat = new ClaudeChat(nextChatId++);
+}
+
+export function listenForClaudeChatEvents(): () => void {
+  return window.electron.onClaudeChatEvent((chatId, event) => {
+    if (claude.chat.id === chatId) claude.chat.handle(event);
+  });
 }

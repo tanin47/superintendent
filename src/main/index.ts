@@ -16,6 +16,10 @@ declare const MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY: string;
 
 const databaseApi = new DatabaseApi()
 
+function openExternalLink(url: string): void {
+  if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url);
+}
+
 const createWindow = (): void => {
   const mainWindow = new BrowserWindow({
     width: 1280,
@@ -28,6 +32,14 @@ const createWindow = (): void => {
   });
 
   mainWindow.once('ready-to-show', () => mainWindow.show());
+  mainWindow.webContents.setWindowOpenHandler(({url}) => {
+    openExternalLink(url);
+    return {action: 'deny'};
+  });
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    event.preventDefault();
+    openExternalLink(url);
+  });
 
   mainWindow.loadURL(MAIN_WINDOW_WEBPACK_ENTRY);
 
@@ -118,7 +130,25 @@ function buildMenu(): Menu {
       ],
     },
     {role: 'editMenu'},
-    {role: 'viewMenu'},
+    {
+      label: 'View',
+      submenu: [
+        {label: 'Toggle Sidebar', accelerator: 'CmdOrCtrl+B', click: () => sendMenuCommand('toggle-sidebar')},
+        ...(process.mas ? [] : [
+          {label: 'Toggle Claude', accelerator: 'CmdOrCtrl+L', click: () => sendMenuCommand('toggle-claude')},
+        ] as MenuItemConstructorOptions[]),
+        {type: 'separator'},
+        {role: 'reload'},
+        {role: 'forceReload'},
+        {role: 'toggleDevTools'},
+        {type: 'separator'},
+        {role: 'resetZoom'},
+        {role: 'zoomIn'},
+        {role: 'zoomOut'},
+        {type: 'separator'},
+        {role: 'togglefullscreen'},
+      ],
+    },
     {role: 'windowMenu'},
   ];
   return Menu.buildFromTemplate(template);

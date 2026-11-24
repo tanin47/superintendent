@@ -1,7 +1,6 @@
 import type { QueryResult } from '../common/types';
-import { ClaudeChat } from './claudeStore.svelte';
 
-export type TabKind = 'query' | 'csv' | 'result' | 'claude';
+export type TabKind = 'query' | 'csv' | 'result';
 type TabInit = { result?: QueryResult; sql?: string; queryName?: string; database?: string | null };
 
 export class Tab {
@@ -14,7 +13,6 @@ export class Tab {
   error = $state<string | null>(null);
   startedAt = $state(0);
   controller: AbortController | null = null;
-  readonly chat: ClaudeChat | null;
 
   constructor(
     readonly id: number,
@@ -27,7 +25,6 @@ export class Tab {
     this.sql = init.sql ?? '';
     this.queryName = init.queryName ?? null;
     this.database = init.database ?? null;
-    this.chat = kind === 'claude' ? new ClaudeChat(id) : null;
   }
 }
 
@@ -39,10 +36,6 @@ export class TabStore {
 
   create(): void {
     this.add('query', 'New query');
-  }
-
-  createChat(): void {
-    this.add('claude', 'Claude');
   }
 
   has(kind: TabKind, title: string, database: string | null = null): boolean {
@@ -69,7 +62,6 @@ export class TabStore {
 
   close(id: number): void {
     const index = this.tabs.findIndex((tab) => tab.id === id);
-    if (this.tabs[index].kind === 'claude') void window.electron.closeClaudeChat(id);
     this.tabs.splice(index, 1);
     if (this.activeId === id) {
       this.activeId = this.tabs.length > 0 ? this.tabs[Math.min(index, this.tabs.length - 1)].id : null;

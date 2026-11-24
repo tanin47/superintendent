@@ -234,7 +234,6 @@ function describeTab(store: TabStore, tab: Tab, position: number): unknown {
     database: tab.database,
     active: store.activeId === tab.id,
     ...(tab.kind === 'query' ? { savedQuery: tab.queryName, sql: tab.sql, running: tab.running, error: tab.error } : {}),
-    ...(tab.kind === 'claude' ? { claudeChat: true } : {}),
   };
 }
 

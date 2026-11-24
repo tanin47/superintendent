@@ -1,12 +1,11 @@
 import { $, browser, expect } from '@wdio/globals'
 
 function chat() {
-    return $('main').$('div:not(.hidden) > [data-testid="claude-tab"]')
+    return $('[data-testid="claude-panel"]')
 }
 
 async function openChat(): Promise<void> {
-    await $('[data-testid="new-tab"]').click()
-    await $('[data-testid="new-claude-chat"]').click()
+    await $('[data-testid="claude-toggle"]').click()
     await expect(chat()).toBeDisplayed()
 }
 
@@ -24,9 +23,9 @@ describe('Claude chat', () => {
         await browser.reloadSession()
     })
 
-    it('opens a Claude chat from the + menu and streams the reply', async () => {
+    it('opens the Claude panel and streams the reply', async () => {
         await openChat()
-        await expect($('main').$('div[role="tab"].tab-active')).toHaveText('Claude')
+        await expect(chat().$('[data-testid="claude-input"]')).toBeFocused()
 
         await ask('hello there')
         await expect($('[data-testid="claude-user-message"]')).toHaveText('hello there')
@@ -59,24 +58,48 @@ describe('Claude chat', () => {
         await expect(assistantMessages()[0]).toHaveText('Echo (resumed fake-session): again')
     })
 
+    it('renders markdown and escapes raw HTML', async () => {
+        await openChat()
+        await ask('markdown')
+
+        const message = assistantMessages()[0]
+        await expect(message.$('strong')).toHaveText('Bold')
+        await expect(message.$('code')).toHaveText('code')
+        await expect(message.$$('table td')).toBeElementsArrayOfSize(2)
+        await expect(message).toHaveText(expect.stringContaining('<img src=x'))
+        await expect(message.$('img')).not.toBeExisting()
+        expect(await browser.execute(() => document.body.dataset.injected ?? null)).toBeNull()
+    })
+
     it('shows errors from Claude Code', async () => {
         await openChat()
         await ask('fail')
         await expect($('[data-testid="claude-error"]')).toHaveText('Something broke.')
     })
 
-    it('keeps separate conversations in separate tabs', async () => {
+    it('keeps the conversation when the panel is closed and reopened', async () => {
         await openChat()
         await ask('first')
         await expect(assistantMessages()[0]).toHaveText('Echo: first')
 
-        await openChat()
-        await expect($('main').$$('div[role="tab"]')).toBeElementsArrayOfSize(3)
-        await ask('second')
-        await expect(assistantMessages()).toBeElementsArrayOfSize(1)
-        await expect(assistantMessages()[0]).toHaveText('Echo: second')
+        await chat().$('[data-testid="claude-close"]').click()
+        await expect(chat()).not.toBeExisting()
+        await expect($('main').$$('div[role="tab"]')).toBeElementsArrayOfSize(1)
 
-        await $('main').$$('div[role="tab"]')[1].click()
+        await openChat()
         await expect(assistantMessages()[0]).toHaveText('Echo: first')
+        await ask('second')
+        await expect(assistantMessages()[1]).toHaveText('Echo: second')
+    })
+
+    it('starts a new chat', async () => {
+        await openChat()
+        await ask('first')
+        await expect(assistantMessages()[0]).toHaveText('Echo: first')
+
+        await chat().$('[data-testid="claude-new-chat"]').click()
+        await expect(assistantMessages()).toBeElementsArrayOfSize(0)
+        await ask('second')
+        await expect(assistantMessages()[0]).toHaveText('Echo: second')
     })
 })

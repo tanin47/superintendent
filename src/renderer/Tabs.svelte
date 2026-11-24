@@ -3,15 +3,15 @@
   import type { TabStore } from './tabStore.svelte';
   import QueryTab from './tabs/QueryTab.svelte';
   import ResultTab from './tabs/ResultTab.svelte';
-  import ClaudeTab from './tabs/ClaudeTab.svelte';
   import { findDatabase } from './databaseStore.svelte';
 
   let {
     store,
     placement = 'top',
+    leading,
     actions,
     empty,
-  }: { store: TabStore; placement?: 'top' | 'bottom'; actions?: Snippet; empty?: Snippet } = $props();
+  }: { store: TabStore; placement?: 'top' | 'bottom'; leading?: Snippet; actions?: Snippet; empty?: Snippet } = $props();
 
   let scroller: HTMLDivElement;
   let fadeLeft = $state(false);
@@ -51,6 +51,7 @@
     : 'flex-col-reverse'}"
 >
   <div class="relative z-20 flex min-h-8 shrink-0 bg-(--tab-bar) {placement === 'top' ? 'items-end' : 'items-start'}">
+    {@render leading?.()}
     <div
       bind:this={scroller}
       role="tablist"
@@ -82,8 +83,6 @@
                   ? 'text-success'
                   : 'text-info'}"
             ></i>
-          {:else if tab.kind === 'claude'}
-            <i class="ph ph-sparkle shrink-0 text-sm text-warning"></i>
           {:else if tab.database !== null}
             <i class="ph ph-database shrink-0 text-sm text-source"></i>
           {/if}
@@ -113,8 +112,6 @@
       >
         {#if tab.kind === 'query'}
           <QueryTab {tab} />
-        {:else if tab.kind === 'claude'}
-          <ClaudeTab {tab} />
         {:else if tab.result}
           <ResultTab result={tab.result} database={tab.database} onchange={(result) => (tab.result = result)} />
         {:else}

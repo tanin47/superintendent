@@ -60,6 +60,8 @@ async function reply(text) {
         const result = await callTool('list_sources')
         emit({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tool-1', ...result }] } })
         streamText('Here are your sources.')
+    } else if (text === 'markdown') {
+        streamText('**Bold** and `code`\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n<img src=x onerror="document.body.dataset.injected=1">')
     } else {
         streamText(resumed ? `Echo (resumed ${resumed}): ${text}` : `Echo: ${text}`)
     }

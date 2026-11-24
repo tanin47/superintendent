@@ -27,8 +27,7 @@ export function queryTab() {
 }
 
 export async function newQuery(): Promise<void> {
-    await $('[data-testid="new-tab"]').click()
-    await $('[data-testid="new-query"]').click()
+    await $('main button[title="New query"]').click()
     await expect(activeTopTab()).toHaveText('New query')
 }
 

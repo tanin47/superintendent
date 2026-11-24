@@ -56,7 +56,7 @@
   }
 
   function checkAgain(): Promise<void> {
-    return step('checking', refreshClaudeCodeStatus);
+    return step('checking', () => refreshClaudeCodeStatus(true));
   }
 </script>
 
