@@ -16,6 +16,11 @@ async function saveTestProject(): Promise<void> {
     await expect(projectName()).toHaveText('TEST')
 }
 
+function recentProjects(): string[] {
+    if (!fs.existsSync(machineFile())) return []
+    return JSON.parse(fs.readFileSync(machineFile(), 'utf8')).recentProjects ?? []
+}
+
 async function windowTitles(): Promise<string[]> {
     const current = await browser.getWindowHandle()
     const titles: string[] = []
@@ -86,6 +91,22 @@ describe('Multiple windows', () => {
         await browser.reloadSession()
         await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 2, { timeoutMsg: 'The projects never reopened' })
         await browser.waitUntil(async () => (await windowTitles()).join() === 'OTHER,TEST', { timeoutMsg: 'The windows never loaded their projects' })
+    })
+
+    it('remembers the recently opened projects, newest first', async () => {
+        await clickOpenProject()
+        await expect(projectName()).toHaveText('TEST')
+        fs.copyFileSync(projectFile(), OTHER_PROJECT)
+        const first = await browser.getWindowHandle()
+
+        await dropFiles([OTHER_PROJECT])
+        await switchToNewWindow([first])
+        await expect(projectName()).toHaveText('OTHER')
+        await browser.waitUntil(() => recentProjects().join() === [OTHER_PROJECT, projectFile()].join(), { timeoutMsg: 'The projects were never remembered' })
+
+        await browser.switchToWindow(first)
+        await clickOpenProject()
+        await browser.waitUntil(() => recentProjects().join() === [projectFile(), OTHER_PROJECT].join(), { timeoutMsg: 'The reopened project never moved to the top' })
     })
 })
 

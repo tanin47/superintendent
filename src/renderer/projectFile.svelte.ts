@@ -21,17 +21,31 @@ function buildManifest(): ProjectManifest {
   };
 }
 
-export async function saveProject(saveAs: boolean): Promise<boolean> {
-  const path = saveAs || project.path === null
-    ? await window.electron.chooseProjectSavePath(projectName(project.path))
-    : project.path;
-  if (path === null) return false;
+function isPermissionError(error: unknown): boolean {
+  return error instanceof Error && /\b(EPERM|EACCES)\b/.test(error.message);
+}
 
+async function saveProjectTo(path: string): Promise<boolean> {
   const changes = project.changes;
   await window.electron.saveProject(path, buildManifest());
   project.path = path;
   if (project.changes === changes) project.dirty = false;
   return true;
+}
+
+// The App Sandbox loses access to a project opened without a dialog, so the user picks where to save it instead.
+export async function saveProject(saveAs: boolean): Promise<boolean> {
+  if (!saveAs && project.path !== null) {
+    try {
+      return await saveProjectTo(project.path);
+    } catch (error) {
+      if (!isPermissionError(error)) throw error;
+      console.error(error);
+    }
+  }
+  const path = await window.electron.chooseProjectSavePath(projectName(project.path));
+  if (path === null) return false;
+  return await saveProjectTo(path);
 }
 
 export function isProjectFile(path: string): boolean {
