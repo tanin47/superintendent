@@ -2,7 +2,7 @@ import { $, browser, expect } from '@wdio/globals'
 import fs from 'node:fs'
 import path from 'node:path'
 import { machineFile, projectFile } from '../paths.ts'
-import { activeTopTab, cancelDialog, clickOpenProject, closeWindow, dialogDelimiter, expectTable, exportCsv, openExportDialog, openImportDialog, importCsv, projectDirty, projectName, queryTab, restartFresh, runQuery, saveProject, switchToNewWindow, workspaceItem } from '../pageobjects/workspace.ts'
+import { activeTopTab, cancelDialog, clickOpenProject, closeWindow, dialogDelimiter, dropFiles, expectTable, exportCsv, openExportDialog, openImportDialog, importCsv, projectDirty, projectName, queryTab, restartFresh, runQuery, saveProject, switchToNewWindow, workspaceItem } from '../pageobjects/workspace.ts'
 
 const TABLE_COLUMNS = ['firstname', 'last_quote_name', 'email']
 const HAR = ['Har', 'Wat', 'Har"quote"someone@yopmail.com']
@@ -101,6 +101,55 @@ describe('Project file', () => {
         await workspaceItem('normal').click()
         await openExportDialog()
         expect(await dialogDelimiter()).toBe('\t')
+    })
+})
+
+describe('Saving a project that cannot be written', () => {
+    const lockedDir = path.join(path.dirname(projectFile()), 'locked')
+    const lockedProject = path.join(lockedDir, 'locked.super')
+
+    afterEach(async () => {
+        fs.chmodSync(lockedDir, 0o755)
+        fs.rmSync(lockedDir, { recursive: true, force: true })
+        await restartFresh()
+    })
+
+    it('asks where to save it instead', async () => {
+        fs.mkdirSync(lockedDir, { recursive: true })
+        fs.rmSync(projectFile(), { force: true })
+        await importCsv('normal.csv')
+        await saveProject()
+        fs.copyFileSync(projectFile(), lockedProject)
+        fs.rmSync(projectFile())
+        fs.chmodSync(lockedProject, 0o444)
+        fs.chmodSync(lockedDir, 0o555)
+        await restartFresh()
+
+        await dropFiles([lockedProject])
+        await expect(projectName()).toHaveText('LOCKED')
+        await importCsv('unicode.csv')
+        await saveProject()
+
+        await expect(projectName()).toHaveText('TEST')
+        expect(fs.existsSync(projectFile())).toBe(true)
+    })
+})
+
+describe('Reopening a project that fails to load', () => {
+    afterEach(async () => {
+        await restartFresh()
+    })
+
+    it('opens an empty project instead', async () => {
+        fs.mkdirSync(path.dirname(projectFile()), { recursive: true })
+        fs.writeFileSync(projectFile(), 'not a project')
+        fs.writeFileSync(machineFile(), JSON.stringify({ version: 1, openProjects: [projectFile()], databases: {} }))
+        await browser.reloadSession()
+
+        await expect(projectName()).toHaveText('UNTITLED')
+        await expect(projectDirty()).not.toBeExisting()
+        await expect(workspaceItem('normal')).not.toBeExisting()
+        await browser.waitUntil(() => JSON.parse(fs.readFileSync(machineFile(), 'utf8')).openProjects.length === 0, { timeoutMsg: 'The broken project was never forgotten' })
     })
 })
 

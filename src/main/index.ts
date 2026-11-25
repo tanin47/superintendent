@@ -2,7 +2,7 @@ import {app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, she
 import {existsSync} from 'node:fs';
 import * as path from 'node:path';
 import {DatabaseApi} from "./databaseApi";
-import {accessBookmark, fillDatabaseSecrets, loadOpenProjects, saveOpenProjects, storeDatabaseSecrets, stripDatabaseSecrets} from "./machineStore";
+import {accessBookmark, accessProjectBookmarks, fillDatabaseSecrets, loadOpenProjects, loadRecentProjects, saveOpenProjects, saveProjectBookmark, saveRecentProjects, storeDatabaseSecrets, stripDatabaseSecrets} from "./machineStore";
 import {loadPreferences, savePreferences} from "./preferences";
 import {initializeMcpServer} from "./mcpServer";
 import {initializeAgents} from "./agentBackend";
@@ -38,6 +38,21 @@ function persistOpenProjects(): void {
   saveOpenProjects(paths).catch((error) => console.error('Failed to save the open projects', error));
 }
 
+const MAX_RECENT_PROJECTS = 10;
+
+let recentProjects: string[] = [];
+
+function updateRecentProjects(projectPaths: string[]): void {
+  recentProjects = projectPaths;
+  Menu.setApplicationMenu(buildMenu());
+  saveRecentProjects(projectPaths).catch((error) => console.error('Failed to save the recent projects', error));
+}
+
+function noteRecentProject(projectPath: string): void {
+  if (recentProjects.length > 0 && samePath(recentProjects[0], projectPath)) return;
+  updateRecentProjects([projectPath, ...recentProjects.filter((other) => !samePath(other, projectPath))].slice(0, MAX_RECENT_PROJECTS));
+}
+
 function createWindow(projectPath: string | null = null, pendingPaths: string[] = []): AppWindow {
   const previous = lastFocusedWindow()?.window.getBounds();
   const mainWindow = new BrowserWindow({
@@ -67,7 +82,10 @@ function createWindow(projectPath: string | null = null, pendingPaths: string[] 
     listening: false,
   };
   addWindow(entry);
-  if (projectPath !== null) persistOpenProjects();
+  if (projectPath !== null) {
+    persistOpenProjects();
+    noteRecentProject(projectPath);
+  }
 
   mainWindow.once('ready-to-show', () => mainWindow.show());
   mainWindow.on('enter-full-screen', () => mainWindow.webContents.send('full-screen-change', true));
@@ -163,6 +181,7 @@ function openPaths(paths: string[], requester: AppWindow | null): void {
 
   let reusable = requester !== null && isReplaceable(requester) ? requester : null;
   for (const project of projects) {
+    noteRecentProject(project);
     const existing = allWindows().find((entry) => entry.projectPath !== null && samePath(entry.projectPath, project));
     let target: AppWindow;
     if (existing) {
@@ -208,6 +227,9 @@ ipcMain.on('listen-open-files', (event) => {
 
 // A project opened from Finder at launch replaces the projects that were open last time.
 async function openStartupWindows(): Promise<void> {
+  await accessProjectBookmarks();
+  recentProjects = await loadRecentProjects();
+  Menu.setApplicationMenu(buildMenu());
   const launched = openedPaths.splice(0);
   if (launched.some(isProjectFile)) {
     openPaths(launched, null);
@@ -226,8 +248,16 @@ async function chooseProjectToOpen(window: BrowserWindow | null): Promise<string
   // End-to-end tests can't drive the native file dialogs, so they pass the project file to use instead.
   const e2eProjectFile = app.commandLine.getSwitchValue('e2e-project-file');
   if (e2eProjectFile) return e2eProjectFile;
-  const result = await showOpenDialog(window, {properties: ['openFile'], filters: PROJECT_FILTERS});
-  return result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0];
+  const result = await showOpenDialog(window, {properties: ['openFile'], filters: PROJECT_FILTERS, securityScopedBookmarks: process.mas});
+  if (result.canceled || result.filePaths.length === 0) return null;
+  await rememberProjectAccess(result.filePaths[0], result.bookmarks?.[0]);
+  return result.filePaths[0];
+}
+
+// The App Sandbox allows a chosen project only until the app quits. Its bookmark lets the app reopen it later.
+async function rememberProjectAccess(projectPath: string, bookmark: string | undefined): Promise<void> {
+  if (!bookmark) return;
+  await saveProjectBookmark(projectPath, bookmark).catch((error) => console.error('Failed to save the project bookmark', error));
 }
 
 async function openProjectFromDialog(requester: AppWindow | null): Promise<void> {
@@ -267,6 +297,19 @@ function sendMenuCommand(command: MenuCommand): void {
   window?.webContents.send('menu-command', command);
 }
 
+function recentProjectsMenu(): MenuItemConstructorOptions[] {
+  const existing = recentProjects.filter((project) => existsSync(project));
+  return [
+    ...existing.map((project): MenuItemConstructorOptions => ({
+      label: path.basename(project),
+      toolTip: project,
+      click: () => openPaths([project], lastFocusedWindow()),
+    })),
+    ...(existing.length > 0 ? [{type: 'separator'} as MenuItemConstructorOptions] : []),
+    {label: 'Clear Menu', enabled: existing.length > 0, click: () => updateRecentProjects([])},
+  ];
+}
+
 function buildMenu(): Menu {
   const isMac = process.platform === 'darwin';
   const template: MenuItemConstructorOptions[] = [
@@ -276,6 +319,7 @@ function buildMenu(): Menu {
       submenu: [
         {label: 'New Window', accelerator: 'CmdOrCtrl+N', click: () => void createWindow()},
         {label: 'Open Project…', accelerator: 'CmdOrCtrl+O', click: () => void openProjectFromDialog(lastFocusedWindow())},
+        {label: 'Recent Projects', submenu: recentProjectsMenu()},
         {type: 'separator'},
         {label: 'Save Project', accelerator: 'CmdOrCtrl+S', click: () => sendMenuCommand('save')},
         {label: 'Save Project As…', accelerator: 'CmdOrCtrl+Shift+S', click: () => sendMenuCommand('save-as')},
@@ -364,9 +408,12 @@ app.whenReady().then(() => {
     const options = {
       defaultPath: path.join(app.getPath('documents'), `${name}.${PROJECT_EXTENSION}`),
       filters: PROJECT_FILTERS,
+      securityScopedBookmarks: process.mas,
     };
     const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
-    return result.canceled || !result.filePath ? null : result.filePath;
+    if (result.canceled || !result.filePath) return null;
+    await rememberProjectAccess(result.filePath, result.bookmark);
+    return result.filePath;
   });
   ipcMain.handle('open-project', (event) => openProjectFromDialog(requireWindow(event)));
   ipcMain.handle('open-paths', (event, paths: string[]) => openPaths(paths, requireWindow(event)));
@@ -391,6 +438,7 @@ app.whenReady().then(() => {
     entry.projectPath = filePath;
     entry.dirty = dirty;
     if (moved) persistOpenProjects();
+    if (moved && filePath !== null) noteRecentProject(filePath);
     const name = filePath ? path.basename(filePath) : 'Untitled';
     const unsaved = dirty && process.platform !== 'darwin' ? '• ' : '';
     window.setTitle(`${unsaved}${name} — Superintendent`);

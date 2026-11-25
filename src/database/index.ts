@@ -23,6 +23,7 @@ interface ColumnDetectionResult {
 let instance: DuckDBInstance | null = null
 let connection: DuckDBConnection | null = null
 let port: MessagePortMain | null = null
+let ready: Promise<void> = Promise.resolve()
 
 process.parentPort.on('message', (e) => {
   void handleMethodCall(e)
@@ -31,10 +32,12 @@ process.parentPort.on('message', (e) => {
 async function handleMethodCall(e: MessageEvent): Promise<void> {
   const data = e.data
   console.log('Received', redactSecrets(data))
+  // Messages are handled concurrently, so the ones after initialize wait for the database to exist.
+  if (data.method === 'initialize') ready = initialize(e.ports)
+  else await ready.catch(() => undefined)
   switch (data.method) {
     case 'initialize':
-      await initialize(e.ports)
-      await reply(data.id, async () => { await initialize(e.ports); return null})
+      await reply(data.id, async () => { await ready; return null })
       break
     case 'importCsv':
       await reply(data.id, () => importCsv(data.params))
