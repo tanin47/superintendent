@@ -2,32 +2,9 @@ import { $, browser, expect } from '@wdio/globals'
 import fs from 'node:fs'
 import path from 'node:path'
 import { CSV_DIR, machineFile, projectFile } from '../paths.ts'
-import { expectTable, importCsv, projectDirty, projectName, restartFresh, saveProject, workspaceItem } from '../pageobjects/workspace.ts'
+import { dropFiles, expectTable, importCsv, projectDirty, projectName, restartFresh, saveProject, workspaceItem } from '../pageobjects/workspace.ts'
 
 const NORMAL = { columns: ['firstname', 'last_quote_name', 'email'], rows: [['Har', 'Wat', 'Har"quote"someone@yopmail.com'], ['Joy', 'something,another', 'another@yopmail.com']] }
-
-// Dropped files must be backed by real files, so a file input provides them before the drop is dispatched.
-async function dropFiles(paths: string[]): Promise<void> {
-    await browser.execute(() => {
-        const input = document.createElement('input')
-        input.type = 'file'
-        input.multiple = true
-        input.id = 'drop-source'
-        input.style.display = 'none'
-        document.body.append(input)
-    })
-    for (const filePath of paths) await $('#drop-source').addValue(filePath)
-    await browser.execute(() => {
-        const input = document.getElementById('drop-source') as HTMLInputElement
-        const dataTransfer = new DataTransfer()
-        for (const file of Array.from(input.files ?? [])) dataTransfer.items.add(file)
-        input.remove()
-        const target = document.querySelector('main')!
-        for (const type of ['dragenter', 'dragover', 'drop']) {
-            target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }))
-        }
-    })
-}
 
 async function importFromDialog(files: string[]): Promise<void> {
     const dialog = $('dialog[open]')

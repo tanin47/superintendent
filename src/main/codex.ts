@@ -264,7 +264,7 @@ function sendEvent(session: Session, chatId: number, event: AgentChatEvent): voi
 }
 
 async function startServer(chatId: number, session: Session): Promise<AppServer> {
-  const mcp = await chatMcpServer();
+  const mcp = await chatMcpServer(session.sender);
   const args = [
     ...CHAT_CONFIG,
     `mcp_servers.superintendent.url=${JSON.stringify(mcp.url)}`,

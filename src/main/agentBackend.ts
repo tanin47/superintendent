@@ -29,8 +29,40 @@ export function waitForExit(child: ChildProcess): Promise<void> {
   });
 }
 
+type ChatOwner = {sender: WebContents, chatId: number};
+
+// Each window numbers its chats from zero, so the backends get ids that are unique across windows.
+const chatIds = new Map<string, number>();
+const chatOwners = new Map<number, ChatOwner>();
+let nextChatId = 0;
+
+function chatKey(sender: WebContents, chatId: number): string {
+  return `${sender.id}:${chatId}`;
+}
+
+function globalChatId(sender: WebContents, chatId: number): number {
+  const key = chatKey(sender, chatId);
+  let id = chatIds.get(key);
+  if (id === undefined) {
+    id = nextChatId++;
+    chatIds.set(key, id);
+    chatOwners.set(id, {sender, chatId});
+    sender.once('destroyed', () => forgetChat(sender, chatId));
+  }
+  return id;
+}
+
+function forgetChat(sender: WebContents, chatId: number): void {
+  const key = chatKey(sender, chatId);
+  const id = chatIds.get(key);
+  if (id === undefined) return;
+  chatIds.delete(key);
+  chatOwners.delete(id);
+}
+
 export function sendChatEvent(sender: WebContents, agent: Agent, chatId: number, event: AgentChatEvent): void {
-  if (!sender.isDestroyed()) sender.send('agent-chat-event', agent, chatId, event);
+  const owner = chatOwners.get(chatId);
+  if (owner && owner.sender === sender && !sender.isDestroyed()) sender.send('agent-chat-event', agent, owner.chatId, event);
 }
 
 export function initializeAgents(backends: Record<Agent, AgentBackend>): void {
@@ -39,9 +71,18 @@ export function initializeAgents(backends: Record<Agent, AgentBackend>): void {
   ipcMain.handle('agent-usage', (_event, agent: Agent) => backends[agent].usage());
   ipcMain.handle('agent-install', (event, agent: Agent) => backends[agent].install(event.sender));
   ipcMain.handle('agent-log-in', (event, agent: Agent) => backends[agent].logIn(event.sender));
-  ipcMain.handle('agent-chat-send', (event, agent: Agent, chatId: number, text: string, options: AgentChatOptions) => backends[agent].send(event.sender, chatId, text, options));
-  ipcMain.handle('agent-chat-interrupt', (_event, agent: Agent, chatId: number) => backends[agent].interrupt(chatId));
-  ipcMain.handle('agent-chat-close', (_event, agent: Agent, chatId: number) => backends[agent].close(chatId));
+  ipcMain.handle('agent-chat-send', (event, agent: Agent, chatId: number, text: string, options: AgentChatOptions) =>
+    backends[agent].send(event.sender, globalChatId(event.sender, chatId), text, options));
+  ipcMain.handle('agent-chat-interrupt', (event, agent: Agent, chatId: number) => {
+    const id = chatIds.get(chatKey(event.sender, chatId));
+    if (id !== undefined) return backends[agent].interrupt(id);
+  });
+  ipcMain.handle('agent-chat-close', (event, agent: Agent, chatId: number) => {
+    const id = chatIds.get(chatKey(event.sender, chatId));
+    if (id === undefined) return;
+    backends[agent].close(id);
+    forgetChat(event.sender, chatId);
+  });
   app.on('will-quit', () => {
     for (const backend of Object.values(backends)) backend.closeAll();
   });

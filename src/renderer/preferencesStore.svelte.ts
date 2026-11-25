@@ -12,12 +12,18 @@ export function toDelimiter(value: string | null | undefined): string | null {
   return CSV_DELIMITERS.find((option) => option.value === value)?.value ?? null;
 }
 
+function applyPreferences(saved: Preferences): void {
+  preferences.importDelimiter = toDelimiter(saved.importDelimiter);
+  preferences.exportDelimiter = toDelimiter(saved.exportDelimiter);
+  preferences.vimMode = saved.vimMode;
+}
+
 export function restorePreferences(): Promise<void> {
-  return window.electron.loadPreferences().then((saved) => {
-    preferences.importDelimiter = toDelimiter(saved.importDelimiter);
-    preferences.exportDelimiter = toDelimiter(saved.exportDelimiter);
-    preferences.vimMode = saved.vimMode;
-  });
+  return window.electron.loadPreferences().then(applyPreferences);
+}
+
+export function listenForPreferenceChanges(): () => void {
+  return window.electron.onPreferencesChanged(applyPreferences);
 }
 
 function persistPreferences(): void {

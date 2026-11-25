@@ -1,13 +1,14 @@
-import {app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, shell, type MenuItemConstructorOptions} from 'electron';
+import {app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, shell, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions} from 'electron';
 import {existsSync} from 'node:fs';
 import * as path from 'node:path';
 import {DatabaseApi} from "./databaseApi";
-import {accessBookmark, fillDatabaseSecrets, loadLastProject, loadLegacyDatabases, saveLastProject, storeDatabaseSecrets, stripDatabaseSecrets} from "./machineStore";
+import {accessBookmark, fillDatabaseSecrets, loadLegacyDatabases, loadOpenProjects, saveOpenProjects, storeDatabaseSecrets, stripDatabaseSecrets} from "./machineStore";
 import {loadPreferences, savePreferences} from "./preferences";
 import {initializeMcpServer} from "./mcpServer";
 import {initializeAgents} from "./agentBackend";
 import {claudeCodeBackend} from "./claudeCode";
 import {codexBackend} from "./codex";
+import {addWindow, allWindows, bringToFront, lastFocusedWindow, removeWindow, windowFor, type AppWindow} from "./windows";
 import type {CsvImportOptions} from "../common/csv";
 import type {MenuCommand} from "../preload";
 import type {CopySelection, CsvExportSource, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResultType, QueryRowId, Preferences, ProjectManifest, SavedDatabase, Sort, SqliteConnectionConfig, StartupProject} from "../common/types";
@@ -16,8 +17,6 @@ import {PROJECT_EXTENSION} from "../common/types";
 // Injected by @electron-forge/plugin-webpack, named after the "main_window" entry point
 declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
 declare const MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY: string;
-
-const databaseApi = new DatabaseApi()
 
 function openExternalLink(url: string): void {
   if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url);
@@ -29,10 +28,22 @@ function isDevServerUrl(url: string): boolean {
   return entry.protocol.startsWith('http') && new URL(url).origin === entry.origin;
 }
 
-const createWindow = (): void => {
+const CASCADE_OFFSET = 24;
+
+let quitting = false;
+
+function persistOpenProjects(): void {
+  if (quitting) return;
+  const paths = [...new Set(allWindows().flatMap((entry) => (entry.projectPath === null ? [] : [entry.projectPath])))];
+  saveOpenProjects(paths).catch((error) => console.error('Failed to save the open projects', error));
+}
+
+function createWindow(projectPath: string | null = null, startupDatabases: SavedDatabase[] = [], pendingPaths: string[] = []): AppWindow {
+  const previous = lastFocusedWindow()?.window.getBounds();
   const mainWindow = new BrowserWindow({
-    width: 1280,
-    height: 800,
+    width: previous?.width ?? 1280,
+    height: previous?.height ?? 800,
+    ...(previous ? {x: previous.x + CASCADE_OFFSET, y: previous.y + CASCADE_OFFSET} : {}),
     backgroundColor: '#000',
     show: false,
     titleBarStyle: 'hidden',
@@ -43,6 +54,21 @@ const createWindow = (): void => {
       preload: MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY,
     },
   });
+
+  const databaseApi = new DatabaseApi();
+  databaseApi.initialize().catch((error) => console.error('Failed to start the database', error));
+  const entry: AppWindow = {
+    window: mainWindow,
+    webContents: mainWindow.webContents,
+    databaseApi,
+    projectPath,
+    dirty: false,
+    startupDatabases,
+    pendingPaths,
+    listening: false,
+  };
+  addWindow(entry);
+  if (projectPath !== null) persistOpenProjects();
 
   mainWindow.once('ready-to-show', () => mainWindow.show());
   mainWindow.on('enter-full-screen', () => mainWindow.webContents.send('full-screen-change', true));
@@ -56,6 +82,16 @@ const createWindow = (): void => {
     event.preventDefault();
     openExternalLink(url);
   });
+  // A window that keeps itself open to ask about unsaved changes also stops the app from quitting.
+  mainWindow.webContents.on('will-prevent-unload', () => {
+    quitting = false;
+  });
+  mainWindow.on('closed', () => {
+    databaseApi.dispose();
+    removeWindow(entry);
+    // The last window's projects stay saved, so they reopen with the app.
+    if (allWindows().length > 0) persistOpenProjects();
+  });
 
   mainWindow.loadURL(MAIN_WINDOW_WEBPACK_ENTRY);
 
@@ -63,7 +99,18 @@ const createWindow = (): void => {
   // if (!app.isPackaged) {
   //   mainWindow.webContents.openDevTools();
   // }
-};
+  return entry;
+}
+
+function requireWindow(event: IpcMainEvent | IpcMainInvokeEvent): AppWindow {
+  const entry = windowFor(event.sender);
+  if (!entry) throw new Error('The window was closed.');
+  return entry;
+}
+
+function databaseApiFor(event: IpcMainInvokeEvent): DatabaseApi {
+  return requireWindow(event).databaseApi;
+}
 
 ipcMain.on('get-preload-path', (e) => {
   e.returnValue = MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY;
@@ -75,17 +122,68 @@ function isProjectFile(filePath: string): boolean {
   return filePath.toLowerCase().endsWith(`.${PROJECT_EXTENSION}`);
 }
 
-const openedPaths: string[] = [];
-let openedPathsReceiver: Electron.WebContents | null = null;
-let openedPathsTimer: ReturnType<typeof setTimeout> | null = null;
+function samePath(a: string, b: string): boolean {
+  return path.resolve(a) === path.resolve(b);
+}
 
-// macOS emits one open-file event per file, so they are batched before being sent to the window.
+function isReplaceable(entry: AppWindow): boolean {
+  return entry.projectPath === null && !entry.dirty;
+}
+
+function flushPaths(entry: AppWindow): void {
+  if (!entry.listening || entry.pendingPaths.length === 0 || entry.webContents.isDestroyed()) return;
+  entry.webContents.send('open-files', entry.pendingPaths.splice(0));
+}
+
+function deliverPaths(entry: AppWindow, paths: string[]): void {
+  entry.pendingPaths.push(...paths);
+  flushPaths(entry);
+}
+
+// Each project gets its own window. Only a blank window is reused, and CSV files go with the first project.
+function openPaths(paths: string[], requester: AppWindow | null): void {
+  const projects = paths.filter(isProjectFile).filter((project, index, all) => all.findIndex((other) => samePath(other, project)) === index);
+  let csvPaths = paths.filter((filePath) => !isProjectFile(filePath));
+  if (projects.length === 0) {
+    if (csvPaths.length === 0) return;
+    if (requester === null) {
+      createWindow(null, [], csvPaths);
+      return;
+    }
+    deliverPaths(requester, csvPaths);
+    bringToFront(requester);
+    return;
+  }
+
+  let reusable = requester !== null && isReplaceable(requester) ? requester : null;
+  for (const project of projects) {
+    const existing = allWindows().find((entry) => entry.projectPath !== null && samePath(entry.projectPath, project));
+    let target: AppWindow;
+    if (existing) {
+      target = existing;
+      deliverPaths(target, csvPaths);
+    } else if (reusable) {
+      target = reusable;
+      reusable = null;
+      deliverPaths(target, [project, ...csvPaths]);
+    } else {
+      target = createWindow(project, [], csvPaths);
+    }
+    bringToFront(target);
+    csvPaths = [];
+  }
+}
+
+const openedPaths: string[] = [];
+let openedPathsTimer: ReturnType<typeof setTimeout> | null = null;
+let startupDone = false;
+
+// macOS emits one open-file event per file, so they are batched before being routed to the windows.
 function flushOpenedPaths(): void {
-  if (openedPathsTimer !== null || openedPathsReceiver === null) return;
+  if (openedPathsTimer !== null || !startupDone) return;
   openedPathsTimer = setTimeout(() => {
     openedPathsTimer = null;
-    if (openedPathsReceiver === null || openedPathsReceiver.isDestroyed()) return;
-    openedPathsReceiver.send('open-files', openedPaths.splice(0));
+    openPaths(openedPaths.splice(0), lastFocusedWindow());
   }, 100);
 }
 
@@ -96,9 +194,40 @@ app.on('open-file', (event, filePath) => {
 });
 
 ipcMain.on('listen-open-files', (event) => {
-  openedPathsReceiver = event.sender;
-  if (openedPaths.length > 0) flushOpenedPaths();
+  const entry = windowFor(event.sender);
+  if (!entry) return;
+  entry.listening = true;
+  flushPaths(entry);
 });
+
+// A project opened from Finder at launch replaces the projects that were open last time.
+async function openStartupWindows(): Promise<void> {
+  const launched = openedPaths.splice(0);
+  if (launched.some(isProjectFile)) {
+    openPaths(launched, null);
+  } else {
+    const restored = (await loadOpenProjects()).filter((project) => existsSync(project));
+    const windows = restored.length > 0
+      ? restored.map((project) => createWindow(project))
+      : [createWindow(null, await loadLegacyDatabases())];
+    deliverPaths(windows[windows.length - 1], launched);
+  }
+  startupDone = true;
+  if (openedPaths.length > 0) flushOpenedPaths();
+}
+
+async function chooseProjectToOpen(window: BrowserWindow | null): Promise<string | null> {
+  // End-to-end tests can't drive the native file dialogs, so they pass the project file to use instead.
+  const e2eProjectFile = app.commandLine.getSwitchValue('e2e-project-file');
+  if (e2eProjectFile) return e2eProjectFile;
+  const result = await showOpenDialog(window, {properties: ['openFile'], filters: PROJECT_FILTERS});
+  return result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0];
+}
+
+async function openProjectFromDialog(requester: AppWindow | null): Promise<void> {
+  const projectPath = await chooseProjectToOpen(requester?.window ?? null);
+  if (projectPath !== null) openPaths([projectPath], requester);
+}
 
 function showOpenDialog(window: BrowserWindow | null, options: Electron.OpenDialogOptions): Promise<Electron.OpenDialogReturnValue> {
   return window ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options);
@@ -139,7 +268,8 @@ function buildMenu(): Menu {
     {
       label: 'File',
       submenu: [
-        {label: 'Open Project…', accelerator: 'CmdOrCtrl+O', click: () => sendMenuCommand('open')},
+        {label: 'New Window', accelerator: 'CmdOrCtrl+N', click: () => void createWindow()},
+        {label: 'Open Project…', accelerator: 'CmdOrCtrl+O', click: () => void openProjectFromDialog(lastFocusedWindow())},
         {type: 'separator'},
         {label: 'Save Project', accelerator: 'CmdOrCtrl+S', click: () => sendMenuCommand('save')},
         {label: 'Save Project As…', accelerator: 'CmdOrCtrl+Shift+S', click: () => sendMenuCommand('save-as')},
@@ -172,34 +302,30 @@ function buildMenu(): Menu {
   return Menu.buildFromTemplate(template);
 }
 
-async function initializeDatabaseApi(): Promise<void> {
-  await databaseApi.initialize()
-}
-
 app.whenReady().then(() => {
   ipcMain.handle('ping', () => 'pong');
-  ipcMain.handle('import-csv', (_event, options: CsvImportOptions) => databaseApi.importCsv(options));
-  ipcMain.handle('delete-table', (_event, name: string) => databaseApi.deleteTable(name));
-  ipcMain.handle('rename-table', (_event, from: string, to: string) => databaseApi.renameTable(from, to));
-  ipcMain.handle('update-cell', (_event, table: string, column: string, rowId: QueryRowId, value: string | null) =>
-    databaseApi.updateCell(table, column, rowId, value));
-  ipcMain.handle('insert-row', (_event, table: string, values: InsertValues) => databaseApi.insertRow(table, values));
-  ipcMain.handle('delete-row', (_event, table: string, rowId: QueryRowId) => databaseApi.deleteRow(table, rowId));
-  ipcMain.handle('run-query', (_event, sql: string, replaceTableName: string | null) => databaseApi.runQuery(sql, replaceTableName));
-  ipcMain.handle('load-more', (_event, table: string, filters: Filter[], sorts: Sort[], offset: number) =>
-    databaseApi.loadMore(table, filters, sorts, offset));
-  ipcMain.handle('database-run-query', (_event, connection: DatabaseConnection, sql: string, filters: Filter[], sorts: Sort[], offset: number) =>
-    databaseApi.databaseRunQuery(connection, sql, filters, sorts, offset));
-  ipcMain.handle('database-update-cell', (_event, connection: DatabaseConnection, table: TableRef, column: string, rowId: QueryRowId, value: string | null) =>
-    databaseApi.databaseUpdateCell(connection, table, column, rowId, value));
-  ipcMain.handle('database-insert-row', (_event, connection: DatabaseConnection, table: TableRef, values: InsertValues) =>
-    databaseApi.databaseInsertRow(connection, table, values));
-  ipcMain.handle('database-delete-row', (_event, connection: DatabaseConnection, table: TableRef, rowId: QueryRowId) =>
-    databaseApi.databaseDeleteRow(connection, table, rowId));
-  ipcMain.handle('database-view-table', (_event, connection: DatabaseConnection, table: TableRef, filters: Filter[], sorts: Sort[], offset: number) =>
-    databaseApi.databaseViewTable(connection, table, filters, sorts, offset));
+  ipcMain.handle('import-csv', (event, options: CsvImportOptions) => databaseApiFor(event).importCsv(options));
+  ipcMain.handle('delete-table', (event, name: string) => databaseApiFor(event).deleteTable(name));
+  ipcMain.handle('rename-table', (event, from: string, to: string) => databaseApiFor(event).renameTable(from, to));
+  ipcMain.handle('update-cell', (event, table: string, column: string, rowId: QueryRowId, value: string | null) =>
+    databaseApiFor(event).updateCell(table, column, rowId, value));
+  ipcMain.handle('insert-row', (event, table: string, values: InsertValues) => databaseApiFor(event).insertRow(table, values));
+  ipcMain.handle('delete-row', (event, table: string, rowId: QueryRowId) => databaseApiFor(event).deleteRow(table, rowId));
+  ipcMain.handle('run-query', (event, sql: string, replaceTableName: string | null) => databaseApiFor(event).runQuery(sql, replaceTableName));
+  ipcMain.handle('load-more', (event, table: string, filters: Filter[], sorts: Sort[], offset: number) =>
+    databaseApiFor(event).loadMore(table, filters, sorts, offset));
+  ipcMain.handle('database-run-query', (event, connection: DatabaseConnection, sql: string, filters: Filter[], sorts: Sort[], offset: number) =>
+    databaseApiFor(event).databaseRunQuery(connection, sql, filters, sorts, offset));
+  ipcMain.handle('database-update-cell', (event, connection: DatabaseConnection, table: TableRef, column: string, rowId: QueryRowId, value: string | null) =>
+    databaseApiFor(event).databaseUpdateCell(connection, table, column, rowId, value));
+  ipcMain.handle('database-insert-row', (event, connection: DatabaseConnection, table: TableRef, values: InsertValues) =>
+    databaseApiFor(event).databaseInsertRow(connection, table, values));
+  ipcMain.handle('database-delete-row', (event, connection: DatabaseConnection, table: TableRef, rowId: QueryRowId) =>
+    databaseApiFor(event).databaseDeleteRow(connection, table, rowId));
+  ipcMain.handle('database-view-table', (event, connection: DatabaseConnection, table: TableRef, filters: Filter[], sorts: Sort[], offset: number) =>
+    databaseApiFor(event).databaseViewTable(connection, table, filters, sorts, offset));
   ipcMain.handle('database-download', (event, jobId: string, connection: DatabaseConnection, source: DatabaseSource, filters: Filter[], sorts: Sort[], table: string, replace: boolean) =>
-    databaseApi.databaseDownload(jobId, connection, source, filters, sorts, table, replace, (done) => {
+    databaseApiFor(event).databaseDownload(jobId, connection, source, filters, sorts, table, replace, (done) => {
       if (!event.sender.isDestroyed()) event.sender.send('job-progress', jobId, done)
     }));
   ipcMain.handle('choose-csv-path', async (event, name: string) => {
@@ -215,11 +341,11 @@ app.whenReady().then(() => {
     return result.canceled || !result.filePath ? null : result.filePath;
   });
   ipcMain.handle('export-csv', (event, jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], filePath: string, delimiter: string) =>
-    databaseApi.exportCsv(jobId, source, filters, sorts, filePath, delimiter, (done) => {
+    databaseApiFor(event).exportCsv(jobId, source, filters, sorts, filePath, delimiter, (done) => {
       if (!event.sender.isDestroyed()) event.sender.send('job-progress', jobId, done)
     }));
   ipcMain.handle('copy-cells', async (event, jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], selection: CopySelection) => {
-    const content = await databaseApi.copyCells(jobId, source, filters, sorts, selection, (done) => {
+    const content = await databaseApiFor(event).copyCells(jobId, source, filters, sorts, selection, (done) => {
       if (!event.sender.isDestroyed()) event.sender.send('job-progress', jobId, done)
     });
     await clipboard.write([new ClipboardItem({'text/plain': content.text, 'text/html': content.html})]);
@@ -236,59 +362,66 @@ app.whenReady().then(() => {
     const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
     return result.canceled || !result.filePath ? null : result.filePath;
   });
-  ipcMain.handle('choose-project-open-path', async (event) => {
-    const e2eProjectFile = app.commandLine.getSwitchValue('e2e-project-file');
-    if (e2eProjectFile) return e2eProjectFile;
-    const window = BrowserWindow.fromWebContents(event.sender);
-    const options: Electron.OpenDialogOptions = {properties: ['openFile'], filters: PROJECT_FILTERS};
-    const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
-    return result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0];
-  });
+  ipcMain.handle('open-project', (event) => openProjectFromDialog(requireWindow(event)));
+  ipcMain.handle('open-paths', (event, paths: string[]) => openPaths(paths, requireWindow(event)));
   ipcMain.handle('choose-sqlite-file', (event) => chooseSqliteFile(BrowserWindow.fromWebContents(event.sender)));
-  ipcMain.handle('save-project', async (_event, filePath: string, manifest: ProjectManifest) => {
+  ipcMain.handle('save-project', async (event, filePath: string, manifest: ProjectManifest) => {
     const databases = manifest.databases ?? [];
     await storeDatabaseSecrets(databases);
-    await databaseApi.saveProject(filePath, {...manifest, databases: databases.map(stripDatabaseSecrets)});
-    await saveLastProject(filePath);
+    await databaseApiFor(event).saveProject(filePath, {...manifest, databases: databases.map(stripDatabaseSecrets)});
   });
-  ipcMain.handle('load-project', async (_event, filePath: string) => {
-    const manifest = await databaseApi.loadProject(filePath);
+  ipcMain.handle('load-project', async (event, filePath: string) => {
+    const manifest = await databaseApiFor(event).loadProject(filePath);
     const databases = await fillDatabaseSecrets(manifest.databases ?? []);
-    await saveLastProject(filePath);
     return {...manifest, databases};
   });
-  ipcMain.handle('load-startup-project', async (): Promise<StartupProject> => {
-    // A project opened from Finder at launch arrives as an open-file event and replaces the last project.
-    if (openedPaths.some(isProjectFile)) return {path: null, databases: []};
-    const lastProject = await loadLastProject();
-    if (lastProject !== null && existsSync(lastProject)) return {path: lastProject, databases: []};
-    return {path: null, databases: await loadLegacyDatabases()};
+  ipcMain.handle('load-startup-project', (event): StartupProject => {
+    const entry = requireWindow(event);
+    const databases = entry.startupDatabases;
+    entry.startupDatabases = [];
+    return {path: entry.projectPath, databases};
   });
   ipcMain.handle('store-database-secrets', (_event, databases: SavedDatabase[]) => storeDatabaseSecrets(databases));
   ipcMain.on('set-project-state', (event, filePath: string | null, dirty: boolean) => {
-    const window = BrowserWindow.fromWebContents(event.sender);
-    if (!window) return;
+    const entry = windowFor(event.sender);
+    if (!entry) return;
+    const window = entry.window;
+    const moved = entry.projectPath !== filePath;
+    entry.projectPath = filePath;
+    entry.dirty = dirty;
+    if (moved) persistOpenProjects();
     const name = filePath ? path.basename(filePath) : 'Untitled';
     const unsaved = dirty && process.platform !== 'darwin' ? '• ' : '';
     window.setTitle(`${unsaved}${name} — Superintendent`);
     if (process.platform === 'darwin') window.setDocumentEdited(dirty);
   });
   ipcMain.handle('show-item-in-folder', (_event, filePath: string) => shell.showItemInFolder(filePath));
-  ipcMain.handle('cancel-job', (_event, jobId: string) => databaseApi.cancelJob(jobId));
+  ipcMain.handle('cancel-job', (event, jobId: string) => databaseApiFor(event).cancelJob(jobId));
   ipcMain.handle('load-preferences', () => loadPreferences());
-  ipcMain.handle('save-preferences', (_event, preferences: Preferences) => savePreferences(preferences));
-  ipcMain.handle('database-load-tables', (_event, connection: DatabaseConnection) => databaseApi.databaseLoadTables(connection));
-  ipcMain.handle('query-table', (_event, table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]) => databaseApi.queryTable(table, type, filters, sorts));
+  ipcMain.handle('save-preferences', async (event, preferences: Preferences) => {
+    await savePreferences(preferences);
+    for (const entry of allWindows()) {
+      if (entry.webContents !== event.sender && !entry.webContents.isDestroyed()) entry.webContents.send('preferences-changed', preferences);
+    }
+  });
+  ipcMain.handle('database-load-tables', (event, connection: DatabaseConnection) => databaseApiFor(event).databaseLoadTables(connection));
+  ipcMain.handle('query-table', (event, table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]) => databaseApiFor(event).queryTable(table, type, filters, sorts));
   initializeMcpServer();
   initializeAgents({"claude-code": claudeCodeBackend, codex: codexBackend});
   Menu.setApplicationMenu(buildMenu());
-  createWindow();
-
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  openStartupWindows().catch((error) => {
+    console.error('Failed to reopen the projects', error);
+    if (allWindows().length === 0) createWindow();
+    startupDone = true;
   });
 
-  void initializeDatabaseApi()
+  app.on('activate', () => {
+    if (startupDone && allWindows().length === 0) createWindow();
+  });
+});
+
+app.on('before-quit', () => {
+  quitting = true;
 });
 
 app.on('window-all-closed', () => {

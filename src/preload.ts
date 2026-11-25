@@ -4,7 +4,7 @@ import type { McpStatus } from './common/mcp';
 import type { Agent, AgentChatEvent, AgentChatOptions, AgentModel, AgentStatus, AgentUsage } from './common/agent';
 import type {CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, SqliteConnectionConfig, DatabaseSource, TableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, ProjectManifest, StartupProject} from "./common/types";
 
-export type MenuCommand = 'open' | 'save' | 'save-as' | 'import-csv' | 'toggle-claude' | 'toggle-sidebar';
+export type MenuCommand = 'save' | 'save-as' | 'import-csv' | 'toggle-claude' | 'toggle-sidebar';
 
 const versions = {
   node: (): string => process.versions.node,
@@ -34,6 +34,11 @@ const electron = {
   storeDatabaseSecrets: (databases: SavedDatabase[]): Promise<void> => ipcRenderer.invoke('store-database-secrets', databases),
   loadPreferences: (): Promise<Preferences> => ipcRenderer.invoke('load-preferences'),
   savePreferences: (preferences: Preferences): Promise<void> => ipcRenderer.invoke('save-preferences', preferences),
+  onPreferencesChanged: (callback: (preferences: Preferences) => void): (() => void) => {
+    const listener = (_event: IpcRendererEvent, preferences: Preferences): void => callback(preferences);
+    ipcRenderer.on('preferences-changed', listener);
+    return () => ipcRenderer.off('preferences-changed', listener);
+  },
   databaseLoadTables: (connection: DatabaseConnection): Promise<DatabaseTableInfo[]> =>
     ipcRenderer.invoke('database-load-tables', connection),
   databaseRunQuery: (connection: DatabaseConnection, sql: string, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> =>
@@ -55,7 +60,8 @@ const electron = {
     ipcRenderer.invoke('copy-cells', jobId, source, filters, sorts, selection),
   showItemInFolder: (path: string): Promise<void> => ipcRenderer.invoke('show-item-in-folder', path),
   chooseProjectSavePath: (name: string): Promise<string | null> => ipcRenderer.invoke('choose-project-save-path', name),
-  chooseProjectOpenPath: (): Promise<string | null> => ipcRenderer.invoke('choose-project-open-path'),
+  openProject: (): Promise<void> => ipcRenderer.invoke('open-project'),
+  openPaths: (paths: string[]): Promise<void> => ipcRenderer.invoke('open-paths', paths),
   chooseSqliteFile: (): Promise<SqliteConnectionConfig | null> => ipcRenderer.invoke('choose-sqlite-file'),
   saveProject: (path: string, manifest: ProjectManifest): Promise<void> => ipcRenderer.invoke('save-project', path, manifest),
   loadProject: (path: string): Promise<ProjectManifest> => ipcRenderer.invoke('load-project', path),

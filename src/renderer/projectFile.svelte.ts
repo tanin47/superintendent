@@ -82,7 +82,9 @@ export function startProject(): Promise<void> {
     } catch (error) {
       console.error(`Failed to reopen ${startup.path}`, error);
     }
-  })();
+  })().finally(() => {
+    project.started = true;
+  });
   return starting;
 }
 
@@ -90,10 +92,7 @@ export function projectStarted(): Promise<void> {
   return starting.catch(() => undefined);
 }
 
-export async function openProject(givenPath: string | null = null): Promise<boolean> {
+export async function openProject(path: string): Promise<void> {
   await projectStarted();
-  const path = givenPath ?? (await window.electron.chooseProjectOpenPath());
-  if (path === null) return false;
   await loadProject(path);
-  return true;
 }

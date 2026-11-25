@@ -13,6 +13,7 @@ export class DatabaseApi {
   private waitResult: Map<number, Pending> = new Map()
 
   async makeRequest<T>(method: string, params: object | null = null, port: MessagePortMain | null = null, onProgress?: (done: number) => void): Promise<T> {
+    if (!this.databaseProcess) throw new Error('The window was closed.')
     const id = this.requestId++
     const promise = new Promise<T>((resolve, reject) => {
       this.waitResult.set(id, {resolve, reject, onProgress})
@@ -43,6 +44,15 @@ export class DatabaseApi {
     });
 
     await this.makeRequest('initialize', null, this.channel.port1)
+  }
+
+  dispose(): void {
+    this.databaseProcess?.kill()
+    this.databaseProcess = null
+    this.channel?.port2.close()
+    this.channel = null
+    for (const pending of this.waitResult.values()) pending.reject(new Error('The window was closed.'))
+    this.waitResult.clear()
   }
 
   async importCsv(options: CsvImportOptions): Promise<QueryResult> {
