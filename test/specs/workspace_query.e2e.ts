@@ -161,6 +161,34 @@ describe('Workspace query', () => {
         await expectTable({ columns: ['firstname', 'doubled'], rows: [['Har', '258'], ['Joy', '238']] })
     })
 
+    it('names a new query before running it', async () => {
+        await newQuery()
+        await runQuery('SELECT firstname FROM normal ORDER BY firstname', 'first_names')
+        await expectTable({ columns: ['firstname'], rows: [['Har'], ['Joy']] })
+        expect(await queryName()).toBe('first_names')
+
+        await runQuery('SELECT firstname FROM normal ORDER BY firstname DESC')
+        await expect($('dialog[open]')).not.toBeExisting()
+        await expectTable({ columns: ['firstname'], rows: [['Joy'], ['Har']] })
+        expect(await queryName()).toBe('first_names')
+    })
+
+    it('rejects a name that is already taken', async () => {
+        await newQuery()
+        await queryTab().$('.cm-content').click()
+        await browser.keys('SELECT 1 AS one')
+        await queryTab().$('button=Run').click()
+        const dialog = $('dialog[open]')
+        await dialog.$('input').setValue('normal')
+        await dialog.$('button=Run').click()
+        await expect(dialog).toHaveText(expect.stringContaining('"normal" is already taken.'))
+
+        await dialog.$('button=Cancel').click()
+        await expect(dialog).not.toBeExisting()
+        expect(await queryName()).toBe('New query')
+        await expectTable({ columns: COLUMNS, rows: [JOY, HAR] })
+    })
+
     it('exports to CSV', async () => {
         expect(await exportCsv(await queryName(), 'No filters or sorts', 2)).toBe(
             'firstname,email,email_length\n' +

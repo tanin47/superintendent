@@ -16,6 +16,7 @@
   import { csvTables } from '../tableStore.svelte';
   import { databases, ENGINES, findDatabase } from '../databaseStore.svelte';
   import SourceChip from '../SourceChip.svelte';
+  import QueryNameDialog from '../QueryNameDialog.svelte';
   import { preferences, setVimMode } from '../preferencesStore.svelte';
   import { shortcutLabel } from '../shortcuts';
 
@@ -134,10 +135,23 @@
     return () => clearInterval(timer);
   });
 
+  let naming = $state(false);
+  let lastName = $state('');
+
   async function run(): Promise<void> {
     const sql = view.state.doc.toString();
-    if (tab.running || sql.trim() === '') return;
+    if (tab.running || naming || sql.trim() === '') return;
+    if (tab.queryName === null) {
+      naming = true;
+      return;
+    }
     await runTabQuery(tab, sql).catch(() => undefined);
+  }
+
+  async function runNamed(name: string | null): Promise<void> {
+    naming = false;
+    lastName = name ?? '';
+    await runTabQuery(tab, view.state.doc.toString(), true, name).catch(() => undefined);
   }
 
   function switchSource(database: string | null): void {
@@ -284,3 +298,12 @@
   {/if}
   <div bind:this={container} class="isolate min-h-0 flex-1"></div>
 </div>
+
+{#if naming}
+  <QueryNameDialog
+    database={tab.database}
+    name={lastName}
+    onrun={(name) => void runNamed(name)}
+    onclose={() => (naming = false)}
+  />
+{/if}
