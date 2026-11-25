@@ -1,5 +1,4 @@
 import {app, safeStorage} from 'electron';
-import {randomUUID} from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import {isSqliteConnection, type DatabaseConnection, type SavedDatabase, type SqliteConnectionConfig} from '../common/types';
@@ -15,12 +14,6 @@ function machineFilePath(): string {
   // End-to-end tests run in parallel, so each worker passes its own file.
   const e2eFile = app.commandLine.getSwitchValue('e2e-machine-file');
   return e2eFile || path.join(app.getPath('userData'), 'machine.json');
-}
-
-// Before projects, the databases were saved for the whole app in this file.
-function legacyFilePath(): string {
-  const e2eFile = app.commandLine.getSwitchValue('e2e-databases-file');
-  return e2eFile || path.join(app.getPath('userData'), 'databases.json');
 }
 
 function machineKeys(connection: Connection): string[] {
@@ -156,34 +149,13 @@ export async function fillDatabaseSecrets(databases: SavedDatabase[]): Promise<S
   return filled;
 }
 
-export async function loadLegacyDatabases(): Promise<SavedDatabase[]> {
-  let content: {databases?: SavedDatabase[]};
-  try {
-    content = JSON.parse(await fs.readFile(legacyFilePath(), 'utf8'));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error('Failed to read the saved databases', error);
-    return [];
-  }
-  const databases = await Promise.all((content.databases ?? []).map(async (database) => {
-    const connection = database.connection as unknown as Connection;
-    const {values} = await decryptValues(connection, machineKeys(connection), database.name);
-    const plain: Connection = {...connection};
-    for (const key of machineKeys(connection)) delete plain[encryptedKey(key)];
-    return withValues({...database, id: randomUUID(), connection: plain as unknown as DatabaseConnection}, values);
-  }));
-  accessBookmarks(databases);
-  return databases;
-}
-
 export async function allSecretValues(): Promise<string[]> {
   const file = await readSettled();
   const stored = await Promise.all(Object.entries(file.databases).map(async ([id, values]) => {
     const keys = Object.keys(values).map((key) => key.replace(/^encrypted(.)/, (_, first: string) => first.toLowerCase())).filter(isSecretKey);
     return Object.values((await decryptValues(values, keys, id)).values);
   }));
-  const legacy = (await loadLegacyDatabases()).map(({connection}) =>
-    Object.entries(valuesOf(connection as unknown as Connection)).filter(([key]) => isSecretKey(key)).map(([, value]) => value));
-  return [...stored, ...legacy].flatMap((values) => values).filter((value) => value !== '');
+  return stored.flatMap((values) => values).filter((value) => value !== '');
 }
 
 export async function loadOpenProjects(): Promise<string[]> {

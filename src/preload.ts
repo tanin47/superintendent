@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'ele
 import type { CsvImportOptions } from './common/csv';
 import type { McpStatus } from './common/mcp';
 import type { Agent, AgentChatEvent, AgentChatOptions, AgentModel, AgentStatus, AgentUsage } from './common/agent';
-import type {CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, SqliteConnectionConfig, DatabaseSource, TableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, ProjectManifest, StartupProject} from "./common/types";
+import type {CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, SqliteConnectionConfig, DatabaseSource, TableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, ProjectManifest} from "./common/types";
 
 export type MenuCommand = 'save' | 'save-as' | 'import-csv' | 'toggle-claude' | 'toggle-sidebar';
 
@@ -66,7 +66,7 @@ const electron = {
   chooseSqliteFile: (): Promise<SqliteConnectionConfig | null> => ipcRenderer.invoke('choose-sqlite-file'),
   saveProject: (path: string, manifest: ProjectManifest): Promise<void> => ipcRenderer.invoke('save-project', path, manifest),
   loadProject: (path: string): Promise<ProjectManifest> => ipcRenderer.invoke('load-project', path),
-  loadStartupProject: (): Promise<StartupProject> => ipcRenderer.invoke('load-startup-project'),
+  loadStartupProject: (): Promise<string | null> => ipcRenderer.invoke('load-startup-project'),
   setProjectState: (path: string | null, dirty: boolean): void => ipcRenderer.send('set-project-state', path, dirty),
   onMenuCommand: (callback: (command: MenuCommand) => void): (() => void) => {
     const listener = (_event: IpcRendererEvent, command: MenuCommand): void => callback(command);

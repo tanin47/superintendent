@@ -1,10 +1,9 @@
 import fs from 'node:fs'
-import path from 'node:path'
 import { $, browser, expect } from '@wdio/globals'
 import { clickOpenProject, expectTable, projectDirty, projectName, restartFresh, saveProject } from '../pageobjects/workspace.ts'
 import { addPostgres, CONNECTION, databaseItem, editConnection, field, openDatabaseMenu, openDatabaseTable, withPostgres } from '../pageobjects/postgres.ts'
 import { readMachineFile, readProjectManifest } from '../pageobjects/project.ts'
-import { databasesFile, machineFile } from '../paths.ts'
+import { machineFile } from '../paths.ts'
 
 const DATABASE = 'saved_pg'
 const PETS = { columns: ['id', 'name'], rows: [['1', 'Rex'], ['2', 'Tom']] }
@@ -99,20 +98,4 @@ describe('Project databases', () => {
         await browser.waitUntil(() => readMachineFile().includes('encryptedPassword'))
     })
 
-    it('brings in the databases saved before projects', async () => {
-        fs.mkdirSync(path.dirname(databasesFile()), { recursive: true })
-        fs.writeFileSync(databasesFile(), JSON.stringify({
-            version: 1,
-            databases: [{ name: DATABASE, engine: 'postgresql', hue: 250, connection: { ...CONNECTION, ssl: 'disable' } }],
-        }))
-        await browser.reloadSession()
-
-        await expect(projectName()).toHaveText('UNTITLED')
-        await expect(projectDirty()).not.toBeExisting()
-        await openDatabaseTable(DATABASE, 'pets')
-        await expectTable(PETS)
-
-        await saveProject()
-        expect((await readProjectManifest()).databases.map((database: { name: string }) => database.name)).toEqual([DATABASE])
-    })
 })

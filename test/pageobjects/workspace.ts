@@ -2,7 +2,7 @@ import { $, $$, browser, expect } from '@wdio/globals'
 import { Key } from 'webdriverio'
 import path from 'node:path'
 import fs from 'node:fs'
-import { CSV_DIR, databasesFile, exportDir, machineFile, projectFile } from '../paths.ts'
+import { CSV_DIR, exportDir, machineFile, projectFile } from '../paths.ts'
 
 export type ImportOptions = { delimiter?: string; withHeader?: boolean }
 export type Table = { columns: string[]; rows: (string | null)[][] }
@@ -207,9 +207,9 @@ export async function clickOpenProject(): Promise<void> {
     await $('aside [data-tip^="Open project"] button').click()
 }
 
-// Starts the app as if on a new computer: no last project, no saved passwords and no databases from before projects.
+// Starts the app as if on a new computer: no last project and no saved passwords.
 export async function restartFresh(): Promise<void> {
-    for (const file of [machineFile(), projectFile(), databasesFile()]) fs.rmSync(file, { force: true })
+    for (const file of [machineFile(), projectFile()]) fs.rmSync(file, { force: true })
     await browser.reloadSession()
 }
 

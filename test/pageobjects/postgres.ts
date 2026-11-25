@@ -24,7 +24,7 @@ export function field(label: string) {
     return $('dialog[open]').$(`label*=${label}`)
 }
 
-export async function addPostgres(name: string): Promise<void> {
+export async function addPostgres(name: string, login: { user: string, password: string } = CONNECTION): Promise<void> {
     await $('button[title="Add database"]').click()
     const dialog = $('dialog[open]')
     await expect(dialog.$('h3')).toHaveText('Add database')
@@ -35,8 +35,8 @@ export async function addPostgres(name: string): Promise<void> {
     await field('Host').$('input').setValue(CONNECTION.host)
     await field('Port').$('input').setValue(String(CONNECTION.port))
     await field('Database').$('input').setValue(CONNECTION.database)
-    await field('User').$('input').setValue(CONNECTION.user)
-    await field('Password').$('input').setValue(CONNECTION.password)
+    await field('User').$('input').setValue(login.user)
+    await field('Password').$('input').setValue(login.password)
     await field('SSL').$('select').selectByVisibleText('Disable')
 
     await dialog.$('button=Add').click()

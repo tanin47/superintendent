@@ -1,7 +1,7 @@
 /// <reference types="@wdio/electron-service" />
 import fs from 'node:fs'
 import path from 'node:path'
-import { databasesFile, exportDir, FAKE_CLAUDE, FAKE_CODEX, machineFile, mcpFile, mcpPort, preferencesFile, projectFile } from './test/paths'
+import { exportDir, FAKE_CLAUDE, FAKE_CODEX, machineFile, mcpFile, mcpPort, preferencesFile, projectFile } from './test/paths'
 
 export const config: WebdriverIO.Config = {
     //
@@ -184,8 +184,6 @@ export const config: WebdriverIO.Config = {
      */
     onWorkerStart: function (cid, caps) {
         // Workers run in parallel, so each one saves its project, databases, preferences and exports to its own place.
-        const file = databasesFile(cid)
-        fs.rmSync(file, { force: true })
         fs.rmSync(machineFile(cid), { force: true })
         fs.rmSync(projectFile(cid), { force: true })
         fs.mkdirSync(path.dirname(projectFile(cid)), { recursive: true })
@@ -193,8 +191,7 @@ export const config: WebdriverIO.Config = {
         fs.rmSync(mcpFile(cid), { force: true })
         const options = (caps as WebdriverIO.Capabilities)['goog:chromeOptions']!
         options.args = [
-            ...(options.args ?? []).filter((arg) => !['--e2e-databases-file=', '--e2e-machine-file=', '--e2e-project-file=', '--e2e-preferences-file=', '--e2e-export-dir=', '--e2e-mcp-file=', '--e2e-mcp-port=', '--e2e-claude-path=', '--e2e-codex-path='].some((prefix) => arg.startsWith(prefix))),
-            `--e2e-databases-file=${file}`,
+            ...(options.args ?? []).filter((arg) => !['--e2e-machine-file=', '--e2e-project-file=', '--e2e-preferences-file=', '--e2e-export-dir=', '--e2e-mcp-file=', '--e2e-mcp-port=', '--e2e-claude-path=', '--e2e-codex-path='].some((prefix) => arg.startsWith(prefix))),
             `--e2e-machine-file=${machineFile(cid)}`,
             `--e2e-project-file=${projectFile(cid)}`,
             `--e2e-preferences-file=${preferencesFile(cid)}`,

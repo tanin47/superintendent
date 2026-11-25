@@ -22,10 +22,6 @@ export function machineFile(cid: string = process.env.WDIO_WORKER_ID!): string {
     return path.join(DATABASES_DIR, `${cid}.machine.json`)
 }
 
-export function databasesFile(cid: string = process.env.WDIO_WORKER_ID!): string {
-    return path.join(DATABASES_DIR, `${cid}.json`)
-}
-
 export function mcpFile(cid: string = process.env.WDIO_WORKER_ID!): string {
     return path.join(DATABASES_DIR, `${cid}.mcp.json`)
 }

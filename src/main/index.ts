@@ -2,7 +2,7 @@ import {app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, she
 import {existsSync} from 'node:fs';
 import * as path from 'node:path';
 import {DatabaseApi} from "./databaseApi";
-import {accessBookmark, fillDatabaseSecrets, loadLegacyDatabases, loadOpenProjects, saveOpenProjects, storeDatabaseSecrets, stripDatabaseSecrets} from "./machineStore";
+import {accessBookmark, fillDatabaseSecrets, loadOpenProjects, saveOpenProjects, storeDatabaseSecrets, stripDatabaseSecrets} from "./machineStore";
 import {loadPreferences, savePreferences} from "./preferences";
 import {initializeMcpServer} from "./mcpServer";
 import {initializeAgents} from "./agentBackend";
@@ -11,7 +11,7 @@ import {codexBackend} from "./codex";
 import {addWindow, allWindows, bringToFront, lastFocusedWindow, removeWindow, windowFor, type AppWindow} from "./windows";
 import type {CsvImportOptions} from "../common/csv";
 import type {MenuCommand} from "../preload";
-import type {CopySelection, CsvExportSource, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResultType, QueryRowId, Preferences, ProjectManifest, SavedDatabase, Sort, SqliteConnectionConfig, StartupProject} from "../common/types";
+import type {CopySelection, CsvExportSource, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResultType, QueryRowId, Preferences, ProjectManifest, SavedDatabase, Sort, SqliteConnectionConfig} from "../common/types";
 import {PROJECT_EXTENSION} from "../common/types";
 
 // Injected by @electron-forge/plugin-webpack, named after the "main_window" entry point
@@ -38,7 +38,7 @@ function persistOpenProjects(): void {
   saveOpenProjects(paths).catch((error) => console.error('Failed to save the open projects', error));
 }
 
-function createWindow(projectPath: string | null = null, startupDatabases: SavedDatabase[] = [], pendingPaths: string[] = []): AppWindow {
+function createWindow(projectPath: string | null = null, pendingPaths: string[] = []): AppWindow {
   const previous = lastFocusedWindow()?.window.getBounds();
   const mainWindow = new BrowserWindow({
     width: previous?.width ?? 1280,
@@ -63,7 +63,6 @@ function createWindow(projectPath: string | null = null, startupDatabases: Saved
     databaseApi,
     projectPath,
     dirty: false,
-    startupDatabases,
     pendingPaths,
     listening: false,
   };
@@ -154,7 +153,7 @@ function openPaths(paths: string[], requester: AppWindow | null): void {
   if (projects.length === 0) {
     if (csvPaths.length === 0) return;
     if (requester === null) {
-      createWindow(null, [], csvPaths);
+      createWindow(null, csvPaths);
       return;
     }
     deliverPaths(requester, csvPaths);
@@ -174,7 +173,7 @@ function openPaths(paths: string[], requester: AppWindow | null): void {
       reusable = null;
       deliverPaths(target, [project, ...csvPaths]);
     } else {
-      target = createWindow(project, [], csvPaths);
+      target = createWindow(project, csvPaths);
     }
     bringToFront(target);
     csvPaths = [];
@@ -216,7 +215,7 @@ async function openStartupWindows(): Promise<void> {
     const restored = (await loadOpenProjects()).filter((project) => existsSync(project));
     const windows = restored.length > 0
       ? restored.map((project) => createWindow(project))
-      : [createWindow(null, await loadLegacyDatabases())];
+      : [createWindow()];
     deliverPaths(windows[windows.length - 1], launched);
   }
   startupDone = true;
@@ -382,12 +381,7 @@ app.whenReady().then(() => {
     const databases = await fillDatabaseSecrets(manifest.databases ?? []);
     return {...manifest, databases};
   });
-  ipcMain.handle('load-startup-project', (event): StartupProject => {
-    const entry = requireWindow(event);
-    const databases = entry.startupDatabases;
-    entry.startupDatabases = [];
-    return {path: entry.projectPath, databases};
-  });
+  ipcMain.handle('load-startup-project', (event): string | null => requireWindow(event).projectPath);
   ipcMain.handle('store-database-secrets', (_event, databases: SavedDatabase[]) => storeDatabaseSecrets(databases));
   ipcMain.on('set-project-state', (event, filePath: string | null, dirty: boolean) => {
     const entry = windowFor(event.sender);
