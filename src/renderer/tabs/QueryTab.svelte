@@ -74,8 +74,14 @@
     return schema;
   }
 
-  const schemaCompletion: CompletionSource = (context) =>
-    schemaCompletionSource({ dialect: DuckDB, schema: currentSchema() })(context);
+  const schemaCompletion: CompletionSource = async (context) => {
+    const result = await schemaCompletionSource({ dialect: DuckDB, schema: currentSchema() })(context);
+    const word = context.matchBefore(/\w+/);
+    // The SQL tokenizer splits `5m_` into the number `5` and the identifier `m_`, so extend the
+    // replaced range back to the start of the word.
+    if (result === null || word === null || word.from >= result.from || result.to !== undefined) return result;
+    return { ...result, from: word.from };
+  };
 
   const NON_CODE_NODES = new Set(['String', 'QuotedIdentifier', 'LineComment', 'BlockComment']);
 
