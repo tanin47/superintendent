@@ -118,6 +118,19 @@ describe('Workspace query', () => {
         expect(await browser.execute(() => document.activeElement?.classList.contains('cm-content'))).toBe(true)
     })
 
+    it('replaces the whole word when accepting a table that starts with a digit', async () => {
+        await importCsv('5m_sales.csv')
+        const editor = queryTab().$('.cm-content')
+        await editor.click()
+        await browser.keys([Key.Ctrl, 'a'])
+        await browser.keys(Key.Backspace)
+        await browser.keys('SELECT * FROM 5m_')
+        await expect(queryTab().$('.cm-tooltip-autocomplete')).toBeDisplayed()
+        await browser.pause(200)
+        await browser.keys(Key.Enter)
+        await expect(editor).toHaveText('SELECT * FROM "5m_sales"')
+    })
+
     it('edits the query and re-runs it into the same result', async () => {
         const name = await queryName()
         await expect(resultTab().$('button=Edit')).toBeDisabled()
