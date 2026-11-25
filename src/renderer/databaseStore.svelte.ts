@@ -508,6 +508,11 @@ function workspaceTableNames(): string[] {
   return [...csvTables.map((table) => table.name), ...queries.map((query) => query.name)];
 }
 
+export function isQueryNameTaken(database: string | null, name: string): boolean {
+  const names = database === null ? workspaceTableNames() : (findDatabase(database)?.queries.map((query) => query.name) ?? []);
+  return names.some((candidate) => candidate.toLowerCase() === name.toLowerCase());
+}
+
 function sourceTableNames(database: string | null): string[] {
   if (database === null) return workspaceTableNames();
   return findDatabase(database)?.tables.map((table) => table.name) ?? [];

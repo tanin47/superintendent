@@ -41,12 +41,22 @@ export async function openTopTab(title: string): Promise<void> {
     await expect(activeTopTab()).toHaveText(title)
 }
 
-export async function runQuery(sql: string): Promise<void> {
+export async function runQuery(sql: string, name?: string): Promise<void> {
+    const unnamed = (await activeTopTab().getText()) === 'New query'
     await queryTab().$('.cm-content').click()
     await browser.keys([Key.Ctrl, 'a'])
     await browser.keys(Key.Backspace)
     await browser.keys(sql)
     await queryTab().$('button=Run').click()
+    if (unnamed) await nameQuery(name)
+}
+
+export async function nameQuery(name?: string): Promise<void> {
+    const dialog = $('dialog[open]')
+    await expect(dialog.$('h3')).toHaveText('Name this query')
+    if (name !== undefined) await dialog.$('input').setValue(name)
+    await dialog.$('button=Run').click()
+    await expect(dialog).not.toBeExisting()
 }
 
 export async function readTable(): Promise<Table> {

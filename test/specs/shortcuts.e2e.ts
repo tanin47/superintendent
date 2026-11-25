@@ -1,6 +1,6 @@
 import { $, browser, expect } from '@wdio/globals'
 import { Key } from 'webdriverio'
-import { expectTable, importCsv, queryTab } from '../pageobjects/workspace.ts'
+import { expectTable, importCsv, nameQuery, queryTab } from '../pageobjects/workspace.ts'
 
 const MOD = process.platform === 'darwin' ? Key.Command : Key.Ctrl
 
@@ -22,6 +22,7 @@ describe('Shortcuts', () => {
         await expect(editor()).toHaveText('select\n  firstname\nfrom\n  normal\norder by\n  firstname')
 
         await browser.keys([MOD, Key.Enter])
+        await nameQuery()
         await expectTable({ columns: ['firstname'], rows: [['Har'], ['Joy']] })
     })
 
