@@ -421,15 +421,16 @@
     <ul class="menu menu-sm w-full py-0">
       {#each databases as database (database.name)}
         <li style:--source-hue={database.hue}>
-          <details>
+          <details class="overflow-visible">
             <summary class="group min-w-0 pr-1" title="{database.name} · {ENGINES[database.engine].label}">
-              <i class="ph ph-database shrink-0 text-base text-source"></i>
-              <span class="min-w-0 flex-1 truncate">{database.name}</span>
               {#if database.error}
-                <div class="tooltip tooltip-bottom z-10 flex shrink-0 whitespace-pre-line" data-tip="Can't connect: {database.error}\n\nEdit the database to fix its connection." data-testid="database-error">
+                <div class="tooltip tooltip-bottom tooltip-start z-10 flex shrink-0 before:whitespace-pre-line before:max-w-52!" data-tip={`Can't connect: ${database.error}\n\nEdit the database to fix its connection.`} data-testid="database-error">
                   <i class="ph ph-warning text-base text-warning"></i>
                 </div>
+              {:else}
+                <i class="ph ph-database shrink-0 text-base text-source"></i>
               {/if}
+              <span class="min-w-0 flex-1 truncate">{database.name}</span>
               {@render itemMenuTrigger('database', database.name, database.name)}
             </summary>
             <ul>
@@ -556,6 +557,13 @@
           </button>
         </li>
       {/if}
+      <li>
+        <button class="text-error" onclick={() => disconnectItem(name)}>
+          <i class="ph ph-trash text-base"></i>
+          Remove
+        </button>
+      </li>
+      <li class="pointer-events-none my-1 border-t border-base-content/10"></li>
       <li class="menu-title pb-1 text-xs">Color</li>
       <li class="pointer-events-auto">
         <div class="flex gap-2 hover:bg-transparent">
@@ -567,12 +575,6 @@
             ></button>
           {/each}
         </div>
-      </li>
-      <li>
-        <button class="text-error" onclick={() => disconnectItem(name)}>
-          <i class="ph ph-trash text-base"></i>
-          Remove
-        </button>
       </li>
     {:else}
       <li>
