@@ -28,9 +28,16 @@ One-time setup:
 
 Build:
 
-1. Run `npm run make:mac`. It builds, signs, and notarizes the Apple Silicon and Intel apps. The apps run in the App Sandbox, so they use Electron's Mac App Store (`mas`) build.
-2. The DMGs are at `out/make/dmg/<arch>/Superintendent-<version>-<arch>.dmg`, where `<arch>` is `arm64` or `x64`.
-3. Check the notarization with `spctl -a -vvv -t exec out/Superintendent-mas-arm64/Superintendent.app`. It should say `source=Notarized Developer ID`.
+There are two editions with different bundle IDs:
+
+| Edition | Command | Bundle ID | Sandbox | AI agent | MCP server |
+|---|---|---|---|---|---|
+| Mac App Store (`mas`) | `npm run make:mas` | `tanin.superintendent` | Yes | No (the right panel is hidden) | Yes |
+| Direct (`darwin`) | `npm run make:darwin` | `tanin.superintendent.direct` | No | Yes | Yes |
+
+1. Run `npm run make:mac` to build both, or one of the commands above. Each builds, signs, and notarizes the Apple Silicon and Intel apps.
+2. The DMGs are at `out/make/dmg/<arch>/Superintendent-<version>-<platform>-<arch>.dmg`, where `<platform>` is `mas` or `darwin` and `<arch>` is `arm64` or `x64`.
+3. Check the notarization with `spctl -a -vvv -t exec out/Superintendent-<platform>-arm64/Superintendent.app`. It should say `source=Notarized Developer ID`.
 
 `npm run package` (used by the tests) doesn't sign, notarize, or sandbox the app.
 

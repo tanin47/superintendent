@@ -116,6 +116,13 @@ ipcMain.on('get-preload-path', (e) => {
   e.returnValue = MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY;
 });
 
+// The Mac App Store build runs in the sandbox, which can't run the agent CLIs.
+const agentsEnabled = !process.mas;
+
+ipcMain.on('get-agents-enabled', (e) => {
+  e.returnValue = agentsEnabled;
+});
+
 const PROJECT_FILTERS = [{name: 'Superintendent project', extensions: [PROJECT_EXTENSION]}];
 
 function isProjectFile(filePath: string): boolean {
@@ -284,7 +291,7 @@ function buildMenu(): Menu {
       label: 'View',
       submenu: [
         {label: 'Toggle Sidebar', accelerator: 'CmdOrCtrl+B', click: () => sendMenuCommand('toggle-sidebar')},
-        {label: 'Toggle AI Agent', accelerator: 'CmdOrCtrl+L', click: () => sendMenuCommand('toggle-claude')},
+        ...(agentsEnabled ? [{label: 'Toggle AI Agent', accelerator: 'CmdOrCtrl+L', click: () => sendMenuCommand('toggle-claude')}] : []),
         {type: 'separator'},
         {role: 'reload'},
         {role: 'forceReload'},
@@ -407,7 +414,7 @@ app.whenReady().then(() => {
   ipcMain.handle('database-load-tables', (event, connection: DatabaseConnection) => databaseApiFor(event).databaseLoadTables(connection));
   ipcMain.handle('query-table', (event, table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]) => databaseApiFor(event).queryTable(table, type, filters, sorts));
   initializeMcpServer();
-  initializeAgents({"claude-code": claudeCodeBackend, codex: codexBackend});
+  if (agentsEnabled) initializeAgents({"claude-code": claudeCodeBackend, codex: codexBackend});
   Menu.setApplicationMenu(buildMenu());
   openStartupWindows().catch((error) => {
     console.error('Failed to reopen the projects', error);

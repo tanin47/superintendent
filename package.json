@@ -23,7 +23,10 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "package": "electron-forge package",
     "make": "electron-forge make",
-    "make:mac": "npm install --no-save --force @duckdb/node-bindings-darwin-x64@2.0.0-r.1 && SIGN=1 electron-forge make --platform=mas --arch=arm64 --targets @electron-forge/maker-dmg && SIGN=1 electron-forge make --platform=mas --arch=x64 --targets @electron-forge/maker-dmg",
+    "make:bindings": "npm install --no-save --force @duckdb/node-bindings-darwin-x64@2.0.0-r.1",
+    "make:mas": "npm run make:bindings && SIGN=1 electron-forge make --platform=mas --arch=arm64 --targets @electron-forge/maker-dmg && SIGN=1 electron-forge make --platform=mas --arch=x64 --targets @electron-forge/maker-dmg",
+    "make:darwin": "npm run make:bindings && SIGN=1 electron-forge make --platform=darwin --arch=arm64 --targets @electron-forge/maker-dmg && SIGN=1 electron-forge make --platform=darwin --arch=x64 --targets @electron-forge/maker-dmg",
+    "make:mac": "npm run make:mas && npm run make:darwin",
     "typecheck": "tsc -p .",
     "wdio": "wdio run ./wdio.conf.ts"
   },

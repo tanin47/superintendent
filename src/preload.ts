@@ -16,6 +16,7 @@ const versions = {
 
 const electron = {
   platform: process.platform,
+  agentsEnabled: ipcRenderer.sendSync('get-agents-enabled') as boolean,
   getPreloadPath: (): string => ipcRenderer.sendSync('get-preload-path'),
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   importCsv: (options: CsvImportOptions): Promise<QueryResult> => ipcRenderer.invoke('import-csv', options),

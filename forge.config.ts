@@ -20,9 +20,25 @@ const sign = process.env.SIGN === '1';
 
 const isMainApp = (filePath: string) => filePath.endsWith('.app') && !filePath.includes('.app/');
 
+const MAS_BUNDLE_ID = 'tanin.superintendent';
+const DIRECT_BUNDLE_ID = 'tanin.superintendent.direct';
+
+type OsxSignOptions = NonNullable<ForgeConfig['packagerConfig']>['osxSign'];
+
+const osxSign = (platform: string): OsxSignOptions => ({
+  identity: 'Developer ID Application: Tanin Na Nakorn (S6482XAL5E)',
+  preAutoEntitlements: false,
+  optionsForFile: (filePath) => ({
+    entitlements: platform === 'mas'
+      ? (isMainApp(filePath) ? 'assets/entitlements.mas.plist' : 'assets/entitlements.mas.inherit.plist')
+      : 'assets/entitlements.darwin.plist',
+    hardenedRuntime: true,
+  }),
+});
+
 const config: ForgeConfig = {
   packagerConfig: {
-    appBundleId: 'tanin.superintendent',
+    appBundleId: DIRECT_BUNDLE_ID,
     extendInfo: {
       ElectronTeamID: 'S6482XAL5E',
       CFBundleDocumentTypes: [
@@ -45,20 +61,16 @@ const config: ForgeConfig = {
     asar: {
       unpack: '**/.webpack/main/native_modules/**',
     },
-    ...(sign && {
-      osxSign: {
-        identity: 'Developer ID Application: Tanin Na Nakorn (S6482XAL5E)',
-        preAutoEntitlements: false,
-        optionsForFile: (filePath) => ({
-          entitlements: isMainApp(filePath) ? 'assets/entitlements.mac.plist' : 'assets/entitlements.mac.inherit.plist',
-          hardenedRuntime: true,
-        }),
-      },
-      ...(process.env.NOTARIZE !== '0' && { osxNotarize: { keychainProfile: 'superintendent-notary' } }),
-    }),
+    ...(sign && process.env.NOTARIZE !== '0' && { osxNotarize: { keychainProfile: 'superintendent-notary' } }),
   },
   rebuildConfig: {},
   hooks: {
+    // The MAS build (sandboxed, no AI agent) and the direct build (AI agent, no sandbox) are
+    // different apps, so the bundle ID and entitlements follow the target platform.
+    prePackage: async (forgeConfig, platform) => {
+      forgeConfig.packagerConfig.appBundleId = platform === 'mas' ? MAS_BUNDLE_ID : DIRECT_BUNDLE_ID;
+      if (sign) forgeConfig.packagerConfig.osxSign = osxSign(platform);
+    },
     packageAfterPrune: async (_forgeConfig, buildPath, _electronVersion, platform, arch) => {
       const bindingPlatform = platform === 'mas' ? 'darwin' : platform;
       const nativeDir = path.join(buildPath, '.webpack', 'main', 'native_modules');
@@ -79,6 +91,19 @@ const config: ForgeConfig = {
           if (result.status !== 0) throw new Error(`Ad-hoc signing ${name} failed: ${result.stderr}`);
         }
       }
+    },
+    // Both builds produce a DMG with the same default name, so add the platform to tell them apart.
+    postMake: async (_forgeConfig, makeResults) => {
+      for (const result of makeResults) {
+        const suffix = `-${result.arch}.dmg`;
+        result.artifacts = result.artifacts.map((artifact) => {
+          if (!artifact.endsWith(suffix)) return artifact;
+          const renamed = `${artifact.slice(0, -suffix.length)}-${result.platform}${suffix}`;
+          fs.renameSync(artifact, renamed);
+          return renamed;
+        });
+      }
+      return makeResults;
     },
   },
   makers: [
