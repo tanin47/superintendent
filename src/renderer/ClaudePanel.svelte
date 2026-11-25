@@ -131,7 +131,7 @@
     </select>
     <div class="flex-1"></div>
     <McpButton />
-    <div class="tooltip tooltip-left" data-tip="Close ({shortcutLabel('Mod', 'L')})">
+    <div class="tooltip tooltip-left z-30" data-tip="Close ({shortcutLabel('Mod', 'L')})">
       <button class="btn btn-ghost btn-xs btn-square" onclick={() => (claude.open = false)} data-testid="claude-close">
         <i class="ph ph-x text-sm"></i>
       </button>
@@ -145,11 +145,7 @@
     {:else}
       <div class="flex flex-col gap-3 px-3 py-3 text-xs">
         {#if chat.items.length === 0}
-          <div class="flex flex-col items-center gap-2 px-4 py-12 text-center opacity-60">
-            <i class="ph ph-sparkle text-3xl"></i>
-            <p>Ask {info.assistant} about your Workspace and databases.</p>
-            <p class="text-xs">It can list tables, run queries and open tabs for you.</p>
-          </div>
+          <p class="px-4 py-16 text-center text-sm font-light tracking-wide opacity-50" data-testid="claude-empty">Two minds, endless rows.</p>
         {/if}
         {#each entries as entry (entry.key)}
           {#if entry.kind === 'tools'}
