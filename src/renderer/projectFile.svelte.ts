@@ -72,15 +72,12 @@ let starting: Promise<void> = Promise.resolve();
 
 export function startProject(): Promise<void> {
   starting = (async () => {
-    const startup = await window.electron.loadStartupProject();
-    if (startup.path === null) {
-      replaceDatabases(startup.databases);
-      return;
-    }
+    const path = await window.electron.loadStartupProject();
+    if (path === null) return;
     try {
-      await loadProject(startup.path);
+      await loadProject(path);
     } catch (error) {
-      console.error(`Failed to reopen ${startup.path}`, error);
+      console.error(`Failed to reopen ${path}`, error);
     }
   })().finally(() => {
     project.started = true;

@@ -1,6 +1,5 @@
 import {BrowserWindow, type WebContents} from 'electron';
 import type {DatabaseApi} from './databaseApi';
-import type {SavedDatabase} from '../common/types';
 
 export type AppWindow = {
   window: BrowserWindow
@@ -8,7 +7,6 @@ export type AppWindow = {
   databaseApi: DatabaseApi
   projectPath: string | null
   dirty: boolean
-  startupDatabases: SavedDatabase[]
   pendingPaths: string[]
   listening: boolean
 }

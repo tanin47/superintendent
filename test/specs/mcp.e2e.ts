@@ -1,32 +1,20 @@
-import fs from 'node:fs'
 import path from 'node:path'
 import { $, browser, expect } from '@wdio/globals'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { CSV_DIR, databasesFile, mcpPort } from '../paths.ts'
-import { CONNECTION, withPostgres } from '../pageobjects/postgres.ts'
-import { activeTopTab, expectTable, queryTab, resultTab } from '../pageobjects/workspace.ts'
+import { CSV_DIR, mcpPort } from '../paths.ts'
+import { addPostgres, CONNECTION, withPostgres } from '../pageobjects/postgres.ts'
+import { activeTopTab, expectTable, queryTab, restartFresh, resultTab } from '../pageobjects/workspace.ts'
 
 const DATABASE = 'test_pg'
 const OTHER_DATABASE = 'other_pg'
+const OTHER_USER = 'mcp_other_user'
 const SECRET = 'Sekret_Value_42'
 
 type ToolResult = { isError?: boolean; text: string }
 
 function url(): string {
     return `http://127.0.0.1:${mcpPort()}/mcp`
-}
-
-function writeDatabases(): void {
-    const connection = { ...CONNECTION, ssl: 'disable' }
-    fs.mkdirSync(path.dirname(databasesFile()), { recursive: true })
-    fs.writeFileSync(databasesFile(), JSON.stringify({
-        version: 1,
-        databases: [
-            { name: DATABASE, engine: 'postgresql', hue: 250, connection },
-            { name: OTHER_DATABASE, engine: 'postgresql', hue: 25, connection: { ...connection, user: 'nobody', password: SECRET } },
-        ],
-    }))
 }
 
 async function openAgentsDialog(): Promise<void> {
@@ -90,9 +78,12 @@ describe('MCP server', () => {
             await pg.query('DROP TABLE IF EXISTS mcp_employees')
             await pg.query('CREATE TABLE mcp_employees (id integer PRIMARY KEY, name text NOT NULL, team text)')
             await pg.query(`INSERT INTO mcp_employees VALUES (1, 'Har', 'eng'), (2, 'Joy', 'ops')`)
+            await pg.query(`DROP ROLE IF EXISTS ${OTHER_USER}`)
+            await pg.query(`CREATE ROLE ${OTHER_USER} LOGIN PASSWORD '${SECRET}'`)
         })
-        writeDatabases()
-        await browser.reloadSession()
+        await restartFresh()
+        await addPostgres(DATABASE)
+        await addPostgres(OTHER_DATABASE, { user: OTHER_USER, password: SECRET })
         await setEnabled(true)
         token = await readToken()
         await closeDialog()
@@ -103,8 +94,11 @@ describe('MCP server', () => {
         await client?.close()
         await setEnabled(false)
         await closeDialog()
-        fs.rmSync(databasesFile(), { force: true })
-        await withPostgres((pg) => pg.query('DROP TABLE IF EXISTS mcp_employees'))
+        await restartFresh()
+        await withPostgres(async (pg) => {
+            await pg.query('DROP TABLE IF EXISTS mcp_employees')
+            await pg.query(`DROP ROLE IF EXISTS ${OTHER_USER}`)
+        })
     })
 
     it('rejects requests without the token or from a web page', async () => {
@@ -126,6 +120,7 @@ describe('MCP server', () => {
         expect(result.text).not.toContain(SECRET)
         expect(result.text).not.toContain('password')
         expect(result.text).not.toContain(CONNECTION.user)
+        expect(result.text).not.toContain(OTHER_USER)
     })
 
     it('lists the tables of a database', async () => {

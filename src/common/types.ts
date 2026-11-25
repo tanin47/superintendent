@@ -186,8 +186,3 @@ export interface ProjectManifest {
   importDelimiter?: string
   exportDelimiter?: string
 }
-
-export interface StartupProject {
-  path: string | null
-  databases: SavedDatabase[]
-}
