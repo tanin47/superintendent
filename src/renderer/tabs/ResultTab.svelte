@@ -1,6 +1,6 @@
 <script lang="ts">
 import VirtualTable, {type Item} from "svelte-virtual-table-by-tanin";
-import {onDestroy} from "svelte";
+import {onDestroy, tick} from "svelte";
 import {fade} from "svelte/transition";
 import type {CopySelection, Filter, InsertValues, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort, SortDirection} from "../../common/types";
 import ColumnFilterDialog from "../ColumnFilterDialog.svelte";
@@ -13,24 +13,16 @@ import CopyDialog from "../CopyDialog.svelte";
 import SourceChip from "../SourceChip.svelte";
 import {deleteStoreRow, ENGINES, findDatabase, insertStoreRow, isDatabaseTable, isMockResult, loadMoreStoreResult, requeryStoreResult, updateStoreCell} from "../databaseStore.svelte";
 import {markDirty} from "../projectStore.svelte";
+import type {SelectionRange, TabSelection as Selection} from "../tabStore.svelte";
 
 export let result: QueryResult
 export let database: string | null = null
 export let onchange: (result: QueryResult) => void
+export let active = true
+export let selection: Selection | null = null
+export let revealSelection = false
 
 let transferMode: 'export' | 'download' | null = null
-
-interface SelectionRange {
-  start: number
-  end: number
-}
-
-interface Selection {
-  selectedRowRange: SelectionRange | null
-  selectedColRange: SelectionRange | null
-}
-
-let selection: Selection | null = null
 
 let loading = false
 let editing = false
@@ -386,6 +378,34 @@ onDestroy(() => clearTimeout(copyMessageTimer))
 
 let scrollLeft: number = 0;
 let scrollTop: number = 0;
+
+function sizeBefore(sizes: number[], index: number): number {
+  return sizes.slice(0, index).reduce((sum, size) => sum + size, 0)
+}
+
+$: if (revealSelection && active && items.length > 0) void tick().then(scrollToSelection)
+
+function scrollToSelection() {
+  revealSelection = false
+  const scroller = root?.querySelector('.virtual-table')
+  if (!scroller || selection === null) return
+  let top = scroller.scrollTop
+  let left = scroller.scrollLeft
+  const rowRange = selection.selectedRowRange
+  if (rowRange !== null) {
+    const heights = items.map((item) => item.rowHeight)
+    const start = sizeBefore(heights, rowRange.start)
+    const end = sizeBefore(heights, rowRange.end + 1)
+    if (start < top || end > top + scroller.clientHeight * 0.8) top = sizeBefore(heights, Math.max(0, rowRange.start - 2))
+  }
+  const colRange = selection.selectedColRange
+  if (colRange !== null) {
+    const start = sizeBefore(columnWidths, colRange.start)
+    const end = sizeBefore(columnWidths, colRange.end + 1)
+    if (start < left || end > left + scroller.clientWidth - numberColumnWidth) left = start
+  }
+  scroller.scrollTo({top, left})
+}
 
 function formatValue(value: unknown): string | null {
   if (value === null || value === undefined) return null

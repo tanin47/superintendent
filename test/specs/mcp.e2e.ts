@@ -156,6 +156,111 @@ describe('MCP server', () => {
         expect(workspace.queries).toContain(parsed.name)
     })
 
+    it('reads tables, saved queries and result tabs without opening tabs', async () => {
+        await callJson(client, 'run_query', { sql: 'SELECT * FROM range(5) t(n)', name: 'mcp_range', activate: false })
+        const queryTabs = await tabTitles('top')
+        const resultTabs = await tabTitles('bottom')
+
+        const table = await callJson(client, 'read_result', { database: DATABASE, name: 'mcp_employees' })
+        expect(table.columns.map((column: { name: string }) => column.name)).toEqual(['id', 'name', 'team'])
+        expect(table.rows).toEqual(expect.arrayContaining([[1, 'Har', 'eng'], [2, 'Joy', 'ops']]))
+        expect(table.totalRows).toBe(2)
+        expect(table.hasMoreRows).toBe(false)
+
+        const page = await callJson(client, 'read_result', { name: 'mcp_range', offset: 3, max_rows: 1 })
+        expect(page.rows).toEqual([[3]])
+        expect(page.totalRows).toBe(5)
+        expect(page.hasMoreRows).toBe(true)
+
+        const tab = (await callJson(client, 'list_tabs')).resultTabs.find((candidate: { title: string }) => candidate.title === 'mcp_range')
+        const fromTab = await callJson(client, 'read_result', { id: tab.id, offset: 4 })
+        expect(fromTab.rows).toEqual([[4]])
+        expect(fromTab.hasMoreRows).toBe(false)
+
+        expect((await callTool(client, 'read_result', { id: tab.id, name: 'mcp_range' })).text).toContain('either id or name')
+        expect((await callTool(client, 'read_result', { name: 'missing' })).isError).toBe(true)
+        expect(await tabTitles('top')).toEqual(queryTabs)
+        expect(await tabTitles('bottom')).toEqual(resultTabs)
+    })
+
+    it('filters and sorts a result tab', async () => {
+        await withPostgres((pg) => pg.query(`INSERT INTO mcp_employees VALUES (3, 'Ann', 'eng')`))
+        try {
+            const tab = await callJson(client, 'open_result_tab', { database: DATABASE, name: 'mcp_employees' })
+
+            const filtered = await callJson(client, 'set_result_tab_filter_and_sort', {
+                id: tab.id,
+                filters: [{ column: 'team', op: 'eq', value: 'eng' }],
+                sorts: [{ column: 'name', direction: 'desc' }],
+            })
+            expect(filtered.rows).toEqual([[1, 'Har', 'eng'], [3, 'Ann', 'eng']])
+            expect(filtered.totalRows).toBe(2)
+            await expectTable({ columns: ['id', 'name', 'team'], rows: [['1', 'Har', 'eng'], ['3', 'Ann', 'eng']] })
+
+            const listed = (await callJson(client, 'list_tabs')).resultTabs.find((candidate: { id: number }) => candidate.id === tab.id)
+            expect(listed.filters).toEqual([{ name: 'team', op: 'eq', value: 'eng' }])
+            expect(listed.sorts).toEqual([{ name: 'name', direction: 'desc' }])
+            expect((await callJson(client, 'read_result', { id: tab.id })).rows).toEqual([[1, 'Har', 'eng'], [3, 'Ann', 'eng']])
+
+            const resorted = await callJson(client, 'set_result_tab_filter_and_sort', { id: tab.id, sorts: [{ column: 'id' }] })
+            expect(resorted.filters).toEqual([{ name: 'team', op: 'eq', value: 'eng' }])
+            expect(resorted.rows).toEqual([[1, 'Har', 'eng'], [3, 'Ann', 'eng']])
+
+            expect((await callTool(client, 'set_result_tab_filter_and_sort', { id: tab.id, filters: [{ column: 'nope', op: 'eq', value: 1 }] })).text)
+                .toContain('id, name, team')
+
+            const cleared = await callJson(client, 'set_result_tab_filter_and_sort', { id: tab.id, filters: [], sorts: [] })
+            expect(cleared.filters).toBeUndefined()
+            expect(cleared.totalRows).toBe(3)
+            await callJson(client, 'close_tab', { id: tab.id })
+        } finally {
+            await withPostgres((pg) => pg.query('DELETE FROM mcp_employees WHERE id = 3'))
+        }
+    })
+
+    it('selects rows, columns and cells in a result tab', async () => {
+        const tab = await callJson(client, 'open_result_tab', { database: DATABASE, name: 'mcp_employees' })
+        await callJson(client, 'set_result_tab_filter_and_sort', { id: tab.id, sorts: [{ column: 'id' }] })
+        const rowNumbers = () => resultTab().$$('[data-testid="result-row-number"]')
+        const selectionOf = async () => (await callJson(client, 'list_tabs')).resultTabs.find((candidate: { id: number }) => candidate.id === tab.id).selection
+
+        const rows = await callJson(client, 'set_result_tab_selection', { id: tab.id, rows: { from: 1 } })
+        expect(rows.selection).toEqual({ rows: { from: 1, to: 1 }, columns: 'all' })
+        await expect(rowNumbers()[1]).toHaveAttribute('data-selected')
+        await expect(rowNumbers()[0]).not.toHaveAttribute('data-selected')
+
+        const cells = await callJson(client, 'set_result_tab_selection', { id: tab.id, rows: { from: 0, to: 1 }, columns: ['team', 'name'] })
+        expect(cells.selection).toEqual({ rows: { from: 0, to: 1 }, columns: ['name', 'team'] })
+        expect(await selectionOf()).toEqual({ rows: { from: 0, to: 1 }, columns: ['name', 'team'] })
+
+        const columns = await callJson(client, 'set_result_tab_selection', { id: tab.id, columns: ['id'] })
+        expect(columns.selection).toEqual({ rows: 'all', columns: ['id'] })
+        await expect(rowNumbers()[0]).toHaveAttribute('data-selected')
+
+        expect((await callTool(client, 'set_result_tab_selection', { id: tab.id, columns: ['id', 'team'] })).text).toContain('next to each other')
+        expect((await callTool(client, 'set_result_tab_selection', { id: tab.id, rows: { from: 5 } })).text).toContain('loaded rows 0 to 1')
+
+        expect((await callJson(client, 'set_result_tab_selection', { id: tab.id })).selection).toBeNull()
+        expect(await selectionOf()).toBeUndefined()
+
+        await rowNumbers()[0].click()
+        expect(await selectionOf()).toEqual({ rows: { from: 0, to: 0 }, columns: 'all' })
+        await callJson(client, 'close_tab', { id: tab.id })
+    })
+
+    it('scrolls a result tab to the rows it selects', async () => {
+        await callJson(client, 'run_query', { sql: 'SELECT * FROM range(300) t(n)', name: 'mcp_scroll' })
+        const tab = (await callJson(client, 'list_tabs')).resultTabs.find((candidate: { title: string }) => candidate.title === 'mcp_scroll')
+        await expect(resultTab().$('[data-testid="result-row-number"]*=251')).not.toBeExisting()
+
+        await callJson(client, 'set_result_tab_selection', { id: tab.id, rows: { from: 250 } })
+        const row = resultTab().$('[data-testid="result-row-number"][data-selected]')
+        await expect(row).toBeDisplayedInViewport()
+        await expect(row).toHaveText(expect.stringContaining('251'))
+        await callJson(client, 'close_tab', { id: tab.id })
+        await callJson(client, 'delete_query', { name: 'mcp_scroll' })
+    })
+
     it('shows query errors in the tab and hides saved secrets in them', async () => {
         const result = await callTool(client, 'run_query', { sql: `SELECT ${SECRET}` })
         expect(result.isError).toBe(true)

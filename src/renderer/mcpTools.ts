@@ -1,12 +1,12 @@
 import { MCP_DEFAULT_ROWS, MCP_MAX_ROWS } from '../common/mcp';
 import { isSnowflakeConnection, isSqliteConnection } from '../common/types';
-import type { DatabaseConnection, QueryResult } from '../common/types';
+import type { DatabaseConnection, Filter, FilterOp, QueryColumn, QueryResult, QueryResultType, QueryRow, Sort } from '../common/types';
 import { projectStarted } from './projectFile.svelte';
-import { cleanIpcError, databases, downloadToWorkspace, ENGINES, findDatabase, refreshDatabase, type Database } from './databaseStore.svelte';
+import { cleanIpcError, databases, downloadToWorkspace, ENGINES, findDatabase, readDatabaseRows, refreshDatabase, requeryStoreResult, type Database } from './databaseStore.svelte';
 import { queries } from './queryStore.svelte';
 import { runTabQuery } from './queryRunner';
 import { csvTables } from './tableStore.svelte';
-import { bottomTabs, topTabs, type Tab, type TabStore } from './tabStore.svelte';
+import { bottomTabs, topTabs, type Tab, type TabSelection, type TabStore } from './tabStore.svelte';
 import {
   addImportedCsv,
   deleteItem,
@@ -258,7 +258,25 @@ function describeTab(store: TabStore, tab: Tab, position: number): unknown {
     database: tab.database,
     active: store.activeId === tab.id,
     ...(tab.kind === 'query' ? { savedQuery: tab.queryName, sql: tab.sql, running: tab.running, error: tab.error } : {}),
+    ...(tab.result && tab.result.filters.length > 0 ? { filters: plainFilters(tab.result.filters) } : {}),
+    ...(tab.result && tab.result.sorts.length > 0 ? { sorts: plainSorts(tab.result.sorts) } : {}),
+    ...(tab.result && tab.selection ? { selection: describeSelection(tab.selection, tab.result.columns) } : {}),
   };
+}
+
+function describeSelection({ selectedRowRange, selectedColRange }: TabSelection, columns: QueryColumn[]): unknown {
+  return {
+    rows: selectedRowRange === null ? 'all' : { from: selectedRowRange.start, to: selectedRowRange.end },
+    columns: selectedColRange === null ? 'all' : columns.slice(selectedColRange.start, selectedColRange.end + 1).map((column) => column.name),
+  };
+}
+
+function plainFilters(filters: Filter[]): Filter[] {
+  return filters.map(({ name, op, value }) => ({ name, op, value }));
+}
+
+function plainSorts(sorts: Sort[]): Sort[] {
+  return sorts.map(({ name, direction }) => ({ name, direction }));
 }
 
 function describeTabIn(store: TabStore, tab: Tab): unknown {
@@ -303,6 +321,174 @@ async function openResultTab(args: Args): Promise<unknown> {
   return describeTabIn(bottomTabs, tab);
 }
 
+type ResultSource = { name: string; database: string | null; type: QueryResultType; filters: Filter[]; sorts: Sort[] };
+type ResultPage = { columns: QueryColumn[]; rows: QueryRow[]; total: number | null; hasMore: boolean };
+
+function resultSource(args: Args): ResultSource {
+  if (args.id !== undefined && args.id !== null) {
+    if (optionalString(args, 'name') !== null) throw new Error('Pass either id or name, not both.');
+    const id = wholeNumber(args, 'id');
+    const tab = bottomTabs.tabs.find((candidate) => candidate.id === id);
+    if (!tab?.result) throw new Error(`There's no result tab with id ${id}. Call list_tabs to see the result tabs.`);
+    const { name, type, filters, sorts } = tab.result;
+    return {
+      name,
+      database: tab.database,
+      type,
+      filters: plainFilters(filters),
+      sorts: plainSorts(sorts),
+    };
+  }
+  const db = optionalDatabase(args);
+  const name = requiredString(args, 'name');
+  if (db === null) {
+    if (csvTables.some((table) => table.name === name)) return { name, database: null, type: 'csv', filters: [], sorts: [] };
+    if (queries.some((query) => query.name === name)) return { name, database: null, type: 'query', filters: [], sorts: [] };
+    throw new Error(`There's no Workspace table or saved query named "${name}".`);
+  }
+  if (!db.tables.some((table) => table.name === name) && !db.queries.some((query) => query.name === name)) {
+    throw new Error(`${db.name} has no table or saved query named "${name}". Call list_tables or list_queries to see them.`);
+  }
+  return { name, database: db.name, type: 'query', filters: [], sorts: [] };
+}
+
+async function readWorkspacePage({ name, type, filters, sorts }: ResultSource, offset: number, limit: number): Promise<ResultPage> {
+  try {
+    const first = await window.electron.queryTable(name, type, filters, sorts);
+    const loaded = offset + limit <= first.rows.length || first.rows.length >= first.count;
+    const rows = loaded ? first.rows.slice(offset, offset + limit) : (await window.electron.loadMore(name, filters, sorts, offset)).slice(0, limit);
+    return { columns: first.columns, rows, total: first.count, hasMore: offset + rows.length < first.count };
+  } catch (error) {
+    throw cleanIpcError(error);
+  }
+}
+
+async function readDatabasePage({ name, database, filters, sorts }: ResultSource, offset: number, limit: number): Promise<ResultPage> {
+  const result = await readDatabaseRows(database!, name, filters, sorts, offset);
+  return { columns: result.columns, rows: result.rows.slice(0, limit), total: result.count, hasMore: result.hasMore || result.rows.length > limit };
+}
+
+async function readResult(args: Args): Promise<unknown> {
+  const source = resultSource(args);
+  const offset = wholeNumber(args, 'offset', 0);
+  const limit = Math.min(wholeNumber(args, 'max_rows', MCP_DEFAULT_ROWS), MCP_MAX_ROWS);
+  const page = source.database === null ? await readWorkspacePage(source, offset, limit) : await readDatabasePage(source, offset, limit);
+  return {
+    name: source.name,
+    ...(source.database === null ? {} : { database: source.database }),
+    ...(source.filters.length > 0 ? { filters: source.filters } : {}),
+    ...(source.sorts.length > 0 ? { sorts: source.sorts } : {}),
+    columns: page.columns.map((column) => ({ name: column.name, type: column.tpe })),
+    offset,
+    rows: page.rows.map((row) => row.values.map(formatCell)),
+    totalRows: page.total,
+    hasMoreRows: page.hasMore,
+  };
+}
+
+const VALUE_OPS: FilterOp[] = ['eq', 'gt', 'lt', 'gte', 'lte'];
+const NULL_OPS: FilterOp[] = ['is_null', 'is_not_null'];
+
+function requireResultTab(args: Args): Tab & { result: QueryResult } {
+  const id = wholeNumber(args, 'id');
+  const tab = bottomTabs.tabs.find((candidate) => candidate.id === id);
+  if (!tab?.result) throw new Error(`There's no result tab with id ${id}. Call list_tabs to see the result tabs.`);
+  return tab as Tab & { result: QueryResult };
+}
+
+function requireColumn(columns: QueryColumn[], value: unknown, what: string): string {
+  if (typeof value !== 'string' || !columns.some((column) => column.name === value)) {
+    throw new Error(`${what} must name one of the columns: ${columns.map((column) => column.name).join(', ')}.`);
+  }
+  return value;
+}
+
+function parseFilters(value: unknown, columns: QueryColumn[]): Filter[] {
+  if (!Array.isArray(value)) throw new Error('filters must be a list.');
+  return value.map((entry: Record<string, unknown>) => {
+    const name = requireColumn(columns, entry?.column, 'Each filter\'s column');
+    const op = entry.op as FilterOp;
+    if (NULL_OPS.includes(op)) return { name, op, value: null };
+    if (!VALUE_OPS.includes(op)) throw new Error(`A filter's op must be one of: ${[...VALUE_OPS, ...NULL_OPS].join(', ')}.`);
+    if (typeof entry.value !== 'string' && typeof entry.value !== 'number' && typeof entry.value !== 'boolean') {
+      throw new Error(`The filter on ${name} needs a value.`);
+    }
+    return { name, op, value: String(entry.value) };
+  });
+}
+
+function parseSorts(value: unknown, columns: QueryColumn[]): Sort[] {
+  if (!Array.isArray(value)) throw new Error('sorts must be a list.');
+  return value.map((entry: Record<string, unknown>) => {
+    const name = requireColumn(columns, entry?.column, 'Each sort\'s column');
+    const direction = entry.direction ?? 'asc';
+    if (direction !== 'asc' && direction !== 'desc') throw new Error(`The sort on ${name} must be asc or desc.`);
+    return { name, direction };
+  });
+}
+
+async function setResultTabFilterAndSort(args: Args): Promise<unknown> {
+  const tab = requireResultTab(args);
+  const { result } = tab;
+  const filters = args.filters === undefined || args.filters === null ? plainFilters(result.filters) : parseFilters(args.filters, result.columns);
+  const sorts = args.sorts === undefined || args.sorts === null ? plainSorts(result.sorts) : parseSorts(args.sorts, result.columns);
+  const limit = Math.min(wholeNumber(args, 'max_rows', MCP_DEFAULT_ROWS), MCP_MAX_ROWS);
+  let requeried: QueryResult;
+  try {
+    requeried = await (requeryStoreResult(tab.database, result.name, filters, sorts) ?? window.electron.queryTable(result.name, result.type, filters, sorts));
+  } catch (error) {
+    throw cleanIpcError(error);
+  }
+  tab.result = requeried;
+  bottomTabs.activate(tab.id, optionalBoolean(args, 'activate', true));
+  return {
+    id: tab.id,
+    ...(filters.length > 0 ? { filters } : {}),
+    ...(sorts.length > 0 ? { sorts } : {}),
+    ...(describeResult(requeried, limit) as object),
+  };
+}
+
+function parseRowRange(value: unknown, loaded: number): TabSelection['selectedRowRange'] {
+  if (value === undefined || value === null) return null;
+  const range = value as Args;
+  const from = wholeNumber(range, 'from');
+  const to = wholeNumber(range, 'to', from);
+  if (to < from) throw new Error('rows.to must not be smaller than rows.from.');
+  if (to >= loaded) {
+    throw new Error(`The tab has loaded rows 0 to ${loaded - 1}. Filter or sort the tab so the rows to select come first.`);
+  }
+  return { start: from, end: to };
+}
+
+function parseColumnRange(value: unknown, columns: QueryColumn[]): TabSelection['selectedColRange'] {
+  if (value === undefined || value === null) return null;
+  if (!Array.isArray(value) || value.length === 0) throw new Error('columns must be a non-empty list of column names.');
+  const indexes = value.map((name) => {
+    const index = columns.findIndex((column) => column.name === name);
+    if (index === -1) throw new Error(`columns must name the tab's columns: ${columns.map((column) => column.name).join(', ')}.`);
+    return index;
+  });
+  const start = Math.min(...indexes);
+  const end = Math.max(...indexes);
+  if (end - start + 1 !== new Set(indexes).size) {
+    throw new Error(`The selected columns must be next to each other. The tab's columns are, in order: ${columns.map((column) => column.name).join(', ')}.`);
+  }
+  return { start, end };
+}
+
+function setResultTabSelection(args: Args): unknown {
+  const tab = requireResultTab(args);
+  const { result } = tab;
+  const loaded = result.rows.length + (result.insertedRows?.length ?? 0);
+  const selectedRowRange = parseRowRange(args.rows, loaded);
+  const selectedColRange = parseColumnRange(args.columns, result.columns);
+  tab.selection = selectedRowRange === null && selectedColRange === null ? null : { selectedRowRange, selectedColRange };
+  tab.revealSelection = tab.selection !== null;
+  bottomTabs.activate(tab.id, optionalBoolean(args, 'activate', true));
+  return { id: tab.id, selection: tab.selection === null ? null : describeSelection(tab.selection, result.columns) };
+}
+
 function findTab(args: Args): { store: TabStore; tab: Tab } {
   const id = wholeNumber(args, 'id');
   for (const store of [topTabs, bottomTabs]) {
@@ -335,6 +521,9 @@ const TOOLS: Record<string, (args: Args) => unknown> = {
   rename_query: renameQuery,
   delete_query: deleteQuery,
   run_query: runQuery,
+  read_result: readResult,
+  set_result_tab_filter_and_sort: setResultTabFilterAndSort,
+  set_result_tab_selection: setResultTabSelection,
   list_tabs: listTabs,
   open_query_tab: openQueryTabTool,
   open_result_tab: openResultTab,

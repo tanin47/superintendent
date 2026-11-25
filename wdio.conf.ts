@@ -61,6 +61,9 @@ export const config: WebdriverIO.Config = {
         // Electron service options
         // see https://webdriver.io/docs/desktop-testing/electron/configuration/#service-options
         'wdio:electronServiceOptions': {
+            appBinaryPath: process.platform === 'darwin'
+                ? path.join(__dirname, 'out', `Superintendent-darwin-${process.arch}`, 'Superintendent.app', 'Contents', 'MacOS', 'Superintendent')
+                : undefined,
             appArgs: []
         }
     }],

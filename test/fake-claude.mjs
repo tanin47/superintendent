@@ -80,6 +80,15 @@ async function reply(text) {
         const result = await callTool('list_sources')
         emit({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tool-1', ...result }] } })
         streamText('Here are your sources.')
+    } else if (text === 'list twice') {
+        emit({ type: 'stream_event', event: { type: 'message_start' } })
+        const tools = [['tool-1', 'list_sources'], ['tool-2', 'list_tables']]
+        emit({ type: 'assistant', message: { role: 'assistant', content: tools.map(([id, name]) => ({ type: 'tool_use', id, name: `mcp__superintendent__${name}`, input: {} })) } })
+        for (const [id, name] of tools) {
+            const result = await callTool(name)
+            emit({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, ...result }] } })
+        }
+        streamText('Here are your sources and tables.')
     } else if (text === 'model') {
         const fast = JSON.parse(option('--settings') ?? '{}').fastMode === true
         streamText(`Model: ${option('--model') ?? 'default'}, effort: ${option('--effort') ?? 'default'}, fast: ${fast ? 'on' : 'off'}`)
