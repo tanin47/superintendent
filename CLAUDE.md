@@ -5,6 +5,10 @@
 - Don't add comments. Only comment something truly extraordinary: a hack, a workaround, or complex logic that can't be understood without an explanation.
 - Don't add aria attributes.
 
+## Files
+
+- Never read or write files outside the project folder. Keep temporary files, scripts and generated data inside the project (e.g. `test/data`).
+
 ## Dependencies
 
 - Don't install npm packages automatically. If a task needs a new package, ask the user and let them install it.
