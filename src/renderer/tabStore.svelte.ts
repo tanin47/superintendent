@@ -1,6 +1,8 @@
 import type { QueryResult } from '../common/types';
 
 export type TabKind = 'query' | 'csv' | 'result';
+export type SelectionRange = { start: number; end: number };
+export type TabSelection = { selectedRowRange: SelectionRange | null; selectedColRange: SelectionRange | null };
 type TabInit = { result?: QueryResult; sql?: string; queryName?: string; database?: string | null };
 
 export class Tab {
@@ -12,6 +14,8 @@ export class Tab {
   running = $state(false);
   error = $state<string | null>(null);
   startedAt = $state(0);
+  selection = $state.raw<TabSelection | null>(null);
+  revealSelection = $state(false);
   controller: AbortController | null = null;
 
   constructor(

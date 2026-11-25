@@ -625,6 +625,13 @@ export function loadMoreStoreResult(database: string | null, result: QueryResult
   return fetchRemote(db, source, filters, sorts, result.rows.length);
 }
 
+export function readDatabaseRows(database: string, name: string, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> {
+  const db = findDatabase(database);
+  const source = remoteSources.get(mockKey(database, name)) ?? (db ? savedRemoteSource(db, name) : undefined);
+  if (!db?.connection || source === undefined) throw new Error(`${database} has no table or saved query named "${name}".`);
+  return fetchRemote(db, source, filters, sorts, offset);
+}
+
 export function requeryStoreResult(database: string | null, name: string, filters: Filter[], sorts: Sort[]): Promise<QueryResult> | null {
   const source = remoteSources.get(mockKey(database, name));
   const db = findDatabase(database);

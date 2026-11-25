@@ -47,6 +47,22 @@ describe('Claude chat', () => {
         await expect(tool.$('.ph-check-circle')).toBeExisting()
     })
 
+    it('groups consecutive tool calls', async () => {
+        await openChat()
+        await ask('list twice')
+
+        const group = $('[data-testid="claude-tool-group"]')
+        await expect(assistantMessages()[0]).toHaveText('Here are your sources and tables.')
+        const summary = group.$(':scope > summary')
+        await expect(summary).toHaveText('Superintendent\n2 calls')
+        await expect(summary.$('.ph-check-circle')).toBeExisting()
+        await summary.click()
+        const tools = group.$$('[data-testid="claude-tool-call"]')
+        await expect(tools).toBeElementsArrayOfSize(2)
+        await expect(tools[0].$('summary')).toHaveText('List sources')
+        await expect(tools[1].$('summary')).toHaveText('List tables')
+    })
+
     it('stops a reply and continues the same conversation', async () => {
         await openChat()
         await ask('hang')

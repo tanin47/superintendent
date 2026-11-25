@@ -37,6 +37,9 @@ const TITLES: Record<string, string> = {
   rename_query: 'Rename query',
   delete_query: 'Delete query',
   run_query: 'Run query',
+  read_result: 'Read result',
+  set_result_tab_filter_and_sort: 'Filter and sort result tab',
+  set_result_tab_selection: 'Select in result tab',
   list_tabs: 'List tabs',
   open_query_tab: 'Open query tab',
   open_result_tab: 'Open result tab',
@@ -138,6 +141,19 @@ export const MCP_TOOLS = [
     ['sql'],
   ),
   tool(
+    'read_result',
+    'Read rows from a table, a saved query or an open result tab without running a new query, saving anything or opening tabs. ' +
+      'Pass a result tab id to read the rows as the user sees them, with that tab\'s filters and sorts. Pass a name to read a table or saved query as it is. ' +
+      'Returns the columns, up to max_rows rows starting at offset, and the total row count when it\'s known.',
+    {
+      id: {...TAB_ID_ARG, description: 'A result tab id from list_tabs.'},
+      name: {type: 'string', description: 'The table or saved query to read. Pass either id or name.'},
+      database: DATABASE_ARG,
+      offset: {type: 'integer', minimum: 0, description: 'How many rows to skip. Defaults to 0.'},
+      max_rows: {type: 'integer', minimum: 0, maximum: MCP_MAX_ROWS, description: `How many rows to return. Defaults to ${MCP_DEFAULT_ROWS}.`},
+    },
+  ),
+  tool(
     'list_tabs',
     'List the open tabs in order: query tabs, which hold SQL editors, and result tabs, which show tables and query results. ' +
       'Each tab has an id that the other tab tools take.',
@@ -157,6 +173,57 @@ export const MCP_TOOLS = [
     'Show a table or a saved query\'s result in a result tab, reusing the tab if it\'s already open.',
     {name: {type: 'string', description: 'The table or saved query to show.'}, database: DATABASE_ARG, activate: activateArg()},
     ['name'],
+  ),
+  tool(
+    'set_result_tab_filter_and_sort',
+    'Filter and sort the rows a result tab shows, the same way the user does from its column headers. ' +
+      'filters and sorts each replace the tab\'s current ones; omit one to keep it as it is, or pass an empty list to clear it. ' +
+      'Filters are combined with AND. Sorts apply in order. ' +
+      `Returns the tab's filters, sorts, columns, up to max_rows of its rows and the total row count when it's known.`,
+    {
+      id: {...TAB_ID_ARG, description: 'A result tab id from list_tabs.'},
+      filters: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            column: {type: 'string'},
+            op: {type: 'string', enum: ['eq', 'gt', 'lt', 'gte', 'lte', 'is_null', 'is_not_null']},
+            value: {type: ['string', 'number', 'boolean'], description: 'The value to compare with. Not used by is_null and is_not_null.'},
+          },
+          required: ['column', 'op'],
+        },
+      },
+      sorts: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {column: {type: 'string'}, direction: {type: 'string', enum: ['asc', 'desc'], description: 'Defaults to asc.'}},
+          required: ['column'],
+        },
+      },
+      max_rows: {type: 'integer', minimum: 0, maximum: MCP_MAX_ROWS, description: `How many rows to return. Defaults to ${MCP_DEFAULT_ROWS}.`},
+      activate: activateArg(),
+    },
+    ['id'],
+  ),
+  tool(
+    'set_result_tab_selection',
+    'Select rows, columns or a block of cells in a result tab to highlight them for the user, and scroll the tab to them. ' +
+      'Pass rows to select whole rows, columns to select whole columns, or both to select the cells where they meet. Pass neither to clear the selection. ' +
+      'A selection is one block: the rows must be consecutive and the columns must be next to each other, so filter or sort the tab first to bring the rows together. ' +
+      'Rows are numbered from 0 in the order the tab shows them, the same as read_result\'s offset for that tab. list_tabs shows the current selection, including one the user made.',
+    {
+      id: {...TAB_ID_ARG, description: 'A result tab id from list_tabs.'},
+      rows: {
+        type: 'object',
+        properties: {from: {type: 'integer', minimum: 0}, to: {type: 'integer', minimum: 0, description: 'The last row to select. Defaults to from.'}},
+        required: ['from'],
+      },
+      columns: {type: 'array', items: {type: 'string'}, description: 'The names of the columns to select.'},
+      activate: activateArg(),
+    },
+    ['id'],
   ),
   tool(
     'move_tab',

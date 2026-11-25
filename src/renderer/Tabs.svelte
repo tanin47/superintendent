@@ -114,7 +114,14 @@
         {#if tab.kind === 'query'}
           <QueryTab {tab} />
         {:else if tab.result}
-          <ResultTab result={tab.result} database={tab.database} onchange={(result) => (tab.result = result)} />
+          <ResultTab
+            result={tab.result}
+            database={tab.database}
+            active={tab.id === store.activeId}
+            bind:selection={tab.selection}
+            bind:revealSelection={tab.revealSelection}
+            onchange={(result) => (tab.result = result)}
+          />
         {:else}
           <div class="flex h-full items-center justify-center text-xs opacity-60">No result</div>
         {/if}

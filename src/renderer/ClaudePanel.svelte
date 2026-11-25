@@ -3,7 +3,7 @@
   import ClaudeSetup from './ClaudeSetup.svelte';
   import ClaudeModelMenu from './ClaudeModelMenu.svelte';
   import ClaudeUsage from './ClaudeUsage.svelte';
-  import { AGENTS, agentInfo, agents, chatOptions, claude, isAgentReady, loadAgentModels, refreshAgentStatus } from './claudeStore.svelte';
+  import { AGENTS, agentInfo, agents, chatOptions, claude, isAgentReady, loadAgentModels, refreshAgentStatus, type ChatItem } from './claudeStore.svelte';
   import McpButton from './McpButton.svelte';
   import { renderMarkdown } from './markdown';
   import { mcpToolTitle } from '../common/mcp';
@@ -14,6 +14,20 @@
   const info = $derived(agentInfo(agent));
   const agentState = $derived(agents[agent]);
   const RESULT_PREVIEW_LENGTH = 4000;
+
+  type ToolItem = Extract<ChatItem, { kind: 'tool' }>;
+  type Entry = { key: string; kind: 'item'; item: ChatItem } | { key: string; kind: 'tools'; tools: ToolItem[] };
+
+  const entries = $derived.by(() => {
+    const result: Entry[] = [];
+    chat.items.forEach((item, index) => {
+      const last = result.at(-1);
+      if (item.kind === 'tool' && last?.kind === 'tools') last.tools.push(item);
+      else if (item.kind === 'tool' && last?.kind === 'item' && last.item.kind === 'tool') result[result.length - 1] = { key: `tools-${index - 1}`, kind: 'tools', tools: [last.item, item] };
+      else result.push({ key: `item-${index}`, kind: 'item', item });
+    });
+    return result;
+  });
 
   let draft = $state('');
   let scroller = $state<HTMLDivElement>();
@@ -78,6 +92,36 @@
   }
 </script>
 
+{#snippet toolStatus(pending: boolean, isError: boolean)}
+  {#if pending}
+    <span class="loading loading-spinner loading-xs"></span>
+  {:else if isError}
+    <i class="ph ph-warning-circle text-sm text-error/70"></i>
+  {:else}
+    <i class="ph ph-check-circle text-sm"></i>
+  {/if}
+{/snippet}
+
+{#snippet toolCall(item: ToolItem)}
+  <details class="rounded-box border border-base-content/5 text-xs" data-testid="claude-tool-call">
+    <summary class="flex cursor-pointer items-center gap-2 px-2 py-1 text-base-content/50 select-none hover:text-base-content/80">
+      {@render toolStatus(item.result === null, item.isError)}
+      <span class="shrink-0">{mcpToolTitle(item.name)}</span>
+      {#if toolSubject(item.input)}
+        <span class="min-w-0 truncate opacity-50">{toolSubject(item.input)}</span>
+      {/if}
+    </summary>
+    <div class="flex flex-col gap-2 border-t border-base-content/5 px-2 py-2">
+      {#if formatInput(item.input) !== '{}' && formatInput(item.input) !== ''}
+        <pre class="max-h-48 overflow-auto font-mono whitespace-pre-wrap opacity-70 select-text">{formatInput(item.input)}</pre>
+      {/if}
+      {#if item.result !== null}
+        <pre class="max-h-64 overflow-auto font-mono whitespace-pre-wrap select-text" class:text-error={item.isError}>{preview(item.result)}</pre>
+      {/if}
+    </div>
+  </details>
+{/snippet}
+
 <div class="flex h-full w-full flex-col bg-(--tab-surface)" data-testid="claude-panel">
   <div class="app-drag window-controls-space flex min-h-8 shrink-0 items-center gap-1 bg-(--tab-bar) px-2">
     <select class="select select-ghost select-xs w-auto min-w-0 pl-0.5 text-xs font-medium" bind:value={claude.agent} data-testid="claude-agent-select">
@@ -107,40 +151,34 @@
             <p class="text-xs">It can list tables, run queries and open tabs for you.</p>
           </div>
         {/if}
-        {#each chat.items as item, index (index)}
-          {#if item.kind === 'user'}
-            <div class="ml-auto max-w-[85%] rounded-box bg-base-300 px-3 py-2 leading-relaxed whitespace-pre-wrap select-text" data-testid="claude-user-message">{item.text}</div>
-          {:else if item.kind === 'assistant'}
-            <div class="markdown select-text" data-testid="claude-assistant-message">{@html renderMarkdown(item.text)}</div>
-          {:else if item.kind === 'tool'}
-            <details class="rounded-box border border-base-content/10 text-xs" data-testid="claude-tool-call">
-              <summary class="flex cursor-pointer items-center gap-2 px-2 py-1 select-none">
-                {#if item.result === null}
-                  <span class="loading loading-spinner loading-xs"></span>
-                {:else if item.isError}
-                  <i class="ph ph-warning-circle text-sm text-error"></i>
-                {:else}
-                  <i class="ph ph-check-circle text-sm text-success"></i>
-                {/if}
-                <span class="shrink-0">{mcpToolTitle(item.name)}</span>
-                {#if toolSubject(item.input)}
-                  <span class="min-w-0 truncate opacity-50">{toolSubject(item.input)}</span>
-                {/if}
+        {#each entries as entry (entry.key)}
+          {#if entry.kind === 'tools'}
+            <details class="rounded-box border border-base-content/5 text-xs" data-testid="claude-tool-group">
+              <summary class="flex cursor-pointer items-center gap-2 px-2 py-1 text-base-content/50 select-none hover:text-base-content/80">
+                {@render toolStatus(entry.tools.some((tool) => tool.result === null), entry.tools.some((tool) => tool.isError))}
+                <span class="shrink-0">Superintendent</span>
+                <span class="min-w-0 truncate opacity-50">{entry.tools.length} calls</span>
               </summary>
-              <div class="flex flex-col gap-2 border-t border-base-content/10 px-2 py-2">
-                {#if formatInput(item.input) !== '{}' && formatInput(item.input) !== ''}
-                  <pre class="max-h-48 overflow-auto font-mono whitespace-pre-wrap opacity-70 select-text">{formatInput(item.input)}</pre>
-                {/if}
-                {#if item.result !== null}
-                  <pre class="max-h-64 overflow-auto font-mono whitespace-pre-wrap select-text" class:text-error={item.isError}>{preview(item.result)}</pre>
-                {/if}
+              <div class="flex flex-col gap-1 border-t border-base-content/5 p-1">
+                {#each entry.tools as tool (tool.id)}
+                  {@render toolCall(tool)}
+                {/each}
               </div>
             </details>
           {:else}
-            <div class="flex items-start gap-2 rounded-box bg-error/10 px-3 py-2 text-error" data-testid="claude-error">
-              <i class="ph ph-warning-circle mt-0.5 text-base"></i>
-              <pre class="min-w-0 flex-1 font-sans whitespace-pre-wrap select-text">{item.text}</pre>
-            </div>
+            {@const item = entry.item}
+            {#if item.kind === 'user'}
+              <div class="ml-auto max-w-[85%] rounded-box bg-base-300 px-3 py-2 leading-relaxed whitespace-pre-wrap select-text" data-testid="claude-user-message">{item.text}</div>
+            {:else if item.kind === 'assistant'}
+              <div class="markdown select-text" data-testid="claude-assistant-message">{@html renderMarkdown(item.text)}</div>
+            {:else if item.kind === 'tool'}
+              {@render toolCall(item)}
+            {:else}
+              <div class="flex items-start gap-2 rounded-box bg-error/10 px-3 py-2 text-error" data-testid="claude-error">
+                <i class="ph ph-warning-circle mt-0.5 text-base"></i>
+                <pre class="min-w-0 flex-1 font-sans whitespace-pre-wrap select-text">{item.text}</pre>
+              </div>
+            {/if}
           {/if}
         {/each}
         {#if chat.running}
