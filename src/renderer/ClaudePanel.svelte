@@ -1,11 +1,10 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
-  import AgentsDialog from './AgentsDialog.svelte';
   import ClaudeSetup from './ClaudeSetup.svelte';
   import ClaudeModelMenu from './ClaudeModelMenu.svelte';
   import ClaudeUsage from './ClaudeUsage.svelte';
   import { AGENTS, agentInfo, agents, chatOptions, claude, isAgentReady, loadAgentModels, refreshAgentStatus } from './claudeStore.svelte';
-  import { mcp } from './mcpStore.svelte';
+  import McpButton from './McpButton.svelte';
   import { renderMarkdown } from './markdown';
   import { mcpToolTitle } from '../common/mcp';
   import { shortcutLabel } from './shortcuts';
@@ -19,7 +18,6 @@
   let draft = $state('');
   let scroller = $state<HTMLDivElement>();
   let input = $state<HTMLTextAreaElement>();
-  let showingMcp = $state(false);
 
   const ready = $derived(isAgentReady(agentState.status));
   let stuckToBottom = true;
@@ -88,12 +86,7 @@
       {/each}
     </select>
     <div class="flex-1"></div>
-    <div class="tooltip tooltip-bottom flex" data-tip="MCP server {mcp.status?.running ? 'running' : 'off'}">
-      <button class="btn btn-ghost btn-xs gap-1.5 px-1.5 text-xs font-normal" onclick={() => (showingMcp = true)} data-testid="mcp-server">
-        <span class="size-2 rounded-full {mcp.status?.running ? 'bg-success' : 'bg-base-content/30'}" data-testid="mcp-server-status"></span>
-        MCP
-      </button>
-    </div>
+    <McpButton />
     <div class="tooltip tooltip-left" data-tip="Close ({shortcutLabel('Mod', 'L')})">
       <button class="btn btn-ghost btn-xs btn-square" onclick={() => (claude.open = false)} data-testid="claude-close">
         <i class="ph ph-x text-sm"></i>
@@ -186,8 +179,5 @@
         </div>
       </div>
     </div>
-  {/if}
-  {#if showingMcp}
-    <AgentsDialog onclose={() => (showingMcp = false)} />
   {/if}
 </div>

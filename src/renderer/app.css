@@ -29,7 +29,7 @@ label:has(> input[type="checkbox"], > input[type="radio"]) {
   user-select: none;
 }
 
-.app-drag :is(button, [role="tab"], input, select, a, .app-no-drag) {
+.app-drag :is(button, [role="tab"], input, select, a, dialog, .app-no-drag) {
   -webkit-app-region: no-drag;
 }
 

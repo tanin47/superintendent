@@ -15,6 +15,7 @@
 <script lang="ts">
   import ClaudePanel from './ClaudePanel.svelte';
   import LeftPanel from './LeftPanel.svelte';
+  import McpButton from './McpButton.svelte';
   import Tabs from './Tabs.svelte';
   import { shortcutLabel } from './shortcuts';
   import { startProject } from './projectFile.svelte';
@@ -39,7 +40,8 @@
   startProject().catch((error) => console.error('Failed to start the project', error));
   restorePreferences().catch((error) => console.error('Failed to load the preferences', error));
   refreshMcpStatus().catch((error) => console.error('Failed to load the MCP server settings', error));
-  refreshAgentStatus(claude.agent).catch((error) => console.error('Failed to check Claude Code', error));
+  const agentsEnabled = window.electron.agentsEnabled;
+  if (agentsEnabled) refreshAgentStatus(claude.agent).catch((error) => console.error('Failed to check Claude Code', error));
   document.documentElement.classList.toggle('platform-mac', window.electron.platform === 'darwin');
   $effect(() => window.electron.onFullScreenChange((fullScreen) => document.documentElement.classList.toggle('fullscreen', fullScreen)));
   $effect(() => listenForMcpCalls());
@@ -53,7 +55,7 @@
   );
 
   function toggleClaude(): void {
-    claude.open = !claude.open;
+    if (agentsEnabled) claude.open = !claude.open;
   }
 
   function startResize(event: MouseEvent, target: 'left' | 'right' | 'bottom'): void {
@@ -127,7 +129,11 @@
           <button class="btn btn-ghost btn-xs btn-square ml-1 shrink-0 self-center" title="New query" onclick={() => topTabs.create()}>
             <i class="ph ph-plus text-sm"></i>
           </button>
-          {#if !claude.open}
+          {#if !agentsEnabled}
+            <div class="window-controls-space ml-auto flex shrink-0 self-center pr-1">
+              <McpButton tooltip="tooltip-left" />
+            </div>
+          {:else if !claude.open}
             <div class="window-controls-space ml-auto flex shrink-0 self-center pr-1">
               <div class="tooltip tooltip-left z-30" data-tip="AI Agent ({shortcutLabel('Mod', 'L')})">
                 <button class="btn btn-ghost btn-xs btn-square" onclick={toggleClaude} data-testid="claude-toggle">
@@ -160,7 +166,7 @@
     </section>
   </div>
 
-  {#if claude.open}
+  {#if agentsEnabled && claude.open}
     <div
       class="w-1 shrink-0 cursor-col-resize bg-base-300"
       role="separator"
