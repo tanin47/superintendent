@@ -174,7 +174,7 @@ function sendEvent(session: Session, chatId: number, event: AgentChatEvent): voi
 
 async function startProcess(chatId: number, session: Session): Promise<ChildProcess> {
   const {claude, env} = await claudePath();
-  const mcp = await chatMcpServer();
+  const mcp = await chatMcpServer(session.sender);
   const mcpConfig = {mcpServers: {superintendent: {type: 'http', url: mcp.url, headers: {Authorization: `Bearer ${mcp.token}`}}}};
   const cwd = await chatDirectory();
   const {model, effort, fastMode} = session.options;

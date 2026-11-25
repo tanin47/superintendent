@@ -43,6 +43,7 @@ const TITLES: Record<string, string> = {
   move_tab: 'Move tab',
   close_tab: 'Close tab',
   show_window: 'Show window',
+  list_windows: 'List windows',
 }
 
 export function mcpToolTitle(name: string): string {
@@ -165,4 +166,15 @@ export const MCP_TOOLS = [
   ),
   tool('close_tab', 'Close a query tab or a result tab.', {id: TAB_ID_ARG}, ['id']),
   tool('show_window', 'Bring the Superintendent window to the front, restoring it if it\'s minimized, so the user can see what you did.'),
+]
+
+const WINDOW_ARG = {type: 'integer', description: 'A window id from list_windows. Omit it to use the window the user used last.'}
+
+// Outside agents can reach every window, so their tools also take the window. The in-app chat stays in its own window.
+export const MCP_WINDOW_TOOLS = [
+  tool('list_windows', 'List the open Superintendent windows. Each window has its own project with its own Workspace, saved databases, queries and tabs.'),
+  ...MCP_TOOLS.map((definition) => ({
+    ...definition,
+    inputSchema: {...definition.inputSchema, properties: {...definition.inputSchema.properties, window: WINDOW_ARG}},
+  })),
 ]

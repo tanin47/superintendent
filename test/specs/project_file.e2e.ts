@@ -2,7 +2,7 @@ import { $, browser, expect } from '@wdio/globals'
 import fs from 'node:fs'
 import path from 'node:path'
 import { machineFile, projectFile } from '../paths.ts'
-import { activeTopTab, cancelDialog, clickOpenProject, closeWindow, dialogDelimiter, expectTable, exportCsv, openExportDialog, openImportDialog, importCsv, projectDirty, projectName, queryTab, restartFresh, resultTab, runQuery, saveProject, workspaceItem } from '../pageobjects/workspace.ts'
+import { activeTopTab, cancelDialog, clickOpenProject, closeWindow, dialogDelimiter, expectTable, exportCsv, openExportDialog, openImportDialog, importCsv, projectDirty, projectName, queryTab, restartFresh, runQuery, saveProject, switchToNewWindow, workspaceItem } from '../pageobjects/workspace.ts'
 
 const TABLE_COLUMNS = ['firstname', 'last_quote_name', 'email']
 const HAR = ['Har', 'Wat', 'Har"quote"someone@yopmail.com']
@@ -94,31 +94,13 @@ describe('Project file', () => {
         expect(await dialogDelimiter()).toBe('|')
         await cancelDialog()
 
+        const handles = await browser.getWindowHandles()
         await clickOpenProject()
-        await $('dialog[open]').$("button=Don't save").click()
+        await switchToNewWindow(handles)
         await expect(projectName()).toHaveText('TEST')
         await workspaceItem('normal').click()
         await openExportDialog()
         expect(await dialogDelimiter()).toBe('\t')
-    })
-
-    it('asks before replacing unsaved changes', async () => {
-        await importCsv('unicode.csv')
-        await expect(projectDirty()).toBeDisplayed()
-
-        await clickOpenProject()
-        const dialog = $('dialog[open]')
-        await expect(dialog.$('h3')).toHaveText('Save changes to test?')
-        await dialog.$('button=Cancel').click()
-        await expect(dialog).not.toBeExisting()
-        await expect(workspaceItem('unicode')).toBeDisplayed()
-
-        await clickOpenProject()
-        await $('dialog[open]').$("button=Don't save").click()
-        await expect(workspaceItem('unicode')).not.toBeExisting()
-        await expect(workspaceItem('normal')).toBeDisplayed()
-        await expect(projectDirty()).not.toBeExisting()
-        await expect(resultTab()).not.toBeExisting()
     })
 })
 

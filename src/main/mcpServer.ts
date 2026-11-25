@@ -1,4 +1,4 @@
-import {app, BrowserWindow, ipcMain, safeStorage, type WebContents} from 'electron';
+import {app, ipcMain, safeStorage, type WebContents} from 'electron';
 import {randomBytes, timingSafeEqual} from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import * as http from 'node:http';
@@ -6,19 +6,20 @@ import * as path from 'node:path';
 import {Server} from '@modelcontextprotocol/sdk/server/index.js';
 import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import {CallToolRequestSchema, ListToolsRequestSchema} from '@modelcontextprotocol/sdk/types.js';
-import {MCP_DEFAULT_PORT, MCP_TOOLS, type McpStatus} from '../common/mcp';
+import {MCP_DEFAULT_PORT, MCP_TOOLS, MCP_WINDOW_TOOLS, type McpStatus} from '../common/mcp';
 import {redactSecrets} from '../common/redact';
 import {allSecretValues} from './machineStore';
+import {allWindows, bringToFront, lastFocusedWindow, windowById, windowFor} from './windows';
 
 type Settings = {enabled: boolean, token: string};
 
-type PendingCall = {resolve: (value: unknown) => void, reject: (reason: Error) => void};
+type PendingCall = {resolve: (value: unknown) => void, reject: (reason: Error) => void, target: WebContents};
 
 let settings: Settings | null = null;
-let chatToken: string | null = null;
+const chatTokens = new Map<string, WebContents>();
 let httpServer: http.Server | null = null;
 let lastError: string | null = null;
-let receiver: WebContents | null = null;
+const receivers = new Set<WebContents>();
 let nextCallId = 0;
 const pendingCalls = new Map<number, PendingCall>();
 
@@ -78,9 +79,13 @@ function matchesToken(header: string | undefined, token: string): boolean {
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-function isAuthorized(header: string | undefined): boolean {
-  const external = settings?.enabled ? settings.token : null;
-  return [external, chatToken].some((token) => token !== null && matchesToken(header, token));
+// A chat token only reaches the window its chat belongs to. The external token reaches every window.
+function authorize(header: string | undefined): {window: WebContents | null} | null {
+  if (settings?.enabled && matchesToken(header, settings.token)) return {window: null};
+  for (const [token, window] of chatTokens) {
+    if (matchesToken(header, token)) return {window};
+  }
+  return null;
 }
 
 async function scrub(message: string): Promise<string> {
@@ -89,39 +94,70 @@ async function scrub(message: string): Promise<string> {
   return scrubbed;
 }
 
-function callRenderer(tool: string, args: Record<string, unknown>): Promise<unknown> {
-  if (receiver === null || receiver.isDestroyed()) return Promise.reject(new Error('Superintendent has no open window.'));
+function targetWindow(id: unknown): WebContents {
+  if (id !== undefined && id !== null) {
+    if (typeof id !== 'number') throw new Error('window must be an integer.');
+    const entry = windowById(id);
+    if (!entry) throw new Error(`There's no open window with id ${id}. Call list_windows to see the windows.`);
+    return entry.webContents;
+  }
+  const entry = lastFocusedWindow();
+  if (!entry) throw new Error('Superintendent has no open window.');
+  return entry.webContents;
+}
+
+function callRenderer(target: WebContents, tool: string, args: Record<string, unknown>): Promise<unknown> {
+  if (target.isDestroyed()) return Promise.reject(new Error('The window was closed.'));
+  if (!receivers.has(target)) return Promise.reject(new Error('The window is still loading. Try again in a moment.'));
   const id = nextCallId++;
-  const target = receiver;
   return new Promise((resolve, reject) => {
-    pendingCalls.set(id, {resolve, reject});
+    pendingCalls.set(id, {resolve, reject, target});
     target.send('mcp-call', id, tool, args);
   });
 }
 
-function showWindow(): unknown {
-  const window = receiver && !receiver.isDestroyed() ? BrowserWindow.fromWebContents(receiver) : null;
-  if (!window) throw new Error('Superintendent has no open window.');
-  if (window.isMinimized()) window.restore();
-  window.show();
+function showWindow(target: WebContents): unknown {
+  const entry = windowFor(target);
+  if (!entry) throw new Error('The window was closed.');
+  bringToFront(entry);
   if (process.platform === 'darwin') app.focus({steal: true});
-  window.focus();
   return {shown: true};
 }
 
-function rejectPendingCalls(reason: string): void {
-  for (const pending of pendingCalls.values()) pending.reject(new Error(reason));
-  pendingCalls.clear();
+function listWindows(): unknown {
+  const focused = lastFocusedWindow();
+  return allWindows().map((entry) => ({
+    id: entry.window.id,
+    project: entry.projectPath === null ? 'Untitled' : path.basename(entry.projectPath),
+    path: entry.projectPath,
+    unsaved: entry.dirty,
+    last_used: entry === focused,
+  }));
 }
 
-function createMcpServer(): Server {
+function rejectPendingCalls(reason: string, target: WebContents | null = null): void {
+  for (const [id, pending] of pendingCalls) {
+    if (target !== null && pending.target !== target) continue;
+    pending.reject(new Error(reason));
+    pendingCalls.delete(id);
+  }
+}
+
+async function callTool(chatWindow: WebContents | null, tool: string, args: Record<string, unknown>): Promise<unknown> {
+  if (chatWindow === null && tool === 'list_windows') return listWindows();
+  const {window: windowId, ...toolArgs} = args;
+  const target = chatWindow ?? targetWindow(windowId);
+  return tool === 'show_window' ? showWindow(target) : callRenderer(target, tool, toolArgs);
+}
+
+function createMcpServer(chatWindow: WebContents | null): Server {
   const server = new Server({name: 'superintendent', version: app.getVersion()}, {capabilities: {tools: {}}});
-  server.setRequestHandler(ListToolsRequestSchema, () => ({tools: MCP_TOOLS}));
+  server.setRequestHandler(ListToolsRequestSchema, () => ({tools: chatWindow === null ? MCP_WINDOW_TOOLS : MCP_TOOLS}));
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const args = request.params.arguments ?? {};
     console.log(`MCP tool:${request.params.name}`, redactSecrets(args));
     try {
-      const result = request.params.name === 'show_window' ? showWindow() : await callRenderer(request.params.name, args);
+      const result = await callTool(chatWindow, request.params.name, args);
       return {content: [{type: 'text', text: JSON.stringify(redactSecrets(result), null, 2)}]};
     } catch (error) {
       const message = await scrub(error instanceof Error ? error.message : String(error));
@@ -135,10 +171,11 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
   // A web page can't set the Authorization header, but a strict Host check and no Origin also stop DNS rebinding.
   const allowedHosts = [`127.0.0.1:${port()}`, `localhost:${port()}`];
   if (!allowedHosts.includes(req.headers.host ?? '') || req.headers.origin !== undefined) return rejectRequest(res, 403, 'Forbidden');
-  if (!isAuthorized(req.headers.authorization)) return rejectRequest(res, 401, 'Unauthorized');
+  const authorized = authorize(req.headers.authorization);
+  if (authorized === null) return rejectRequest(res, 401, 'Unauthorized');
   if (new URL(req.url ?? '/', 'http://localhost').pathname !== '/mcp') return rejectRequest(res, 404, 'Not found');
 
-  const server = createMcpServer();
+  const server = createMcpServer(authorized.window);
   const transport = new StreamableHTTPServerTransport({sessionIdGenerator: undefined, enableJsonResponse: true});
   res.on('close', () => {
     void transport.close();
@@ -188,7 +225,7 @@ async function apply(): Promise<void> {
   const current = await loadSettings();
   lastError = null;
   try {
-    if (!current.enabled && chatToken === null) return await stop();
+    if (!current.enabled && chatTokens.size === 0) return await stop();
     await requireEncryption();
     await start();
   } catch (error) {
@@ -206,19 +243,33 @@ async function setEnabled(enabled: boolean): Promise<McpStatus> {
   return status();
 }
 
-// The in-app Claude Code chat gets its own token, so it works without letting outside agents in.
-export async function chatMcpServer(): Promise<{url: string, token: string}> {
+// Each window's in-app chat gets its own token, so it works without letting outside agents in and stays in its window.
+export async function chatMcpServer(window: WebContents): Promise<{url: string, token: string}> {
   await loadSettings();
   await requireEncryption();
-  chatToken ??= randomBytes(32).toString('base64url');
+  let token = [...chatTokens].find(([, owner]) => owner === window)?.[0];
+  if (token === undefined) {
+    const created = randomBytes(32).toString('base64url');
+    chatTokens.set(created, window);
+    window.once('destroyed', () => chatTokens.delete(created));
+    token = created;
+  }
   await start();
-  return {url: url(), token: chatToken};
+  return {url: url(), token};
 }
 
 export function initializeMcpServer(): void {
   ipcMain.on('listen-mcp-calls', (event) => {
-    if (receiver !== event.sender) rejectPendingCalls('The window reloaded.');
-    receiver = event.sender;
+    const sender = event.sender;
+    if (receivers.has(sender)) {
+      rejectPendingCalls('The window reloaded.', sender);
+      return;
+    }
+    receivers.add(sender);
+    sender.once('destroyed', () => {
+      receivers.delete(sender);
+      rejectPendingCalls('The window was closed.', sender);
+    });
   });
   ipcMain.on('mcp-result', (_event, id: number, result: unknown, error: string | null) => {
     const pending = pendingCalls.get(id);

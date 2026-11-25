@@ -2,12 +2,14 @@ import { PROJECT_EXTENSION } from '../common/types';
 
 export const project = $state<{
   path: string | null;
+  started: boolean;
   dirty: boolean;
   changes: number;
   importDelimiter: string | null;
   exportDelimiter: string | null;
 }>({
   path: null,
+  started: false,
   dirty: false,
   changes: 0,
   importDelimiter: null,

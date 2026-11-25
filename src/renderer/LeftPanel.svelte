@@ -232,18 +232,21 @@
     event.stopPropagation();
     draggingFiles = 0;
     const paths = Array.from(event.dataTransfer!.files).map((file) => window.electron.getPathForFile(file)).filter((path) => path !== '');
-    if (paths.length > 0) openPaths(paths);
+    if (paths.length === 0) return;
+    if (paths.some(isProjectFile)) void window.electron.openPaths(paths);
+    else importCsvPaths(paths);
   }
 
   let projectBusy = $state<'saving' | 'opening' | null>(null);
   let confirming = $state<'open' | 'close' | null>(null);
 
-  $effect(() => window.electron.setProjectState(project.path, project.dirty));
+  $effect(() => {
+    if (project.started) window.electron.setProjectState(project.path, project.dirty);
+  });
 
   $effect(() =>
     window.electron.onMenuCommand((command: MenuCommand) => {
       if (command === 'import-csv') fileInput.click();
-      else if (command === 'open') void requestOpenProject();
       else if (command === 'save' || command === 'save-as') void runSaveProject(command === 'save-as');
     }),
   );
@@ -268,7 +271,7 @@
     const csvPaths = csvPathsAfterOpen;
     projectToOpen = null;
     csvPathsAfterOpen = [];
-    if (projectBusy !== null) return;
+    if (path === null || projectBusy !== null) return;
     projectBusy = 'opening';
     actionError = null;
     try {
@@ -282,7 +285,7 @@
     importCsvPaths(csvPaths);
   }
 
-  async function requestOpenProject(path: string | null = null, csvPaths: string[] = []): Promise<void> {
+  async function requestOpenProject(path: string, csvPaths: string[]): Promise<void> {
     if (projectBusy !== null) return;
     projectToOpen = path;
     csvPathsAfterOpen = csvPaths;
@@ -375,7 +378,7 @@
             <button
               class="flex size-6 cursor-pointer items-center justify-center opacity-60 hover:opacity-100 disabled:cursor-default disabled:opacity-30"
               disabled={projectBusy !== null}
-              onclick={() => requestOpenProject()}
+              onclick={() => void window.electron.openProject()}
             >
               <i class="ph ph-folder-open text-base"></i>
             </button>

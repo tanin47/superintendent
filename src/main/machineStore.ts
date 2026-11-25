@@ -8,7 +8,7 @@ type Connection = {[key: string]: unknown};
 
 type StoredValues = {[key: string]: unknown};
 
-type MachineFile = {version: 1, lastProject: string | null, databases: {[id: string]: StoredValues}};
+type MachineFile = {version: 1, openProjects: string[], databases: {[id: string]: StoredValues}};
 
 // Passwords and SQLite bookmarks belong to this computer, so project files leave them out and this file keeps them.
 function machineFilePath(): string {
@@ -88,17 +88,23 @@ function withValues(database: SavedDatabase, values: {[key: string]: string}): S
 
 let writing: Promise<void> = Promise.resolve();
 
+// Before multiple windows, the file kept only the last project as lastProject.
+function readOpenProjects(content: {openProjects?: unknown, lastProject?: unknown}): string[] {
+  if (Array.isArray(content.openProjects)) return content.openProjects.filter((value): value is string => typeof value === 'string');
+  return typeof content.lastProject === 'string' ? [content.lastProject] : [];
+}
+
 async function readMachineFile(): Promise<MachineFile> {
   try {
     const content = JSON.parse(await fs.readFile(machineFilePath(), 'utf8'));
     return {
       version: 1,
-      lastProject: typeof content.lastProject === 'string' ? content.lastProject : null,
+      openProjects: readOpenProjects(content),
       databases: content.databases ?? {},
     };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error('Failed to read the machine settings', error);
-    return {version: 1, lastProject: null, databases: {}};
+    return {version: 1, openProjects: [], databases: {}};
   }
 }
 
@@ -180,13 +186,13 @@ export async function allSecretValues(): Promise<string[]> {
   return [...stored, ...legacy].flatMap((values) => values).filter((value) => value !== '');
 }
 
-export async function loadLastProject(): Promise<string | null> {
-  return (await readSettled()).lastProject;
+export async function loadOpenProjects(): Promise<string[]> {
+  return (await readSettled()).openProjects;
 }
 
-export function saveLastProject(projectPath: string): Promise<void> {
+export function saveOpenProjects(projectPaths: string[]): Promise<void> {
   return updateMachineFile((file) => {
-    file.lastProject = projectPath;
+    file.openProjects = projectPaths;
   });
 }
 

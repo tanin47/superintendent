@@ -20,7 +20,7 @@
   import { startProject } from './projectFile.svelte';
   import { listenForMcpCalls } from './mcpTools';
   import { refreshMcpStatus } from './mcpStore.svelte';
-  import { restorePreferences } from './preferencesStore.svelte';
+  import { listenForPreferenceChanges, restorePreferences } from './preferencesStore.svelte';
   import { bottomTabs, topTabs } from './tabStore.svelte';
   import { claude, listenForAgentChatEvents, refreshAgentStatus } from './claudeStore.svelte';
 
@@ -43,6 +43,7 @@
   document.documentElement.classList.toggle('platform-mac', window.electron.platform === 'darwin');
   $effect(() => window.electron.onFullScreenChange((fullScreen) => document.documentElement.classList.toggle('fullscreen', fullScreen)));
   $effect(() => listenForMcpCalls());
+  $effect(() => listenForPreferenceChanges());
   $effect(() => listenForAgentChatEvents());
   $effect(() =>
     window.electron.onMenuCommand((command) => {
