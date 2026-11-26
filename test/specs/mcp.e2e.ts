@@ -227,10 +227,11 @@ describe('MCP server', () => {
         const cells = await callJson(client, 'set_result_tab_selection', { id: tab.id, rows: { from: 0, to: 1 }, columns: ['team', 'name'] })
         expect(cells.selection).toEqual({ rows: { from: 0, to: 1 }, columns: ['name', 'team'] })
         expect(await selectionOf()).toEqual({ rows: { from: 0, to: 1 }, columns: ['name', 'team'] })
+        await expect(rowNumbers()[0]).not.toHaveAttribute('data-selected')
 
         const columns = await callJson(client, 'set_result_tab_selection', { id: tab.id, columns: ['id'] })
         expect(columns.selection).toEqual({ rows: 'all', columns: ['id'] })
-        await expect(rowNumbers()[0]).toHaveAttribute('data-selected')
+        await expect(rowNumbers()[0]).not.toHaveAttribute('data-selected')
 
         expect((await callTool(client, 'set_result_tab_selection', { id: tab.id, columns: ['id', 'team'] })).text).toContain('next to each other')
         expect((await callTool(client, 'set_result_tab_selection', { id: tab.id, rows: { from: 5 } })).text).toContain('loaded rows 0 to 1')
