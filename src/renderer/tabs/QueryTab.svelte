@@ -195,6 +195,14 @@
   const vimMode = new Compartment();
   const vimExtension = () => (preferences.vimMode ? vim() : []);
 
+  function focusIfRequested(): void {
+    if (!tab.focusEditor || !view) return;
+    tab.focusEditor = false;
+    view.focus();
+  }
+
+  $effect(focusIfRequested);
+
   $effect(() => {
     const extension = vimExtension();
     view?.dispatch({ effects: vimMode.reconfigure(extension) });
@@ -228,6 +236,7 @@
       ]),
     );
     view = new EditorView({ parent: container, doc: tab.sql, extensions: [vimMode.of(vimExtension()), runKeymap, editorSetup, new LanguageSupport(DuckDB.language), DuckDB.language.data.of({ autocomplete: schemaCompletion }), DuckDB.language.data.of({ autocomplete: columnCompletion }), syntaxHighlighting(highlightStyle), theme, syncSql] });
+    focusIfRequested();
     return () => view.destroy();
   });
 </script>

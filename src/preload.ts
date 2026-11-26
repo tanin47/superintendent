@@ -4,7 +4,7 @@ import type { McpStatus } from './common/mcp';
 import type { Agent, AgentChatEvent, AgentChatOptions, AgentModel, AgentStatus, AgentUsage } from './common/agent';
 import type {CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, SqliteConnectionConfig, DatabaseSource, TableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, ProjectManifest} from "./common/types";
 
-export type MenuCommand = 'save' | 'save-as' | 'import-csv' | 'toggle-claude' | 'toggle-sidebar';
+export type MenuCommand = 'save' | 'save-as' | 'import-csv' | 'toggle-claude' | 'toggle-sidebar' | 'new-query';
 
 const versions = {
   node: (): string => process.versions.node,

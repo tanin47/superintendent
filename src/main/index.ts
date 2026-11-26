@@ -317,6 +317,7 @@ function buildMenu(): Menu {
     {
       label: 'File',
       submenu: [
+        {label: 'New Query', accelerator: 'CmdOrCtrl+T', click: () => sendMenuCommand('new-query')},
         {label: 'New Window', accelerator: 'CmdOrCtrl+N', click: () => void createWindow()},
         {label: 'Open Project…', accelerator: 'CmdOrCtrl+O', click: () => void openProjectFromDialog(lastFocusedWindow())},
         {label: 'Recent Projects', submenu: recentProjectsMenu()},

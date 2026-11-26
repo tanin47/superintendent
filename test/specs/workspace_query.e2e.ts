@@ -72,6 +72,20 @@ describe('Workspace query', () => {
         await expectTable({ columns: COLUMNS, rows: [HAR] })
     })
 
+    it('sorts a summed column as numbers', async () => {
+        await runQuery('SELECT v AS n, sum(v) AS total FROM (VALUES (9), (10), (100)) t(v) GROUP BY v ORDER BY v')
+        await expectTable({ columns: ['n', 'total'], rows: [['9', '9'], ['10', '10'], ['100', '100']] })
+        await clickSort('total')
+        await clickSort('total')
+        await expect(resultTab().$('i.ph-sort-descending')).toBeDisplayed()
+        await expectTable({ columns: ['n', 'total'], rows: [['100', '100'], ['10', '10'], ['9', '9']] })
+    })
+
+    it('keeps a sum too big for a bigint exact', async () => {
+        await runQuery('SELECT sum(v) AS total FROM (VALUES (9223372036854775807), (9223372036854775807)) t(v)')
+        await expectTable({ columns: ['total'], rows: [['18446744073709551614']] })
+    })
+
     it('hides the row ids of the joined tables', async () => {
         await runQuery('SELECT * FROM normal a JOIN normal b ON a.firstname = b.firstname ORDER BY a.firstname')
         await expectTable({
@@ -187,6 +201,23 @@ describe('Workspace query', () => {
         await expect(dialog).not.toBeExisting()
         expect(await queryName()).toBe('New query')
         await expectTable({ columns: COLUMNS, rows: [JOY, HAR] })
+    })
+
+    it('focuses the editor when a query tab opens', async () => {
+        const name = await queryName()
+        const editorFocused = () => browser.execute(() => document.activeElement?.classList.contains('cm-content') ?? false)
+
+        await newQuery()
+        await browser.waitUntil(editorFocused, { timeoutMsg: 'The new query editor was not focused' })
+
+        await $('aside').$(`span=${name}`).click()
+        await expect(activeTopTab()).toHaveText(name)
+        await browser.waitUntil(editorFocused, { timeoutMsg: 'The opened query editor was not focused' })
+
+        await browser.execute(() => (document.activeElement as HTMLElement | null)?.blur())
+        expect(await editorFocused()).toBe(false)
+        await openTopTab('New query')
+        await browser.waitUntil(editorFocused, { timeoutMsg: 'The clicked query editor was not focused' })
     })
 
     it('exports to CSV', async () => {

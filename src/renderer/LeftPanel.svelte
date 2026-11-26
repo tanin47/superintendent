@@ -152,7 +152,7 @@
   }
 
   async function openDbQuery(database: string, query: DatabaseQuery): Promise<void> {
-    openQueryTab(query.name, query.sql, database);
+    openQueryTab(query.name, query.sql, database).focusEditor = true;
     if (bottomTabs.has('result', query.name, database)) {
       await openDbQueryResult(database, query.name, query.sql);
       return;
@@ -168,7 +168,7 @@
   }
 
   async function openQuery(query: SavedQuery): Promise<void> {
-    openQueryTab(query.name, query.sql, null);
+    openQueryTab(query.name, query.sql, null).focusEditor = true;
     try {
       await openQueryResult(query.name);
     } catch (error) {

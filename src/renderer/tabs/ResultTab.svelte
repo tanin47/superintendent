@@ -225,9 +225,14 @@ function isCellSelected(selection: Selection | null, row: number, col: number): 
   return isRowSelected(selection, row) && isColSelected(selection, col)
 }
 
+function releaseFocus() {
+  (document.activeElement as HTMLElement | null)?.blur()
+}
+
 function selectAll(event: MouseEvent) {
   if (event.button !== 0) return
   event.preventDefault()
+  releaseFocus()
   selectionAnchor = null
   selection = {selectedRowRange: null, selectedColRange: null}
 }
@@ -235,6 +240,7 @@ function selectAll(event: MouseEvent) {
 function startRowSelection(event: MouseEvent, row: number) {
   if (event.button !== 0) return
   event.preventDefault()
+  releaseFocus()
   selectionAnchor = {kind: 'rows', row}
   selection = {selectedRowRange: toRange(row, row), selectedColRange: null}
 }
@@ -242,6 +248,7 @@ function startRowSelection(event: MouseEvent, row: number) {
 function startColSelection(event: MouseEvent, col: number) {
   if (event.button !== 0 || isTextSelectCell(textSelectCell, HEADER_ROW, col)) return
   event.preventDefault()
+  releaseFocus()
   selectionAnchor = {kind: 'cols', col}
   selection = {selectedRowRange: null, selectedColRange: toRange(col, col)}
 }
@@ -254,6 +261,7 @@ function startCellSelection(event: MouseEvent, row: number, col: number) {
     return
   }
   event.preventDefault()
+  releaseFocus()
   selectionAnchor = {kind: 'cells', row, col}
   selection = {selectedRowRange: toRange(row, row), selectedColRange: toRange(col, col)}
 }
