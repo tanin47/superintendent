@@ -51,6 +51,7 @@
     window.electron.onMenuCommand((command) => {
       if (command === 'toggle-claude') toggleClaude();
       else if (command === 'toggle-sidebar') sidebarOpen = !sidebarOpen;
+      else if (command === 'new-query') topTabs.create();
     }),
   );
 
@@ -126,9 +127,11 @@
           {/if}
         {/snippet}
         {#snippet actions()}
-          <button class="btn btn-ghost btn-xs btn-square ml-1 shrink-0 self-center" title="New query" onclick={() => topTabs.create()}>
-            <i class="ph ph-plus text-sm"></i>
-          </button>
+          <div class="tooltip tooltip-bottom z-30 ml-1 shrink-0 self-center" data-tip="New query ({shortcutLabel('Mod', 'T')})">
+            <button class="btn btn-ghost btn-xs btn-square" onclick={() => topTabs.create()} data-testid="new-query">
+              <i class="ph ph-plus text-sm"></i>
+            </button>
+          </div>
           {#if !agentsEnabled}
             <div class="window-controls-space ml-auto flex shrink-0 self-center pr-1">
               <McpButton tooltip="tooltip-left" />

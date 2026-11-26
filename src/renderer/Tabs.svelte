@@ -72,7 +72,10 @@
           class:tab-active={tab.id === store.activeId}
           class:source-database={tab.database !== null}
           style:--source-hue={findDatabase(tab.database)?.hue}
-          onclick={() => (store.activeId = tab.id)}
+          onclick={() => {
+            store.activeId = tab.id;
+            if (tab.kind === 'query') tab.focusEditor = true;
+          }}
           onkeydown={(event) => event.key === 'Enter' && (store.activeId = tab.id)}
           onauxclick={(event) => event.button === 1 && store.close(tab.id)}
         >

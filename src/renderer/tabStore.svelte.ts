@@ -16,6 +16,7 @@ export class Tab {
   startedAt = $state(0);
   selection = $state.raw<TabSelection | null>(null);
   revealSelection = $state(false);
+  focusEditor = $state(false);
   controller: AbortController | null = null;
 
   constructor(
@@ -39,7 +40,7 @@ export class TabStore {
   activeId = $state<number | null>(null);
 
   create(): void {
-    this.add('query', 'New query');
+    this.add('query', 'New query').focusEditor = true;
   }
 
   has(kind: TabKind, title: string, database: string | null = null): boolean {
