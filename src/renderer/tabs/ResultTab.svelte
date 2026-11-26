@@ -225,6 +225,14 @@ function isCellSelected(selection: Selection | null, row: number, col: number): 
   return isRowSelected(selection, row) && isColSelected(selection, col)
 }
 
+function isRowHeaderSelected(selection: Selection | null, row: number): boolean {
+  return selection !== null && selection.selectedColRange === null && isRowSelected(selection, row)
+}
+
+function isColHeaderSelected(selection: Selection | null, col: number): boolean {
+  return selection !== null && selection.selectedRowRange === null && isColSelected(selection, col)
+}
+
 function releaseFocus() {
   (document.activeElement as HTMLElement | null)?.blur()
 }
@@ -702,7 +710,7 @@ function handleResize(event: MouseEvent) {
         </div>
         {#each result.columns as column, colIndex (colIndex)}
           <div
-            class="relative flex items-center gap-1 border-r border-b border-(--grid-line) px-2 py-1.5 {isColSelected(selection, colIndex)
+            class="relative flex items-center gap-1 border-r border-b border-(--grid-line) px-2 py-1.5 {isColHeaderSelected(selection, colIndex)
               ? 'bg-[color-mix(in_oklch,var(--color-primary)_18%,var(--tab-bar))]'
               : 'bg-(--tab-bar)'}
               {isTextSelectCell(textSelectCell, HEADER_ROW, colIndex) ? 'select-text cursor-text outline -outline-offset-1 outline-primary' : 'select-none'}"
@@ -749,12 +757,12 @@ function handleResize(event: MouseEvent) {
         data-testid="result-row"
       >
         <div
-          class="sticky left-0 z-10 flex items-start justify-end truncate border-r border-b border-(--grid-line) px-1 py-1 whitespace-pre tabular-nums {isRowSelected(selection, index)
+          class="sticky left-0 z-10 flex items-start justify-end truncate border-r border-b border-(--grid-line) px-1 py-1 whitespace-pre tabular-nums {isRowHeaderSelected(selection, index)
             ? 'bg-[color-mix(in_oklch,var(--color-primary)_18%,var(--tab-bar))]'
             : 'bg-(--tab-bar)'}"
           onmousedown={(event) => startRowSelection(event, index)}
           onmouseenter={() => extendToRow(index)}
-          data-selected={isRowSelected(selection, index) ? '' : undefined}
+          data-selected={isRowHeaderSelected(selection, index) ? '' : undefined}
           data-testid="result-row-number"
           style:width="{numberColumnWidth}px"
           style:min-width="{numberColumnWidth}px"
@@ -770,7 +778,7 @@ function handleResize(event: MouseEvent) {
               <i class="ph ph-trash text-sm"></i>
             </button>
           {/if}
-          <span class="truncate {isRowSelected(selection, index) ? 'opacity-90' : 'opacity-50'} {editing ? 'group-hover:hidden' : ''}">
+          <span class="truncate {isRowHeaderSelected(selection, index) ? 'opacity-90' : 'opacity-50'} {editing ? 'group-hover:hidden' : ''}">
             {index + 1}
           </span>
         </div>
