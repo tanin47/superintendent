@@ -328,7 +328,7 @@ describe('MCP server', () => {
 
         const taken = await callTool(client, 'download_to_workspace', { database: DATABASE, name: 'mcp_employees' })
         expect(taken.isError).toBe(true)
-        expect(taken.text).toContain('already has a table or query named "mcp_employees"')
+        expect(taken.text).toContain('already has a table or query table named "mcp_employees"')
 
         await callJson(client, 'run_query', { database: DATABASE, name: 'ops_team', sql: `SELECT name FROM mcp_employees WHERE team = 'ops'`, activate: false })
         const replaced = await callJson(client, 'download_to_workspace', { database: DATABASE, name: 'ops_team', replace_table: 'mcp_employees' })

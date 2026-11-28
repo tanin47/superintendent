@@ -53,7 +53,7 @@ export async function runQuery(sql: string, name?: string): Promise<void> {
 
 export async function nameQuery(name?: string): Promise<void> {
     const dialog = $('dialog[open]')
-    await expect(dialog.$('h3')).toHaveText('Name this query')
+    await expect(dialog.$('h3')).toHaveText('Name this query', { containing: true })
     if (name !== undefined) await dialog.$('input').setValue(name)
     await dialog.$('button=Run').click()
     await expect(dialog).not.toBeExisting()

@@ -60,13 +60,13 @@ function tool(name: string, description: string, properties: Record<string, unkn
 export const MCP_TOOLS = [
   tool(
     'list_sources',
-    'List where queries can run: the Workspace (a local DuckDB holding imported CSVs, downloaded tables and saved query results) ' +
+    'List where queries can run: the Workspace (a local DuckDB holding imported CSVs, downloaded tables and query tables) ' +
       'and the saved databases with their engine, host, port and database name. Credentials are never included.',
   ),
   tool(
     'list_tables',
     'List the tables and their columns in a saved database, or the Workspace\'s tables (imported CSVs and downloaded tables) when database is omitted. ' +
-      'Saved queries are listed by list_queries.',
+      'Query tables, the Workspace\'s saved queries, are listed by list_queries.',
     {database: DATABASE_ARG},
   ),
   tool(
@@ -96,7 +96,7 @@ export const MCP_TOOLS = [
   tool(
     'download_to_workspace',
     'Copy all rows of a saved database\'s table, or of its saved query\'s result, into the Workspace as a table, and open it in a result tab. ' +
-      'Workspace queries can then join it with other Workspace tables. To download only some rows, save a database query that selects them with run_query and download that query.',
+      'Workspace query tables can then join it with other Workspace tables. To download only some rows, save a database query that selects them with run_query and download that query.',
     {
       database: {type: 'string', description: 'The name of a saved database from list_sources.'},
       name: {type: 'string', description: 'The table or saved query in that database to download.'},
@@ -109,7 +109,7 @@ export const MCP_TOOLS = [
   tool(
     'list_queries',
     'List the saved queries, with their SQL, in a saved database or in the Workspace when database is omitted. ' +
-      'Each Workspace query\'s result is saved as a Workspace table, so other Workspace queries can select from it by name. ' +
+      'In the Workspace, a saved query is a query table: its result is saved as a table, so other Workspace queries can select from it by name. ' +
       'A database\'s saved queries can\'t be used by other queries.',
     {database: DATABASE_ARG},
   ),
@@ -128,7 +128,7 @@ export const MCP_TOOLS = [
   tool(
     'run_query',
     'Run a SQL query the same way the Run button does, and save it as a query. It runs in a query tab the user can see, and its result opens in a result tab. ' +
-      'Workspace queries use DuckDB SQL and can select from Workspace tables and from other Workspace queries by name. ' +
+      'In the Workspace, it is saved as a query table. Workspace queries use DuckDB SQL and can select from Workspace tables and query tables by name. ' +
       'Database queries use that database\'s own SQL dialect and can only select from its tables, not from its saved queries or the Workspace. ' +
       `Returns the query's name, its columns, up to max_rows rows and the total row count when it's known.`,
     {
