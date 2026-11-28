@@ -137,7 +137,7 @@ async function importCsv(args: Args): Promise<unknown> {
 }
 
 function requireNewWorkspaceName(name: string): void {
-  if (workspaceNameTaken(name)) throw new Error(`The Workspace already has a table or query named "${name}".`);
+  if (workspaceNameTaken(name)) throw new Error(`The Workspace already has a table or query table named "${name}".`);
 }
 
 async function renameTable(args: Args): Promise<unknown> {
@@ -175,7 +175,7 @@ async function downloadToWorkspaceTool(args: Args): Promise<unknown> {
   } else {
     target = optionalString(args, 'new_name') === null ? name : requiredString(args, 'new_name');
     if (workspaceNameTaken(target)) {
-      throw new Error(`The Workspace already has a table or query named "${target}". Pass a different new_name, or pass replace_table to replace a table.`);
+      throw new Error(`The Workspace already has a table or query table named "${target}". Pass a different new_name, or pass replace_table to replace a table.`);
     }
   }
   const downloaded = await downloadToWorkspace(db.name, { name, filters: [], sorts: [] }, target, replacing !== null, () => {});

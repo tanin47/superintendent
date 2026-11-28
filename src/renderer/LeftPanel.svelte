@@ -514,7 +514,7 @@
 
     <section>
       <div class="flex h-6 items-center pl-4 pr-2">
-        <h3 class="text-xs font-medium uppercase tracking-wide opacity-50">Queries</h3>
+        <h3 class="text-xs font-medium uppercase tracking-wide opacity-50">Query tables</h3>
       </div>
       <ul class="menu menu-sm w-full py-0">
         {#each queries as query (query.name)}
@@ -526,7 +526,7 @@
             </div>
           </li>
         {:else}
-          <li class="menu-disabled"><span>No queries</span></li>
+          <li class="menu-disabled"><span>No query tables</span></li>
         {/each}
       </ul>
     </section>
@@ -597,7 +597,7 @@
 {#if renamingItem}
   {@const item = renamingItem}
   <RenameDialog
-    label={item.kind === 'table' ? 'table' : 'query'}
+    label={item.kind === 'table' ? 'table' : item.database === null ? 'query table' : 'query'}
     name={item.name}
     onrename={(newName) => renameItem(item, item.name, newName)}
     onclose={() => (renamingItem = null)}

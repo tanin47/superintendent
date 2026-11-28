@@ -58,11 +58,11 @@
   >
     <h3 class="flex items-center gap-2 text-lg font-semibold">
       <i class="ph ph-tag text-xl"></i>
-      <span>Name this query</span>
+      <span>Name this {database === null ? 'query table' : 'query'}</span>
     </h3>
 
     <div class="flex flex-col gap-1.5">
-      <input bind:this={input} class="input input-sm w-full" placeholder="Query name" bind:value={newName} oninput={() => (errorMessage = null)} />
+      <input bind:this={input} class="input input-sm w-full" placeholder={database === null ? 'Query table name' : 'Query name'} bind:value={newName} oninput={() => (errorMessage = null)} />
       <p class="text-xs opacity-60">Leave it empty to use a random bird name.</p>
       {#if errorMessage}
         <p class="text-xs text-error">{errorMessage}</p>
