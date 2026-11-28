@@ -81,7 +81,7 @@
     "style-loader": "4.0.0",
     "svelte": "5.57.3",
     "svelte-loader": "3.2.4",
-    "svelte-virtual-table-by-tanin": "1.4.0",
+    "svelte-virtual-table-by-tanin": "1.4.1",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2"
   },
