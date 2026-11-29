@@ -31,7 +31,6 @@ process.parentPort.on('message', (e) => {
 
 async function handleMethodCall(e: MessageEvent): Promise<void> {
   const data = e.data
-  console.log('Received', redactSecrets(data))
   // Messages are handled concurrently, so the ones after initialize wait for the database to exist.
   if (data.method === 'initialize') ready = initialize(e.ports)
   else await ready.catch(() => undefined)

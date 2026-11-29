@@ -18,7 +18,6 @@ export class DatabaseApi {
     const promise = new Promise<T>((resolve, reject) => {
       this.waitResult.set(id, {resolve, reject, onProgress})
     })
-    console.log(`Invoke method:${method}, id:${id}`, redactSecrets(params))
     this.databaseProcess!.postMessage({id, method, params}, port ? [port] : undefined)
     return promise
   }

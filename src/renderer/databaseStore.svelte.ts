@@ -52,6 +52,7 @@ export type Database = {
   queries: DatabaseQuery[];
   connection?: DatabaseConnection;
   error?: string;
+  loadingTables?: boolean;
 };
 
 export const DATABASE_HUES = [250, 25, 150, 195, 340];
@@ -318,12 +319,15 @@ export async function refreshDatabase(name: string): Promise<void> {
   const db = findDatabase(name);
   if (!db?.connection) return delay(600);
   const connection = $state.snapshot(db.connection);
+  db.loadingTables = true;
   try {
     db.tables = toDatabaseTables(await loadTables(connection), connection);
     db.error = undefined;
   } catch (error) {
     db.error = error instanceof Error ? error.message : String(error);
     throw error;
+  } finally {
+    db.loadingTables = false;
   }
 }
 
