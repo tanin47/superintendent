@@ -1,6 +1,7 @@
 import { $, $$, expect } from '@wdio/globals'
 import { applyFilter, clearFilter, clickCell, clickSort, deleteRow, expectTable, exportCsv, openFilter, insertModes, openInsertRow, pinnedWarning, resultTab, setInsertMode, setInsertValue, submitInsertRow, restartFresh } from '../pageobjects/workspace.ts'
-import { addPostgres, openDatabaseTable, withPostgres } from '../pageobjects/postgres.ts'
+import pg from 'pg'
+import { addPostgres, CONNECTION, databaseItem, openDatabaseTable, withPostgres } from '../pageobjects/postgres.ts'
 
 const DATABASE = 'test_pg'
 const COLUMNS = ['id', 'name', 'email']
@@ -187,6 +188,31 @@ describe('PostgreSQL table', () => {
         await openDatabaseTable(DATABASE, 'logs')
         await expectTable({ columns: ['message'], rows: [['started'], ['stopped']] })
         await expect(resultTab().$('button=Edit')).toBeDisabled()
+    })
+
+    it('opens another table while one is still loading', async () => {
+        const locker = new pg.Client(CONNECTION)
+        await locker.connect()
+        try {
+            await locker.query('BEGIN')
+            await locker.query('LOCK TABLE logs IN ACCESS EXCLUSIVE MODE')
+            await openDatabaseTable(DATABASE, 'logs')
+            const logs = databaseItem(DATABASE).parentElement().$('div[title="logs"]')
+            await expect(logs.$('[data-testid="item-loading"]')).toBeDisplayed()
+            await expect(logs.$('i.ph-table')).not.toBeExisting()
+
+            await openDatabaseTable(DATABASE, 'events')
+            await expectTable({ columns: ['id', 'happened_at'], rows: [] })
+        } finally {
+            await locker.query('ROLLBACK')
+            await locker.end()
+        }
+
+        await expect($('div[role="tab"]*=logs')).toBeExisting()
+        await expectTable({ columns: ['id', 'happened_at'], rows: [] })
+
+        await $('div[role="tab"]*=logs').click()
+        await expectTable({ columns: ['message'], rows: [['started'], ['stopped']] })
     })
 
     it('exports to CSV', async () => {

@@ -1,4 +1,4 @@
-import {Client, types, type ClientConfig, type FieldDef} from 'pg'
+import {Client, types, type ClientConfig, type FieldDef, Query} from 'pg'
 import Cursor from 'pg-cursor'
 import {buildInsertValues} from '../common/insert'
 import type {ColumnType, DatabaseQueryResult, DatabaseTableInfo, Filter, FilterOp, InsertValues, PostgresConnectionConfig, DatabaseSource, TableRef, QueryColumn, QueryRow, QueryRowId, Sort} from '../common/types'
@@ -265,16 +265,21 @@ function buildTableCountStatement(table: TableRef, filters: Filter[]): Statement
   return {text: `SELECT count(*) FROM ${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)} AS t${where}`, values}
 }
 
-// Postgres returns rows in no particular order without ORDER BY, so unsorted table views order by the whole row to keep
-// pages fetched with OFFSET from overlapping or skipping rows. The "C" collation makes the order independent of locale.
-// It's (t.*)::text rather than t::text because a bare t means the column t when the table has a column with that name.
-// The key columns are selected again as text after the table's own columns. Text works as a query parameter for any
-// column type, so the row id can later identify the row in an UPDATE without depending on how values were parsed.
-function buildTableStatement(table: TableRef, keyColumns: string[], filters: Filter[], sorts: Sort[], page: Page | null = null): Statement {
+// Postgres returns rows in no particular order without ORDER BY, so table views end the order with the key columns to keep
+// pages fetched with OFFSET from overlapping or skipping rows. The key's index lets Postgres read only the first rows of a
+// page instead of sorting the whole table. A table without a key is ordered by the whole row, which needs a full sort.
+// The "C" collation makes that order independent of locale. It's (t.*)::text rather than t::text because a bare t means
+// the column t when the table has a column with that name.
+// With selectKeys, the key columns are selected again as text after the table's own columns. Text works as a query
+// parameter for any column type, so the row id can later identify the row in an UPDATE without depending on how values
+// were parsed.
+function buildTableStatement(table: TableRef, keyColumns: string[], filters: Filter[], sorts: Sort[], page: Page | null = null, selectKeys = true): Statement {
   const values: (string | number)[] = []
-  const keys = keyColumns.map((column) => `, t.${quoteIdentifier(column)}::text`).join('')
+  const keys = selectKeys ? keyColumns.map((column) => `, t.${quoteIdentifier(column)}::text`).join('') : ''
   const where = buildWhereClause(filters, 't', values)
-  const orderBy = sorts.length > 0 ? buildOrderByClause(sorts, 't') : ' ORDER BY (t.*)::text COLLATE "C"'
+  const orderBy = keyColumns.length > 0
+    ? buildOrderByClause([...sorts, ...keyColumns.filter((column) => !sorts.some((sort) => sort.name === column)).map((name): Sort => ({name, direction: 'asc'}))], 't')
+    : sorts.length > 0 ? buildOrderByClause(sorts, 't') : ' ORDER BY (t.*)::text COLLATE "C"'
   const limit = buildLimitClause(page, values)
   return {text: `SELECT t.*${keys} FROM ${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)} AS t${where}${orderBy}${limit}`, values}
 }
@@ -524,11 +529,11 @@ export async function streamRows({connection, source, filters, sorts, page = nul
   onColumns: (columns: StreamColumn[]) => Promise<void>
   onRows: (rows: (string | null)[][]) => Promise<void>
 }): Promise<void> {
-  const statement = source.kind === 'table'
-    ? buildTableStatement(source.table, [], filters, sorts, page)
-    : buildStatement(source.sql, filters, sorts, page)
   await withClient(connection, async (client) => {
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
+    const statement = source.kind === 'table'
+      ? buildTableStatement(source.table, await findKeyColumns(client, source.table) ?? [], filters, sorts, page, false)
+      : buildStatement(source.sql, filters, sorts, page)
     const cursor = client.query(new Cursor(statement.text, statement.values, {rowMode: 'array', types: rawTextParsers}))
     let columnsSent = false
     while (true) {

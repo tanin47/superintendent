@@ -60,6 +60,7 @@ export async function editConnection(name: string): Promise<void> {
 
 export async function openDatabaseTable(database: string, table: string): Promise<void> {
     const details = databaseItem(database).parentElement()
+    await expect(databaseItem(database)).toHaveAttribute('data-loaded', 'true')
     if (!(await details.getProperty('open'))) await databaseItem(database).click()
     await details.$(`div[title="${table}"]`).click()
 }

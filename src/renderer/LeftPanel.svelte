@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { SvelteSet } from 'svelte/reactivity';
   import CsvImportDialog from './CsvImportDialog.svelte';
   import RenameDialog from './RenameDialog.svelte';
   import AddDatabaseDialog from './AddDatabaseDialog.svelte';
@@ -7,7 +8,7 @@
   import { isProjectFile, openProject, saveProject } from './projectFile.svelte';
   import type { MenuCommand } from '../preload';
   import { shortcutLabel } from './shortcuts';
-  import { bottomTabs, topTabs } from './tabStore.svelte';
+  import { bottomTabs, topTabs, type Tab } from './tabStore.svelte';
   import { queries, type SavedQuery } from './queryStore.svelte';
   import { csvTables, type CsvTable } from './tableStore.svelte';
   import {
@@ -87,40 +88,51 @@
     itemMenu = null;
   }
 
-  let busyItem = $state<Item | null>(null);
+  const busyItems = new SvelteSet<string>();
+  let latestOpen: string | null = null;
   let actionError = $state<string | null>(null);
 
-  function isBusy(item: Item | null, kind: ItemKind, name: string, database: string | null): boolean {
-    return item !== null && item.kind === kind && item.name === name && item.database === database;
+  function itemKey(item: Item): string {
+    return JSON.stringify([item.kind, item.database, item.name]);
+  }
+
+  function isBusy(kind: ItemKind, name: string, database: string | null): boolean {
+    return busyItems.has(itemKey({ kind, name, database }));
   }
 
   async function deleteMenuItem(): Promise<void> {
-    if (itemMenu === null || busyItem !== null) return;
-    const { kind, name, database } = itemMenu;
+    if (itemMenu === null) return;
+    const item = { kind: itemMenu.kind, name: itemMenu.name, database: itemMenu.database };
     itemMenu = null;
-    busyItem = { kind, name, database };
-    actionError = null;
-    try {
-      await deleteItem({ kind, name, database });
-    } catch (error) {
-      console.error(error);
-      actionError = error instanceof Error ? error.message : String(error);
-    } finally {
-      busyItem = null;
-    }
+    await withBusy(item, () => deleteItem(item));
   }
 
   async function withBusy(item: Item, action: () => Promise<void>): Promise<void> {
-    if (busyItem !== null) return;
-    busyItem = item;
+    const key = itemKey(item);
+    if (busyItems.has(key)) return;
+    busyItems.add(key);
+    actionError = null;
     try {
       await action();
     } catch (error) {
       console.error(error);
       actionError = error instanceof Error ? error.message : String(error);
     } finally {
-      busyItem = null;
+      busyItems.delete(key);
     }
+  }
+
+  async function openDbResult(item: Item, open: (activate: boolean) => Promise<Tab>): Promise<void> {
+    const key = itemKey(item);
+    latestOpen = key;
+    if (bottomTabs.has('result', item.name, item.database)) {
+      await open(true);
+      return;
+    }
+    await withBusy(item, async () => {
+      const tab = await open(false);
+      if (latestOpen === key) bottomTabs.activate(tab.id);
+    });
   }
 
   function refreshItem(database: string): void {
@@ -142,24 +154,12 @@
   }
 
   async function openDbTable(database: string, table: string): Promise<void> {
-    if (bottomTabs.has('result', table, database)) {
-      await openDbTableResult(database, table);
-      return;
-    }
-    await withBusy({ kind: 'table', name: table, database }, async () => {
-      await openDbTableResult(database, table);
-    });
+    await openDbResult({ kind: 'table', name: table, database }, (activate) => openDbTableResult(database, table, activate));
   }
 
   async function openDbQuery(database: string, query: DatabaseQuery): Promise<void> {
     openQueryTab(query.name, query.sql, database).focusEditor = true;
-    if (bottomTabs.has('result', query.name, database)) {
-      await openDbQueryResult(database, query.name, query.sql);
-      return;
-    }
-    await withBusy({ kind: 'query', name: query.name, database }, async () => {
-      await openDbQueryResult(database, query.name, query.sql);
-    });
+    await openDbResult({ kind: 'query', name: query.name, database }, (activate) => openDbQueryResult(database, query.name, query.sql, activate));
   }
 
   function describeTable(table: CsvTable): string {
@@ -341,10 +341,16 @@
   onresize={() => (itemMenu = null)}
 />
 
-{#snippet itemMenuTrigger(kind: ItemKind, name: string, database: string | null = null)}
-  {#if isBusy(busyItem, kind, name, database)}
-    <span class="loading loading-spinner loading-xs shrink-0 opacity-70"></span>
+{#snippet itemIcon(kind: ItemKind, name: string, database: string | null, icon: string)}
+  {#if isBusy(kind, name, database)}
+    <span class="loading loading-spinner loading-xs shrink-0 opacity-70" data-testid="item-loading"></span>
   {:else}
+    <i class="ph {icon} shrink-0 text-base"></i>
+  {/if}
+{/snippet}
+
+{#snippet itemMenuTrigger(kind: ItemKind, name: string, database: string | null = null)}
+  {#if !isBusy(kind, name, database)}
     <button
       data-item-menu-trigger
       class="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-base-content/10 {isItemMenuOpen(itemMenu, kind, name, database)
@@ -420,10 +426,18 @@
     </div>
     <ul class="menu menu-sm w-full py-0">
       {#each databases as database (database.name)}
+        {@const loaded = !database.loadingTables && !database.error}
         <li style:--source-hue={database.hue}>
-          <details class="overflow-visible">
-            <summary class="group min-w-0 pr-1" title="{database.name} · {ENGINES[database.engine].label}">
-              {#if database.error}
+          <details class="overflow-visible" open={loaded ? undefined : false}>
+            <summary
+              class="group min-w-0 pr-1 {loaded ? '' : 'cursor-default! after:hidden hover:bg-transparent! active:bg-transparent!'}"
+              title="{database.name} · {ENGINES[database.engine].label}"
+              data-loaded={loaded}
+              onclick={(event) => !loaded && event.preventDefault()}
+            >
+              {#if database.loadingTables || isBusy('database', database.name, database.name)}
+                <span class="loading loading-spinner loading-xs shrink-0 opacity-70" data-testid="tables-loading"></span>
+              {:else if database.error}
                 <div class="tooltip tooltip-bottom tooltip-start z-10 flex shrink-0 before:whitespace-pre-line before:max-w-52!" data-tip={`Can't connect: ${database.error}\n\nEdit the database to fix its connection.`} data-testid="database-error">
                   <i class="ph ph-warning text-base text-warning"></i>
                 </div>
@@ -437,22 +451,21 @@
               {#each database.tables as table (table.name)}
                 <li>
                   <div class="group min-w-0 cursor-pointer pr-1" title={table.name} onclick={() => openDbTable(database.name, table.name)}>
-                    <i class="ph ph-table shrink-0 text-base text-source opacity-80"></i>
+                    {@render itemIcon('table', table.name, database.name, 'ph-table text-source opacity-80')}
                     <span class="min-w-0 flex-1 truncate">{table.name}</span>
-                    {#if isBusy(busyItem, 'table', table.name, database.name)}
-                      <span class="loading loading-spinner loading-xs shrink-0 opacity-70"></span>
-                    {/if}
                   </div>
                 </li>
               {:else}
-                <li class="menu-disabled"><span>No tables</span></li>
+                {#if !database.loadingTables}
+                  <li class="menu-disabled"><span>No tables</span></li>
+                {/if}
               {/each}
               {#if database.queries.length > 0}
                 <li class="menu-title py-1 text-xs font-medium uppercase tracking-wide text-base-content opacity-50">Queries</li>
                 {#each database.queries as query (query.name)}
                   <li>
                     <div class="group min-w-0 cursor-pointer pr-1" title={query.name} onclick={() => openDbQuery(database.name, query)}>
-                      <i class="ph ph-file-sql shrink-0 text-base text-source opacity-80"></i>
+                      {@render itemIcon('query', query.name, database.name, 'ph-file-sql text-source opacity-80')}
                       <span class="min-w-0 flex-1 truncate">{query.name}</span>
                       {@render itemMenuTrigger('query', query.name, database.name)}
                     </div>
@@ -501,7 +514,7 @@
         {#each csvTables as table (table.name)}
           <li>
             <div class="group min-w-0 cursor-pointer pr-1" title={describeTable(table)} onclick={() => openCsv(table.name)}>
-              <i class="ph ph-file-csv shrink-0 text-base text-success"></i>
+              {@render itemIcon('table', table.name, null, 'ph-file-csv text-success')}
               <span class="min-w-0 flex-1 truncate">{table.name}</span>
               {@render itemMenuTrigger('table', table.name)}
             </div>
@@ -520,7 +533,7 @@
         {#each queries as query (query.name)}
           <li>
             <div class="group min-w-0 cursor-pointer pr-1" title={query.name} onclick={() => openQuery(query)}>
-              <i class="ph ph-file-sql shrink-0 text-base text-info"></i>
+              {@render itemIcon('query', query.name, null, 'ph-file-sql text-info')}
               <span class="min-w-0 flex-1 truncate">{query.name}</span>
               {@render itemMenuTrigger('query', query.name)}
             </div>
