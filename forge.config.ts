@@ -107,7 +107,10 @@ const config: ForgeConfig = {
     },
   },
   makers: [
-    new MakerSquirrel({}),
+    new MakerSquirrel({
+      setupIcon: 'assets/icon.ico',
+      iconUrl: 'https://raw.githubusercontent.com/tanin47/superintendent/main/assets/icon.ico',
+    }),
     new MakerZIP({}, ['darwin']),
     new MakerDMG({ format: 'ULFO', icon: 'assets/icon.icns' }),
     new MakerDeb({}),

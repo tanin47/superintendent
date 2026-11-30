@@ -53,6 +53,10 @@ export const rendererConfig = (_env: unknown, args: Record<string, unknown>): Co
           ],
         },
         {
+          test: /\.png$/,
+          type: 'asset/inline',
+        },
+        {
           test: /\.woff2$/,
           type: 'asset/inline',
         },
