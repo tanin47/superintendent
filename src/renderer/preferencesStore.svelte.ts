@@ -1,4 +1,4 @@
-import type { Preferences } from '../common/types';
+import { EDITOR_KEYMAPS, type Preferences } from '../common/types';
 import { CSV_DELIMITERS } from '../common/csv';
 import { markDirty, project } from './projectStore.svelte';
 
@@ -6,7 +6,7 @@ export type DelimiterKind = 'importDelimiter' | 'exportDelimiter';
 
 const DEFAULT_DELIMITER = ',';
 
-export const preferences = $state<Preferences>({ importDelimiter: null, exportDelimiter: null, vimMode: false });
+export const preferences = $state<Preferences>({ importDelimiter: null, exportDelimiter: null, keymap: 'normal' });
 
 export function toDelimiter(value: string | null | undefined): string | null {
   return CSV_DELIMITERS.find((option) => option.value === value)?.value ?? null;
@@ -15,7 +15,7 @@ export function toDelimiter(value: string | null | undefined): string | null {
 function applyPreferences(saved: Preferences): void {
   preferences.importDelimiter = toDelimiter(saved.importDelimiter);
   preferences.exportDelimiter = toDelimiter(saved.exportDelimiter);
-  preferences.vimMode = saved.vimMode;
+  preferences.keymap = saved.keymap;
 }
 
 export function restorePreferences(): Promise<void> {
@@ -30,8 +30,8 @@ function persistPreferences(): void {
   window.electron.savePreferences($state.snapshot(preferences)).catch((error) => console.error('Failed to save the preferences', error));
 }
 
-export function setVimMode(enabled: boolean): void {
-  preferences.vimMode = enabled;
+export function cycleKeymap(): void {
+  preferences.keymap = EDITOR_KEYMAPS[(EDITOR_KEYMAPS.indexOf(preferences.keymap) + 1) % EDITOR_KEYMAPS.length];
   persistPreferences();
 }
 

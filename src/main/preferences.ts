@@ -1,14 +1,19 @@
 import {app} from 'electron';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
-import type {Preferences} from '../common/types';
+import {EDITOR_KEYMAPS, type EditorKeymap, type Preferences} from '../common/types';
 
-const EMPTY: Preferences = {importDelimiter: null, exportDelimiter: null, vimMode: false};
+const EMPTY: Preferences = {importDelimiter: null, exportDelimiter: null, keymap: 'normal'};
 
 function filePath(): string {
   // End-to-end tests run in parallel, so each worker passes its own file.
   const e2eFile = app.commandLine.getSwitchValue('e2e-preferences-file');
   return e2eFile || path.join(app.getPath('userData'), 'preferences.json');
+}
+
+function toKeymap(content: {keymap?: unknown, vimMode?: unknown}): EditorKeymap {
+  if (EDITOR_KEYMAPS.includes(content.keymap as EditorKeymap)) return content.keymap as EditorKeymap;
+  return content.vimMode === true ? 'vim' : 'normal';
 }
 
 let writing: Promise<void> = Promise.resolve();
@@ -27,7 +32,7 @@ export function savePreferences(preferences: Preferences): Promise<void> {
 export async function loadPreferences(): Promise<Preferences> {
   try {
     const content = JSON.parse(await fs.readFile(filePath(), 'utf8'));
-    return {importDelimiter: content.importDelimiter ?? null, exportDelimiter: content.exportDelimiter ?? null, vimMode: content.vimMode === true};
+    return {importDelimiter: content.importDelimiter ?? null, exportDelimiter: content.exportDelimiter ?? null, keymap: toKeymap(content)};
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error('Failed to read the preferences', error);
     return EMPTY;

@@ -5,6 +5,7 @@
   import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
   import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
   import { vim } from '@replit/codemirror-vim';
+  import { emacs } from '@replit/codemirror-emacs';
   import { PostgreSQL, schemaCompletionSource, SQLDialect } from '@codemirror/lang-sql';
   import { acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, type Completion, type CompletionSource } from '@codemirror/autocomplete';
   import { bracketMatching, defaultHighlightStyle, HighlightStyle, indentOnInput, LanguageSupport, syntaxHighlighting, syntaxTree } from '@codemirror/language';
@@ -17,7 +18,7 @@
   import { databases, ENGINES, findDatabase } from '../databaseStore.svelte';
   import SourceChip from '../SourceChip.svelte';
   import QueryNameDialog from '../QueryNameDialog.svelte';
-  import { preferences, setVimMode } from '../preferencesStore.svelte';
+  import { cycleKeymap, preferences } from '../preferencesStore.svelte';
   import { shortcutLabel } from '../shortcuts';
 
   const editorSetup = [
@@ -192,8 +193,10 @@
     if (update.docChanged) tab.sql = update.state.doc.toString();
   });
 
-  const vimMode = new Compartment();
-  const vimExtension = () => (preferences.vimMode ? vim() : []);
+  const keymapMode = new Compartment();
+  const keymapExtensions = { normal: () => [], vim, emacs };
+  const keymapLabels = { normal: 'Normal', vim: 'Vim', emacs: 'Emacs' };
+  const keymapExtension = () => keymapExtensions[preferences.keymap]();
 
   function focusIfRequested(): void {
     if (!tab.focusEditor || !view) return;
@@ -204,8 +207,8 @@
   $effect(focusIfRequested);
 
   $effect(() => {
-    const extension = vimExtension();
-    view?.dispatch({ effects: vimMode.reconfigure(extension) });
+    const extension = keymapExtension();
+    view?.dispatch({ effects: keymapMode.reconfigure(extension) });
   });
 
   onMount(() => {
@@ -235,7 +238,7 @@
         },
       ]),
     );
-    view = new EditorView({ parent: container, doc: tab.sql, extensions: [vimMode.of(vimExtension()), runKeymap, editorSetup, new LanguageSupport(DuckDB.language), DuckDB.language.data.of({ autocomplete: schemaCompletion }), DuckDB.language.data.of({ autocomplete: columnCompletion }), syntaxHighlighting(highlightStyle), theme, syncSql] });
+    view = new EditorView({ parent: container, doc: tab.sql, extensions: [keymapMode.of(keymapExtension()), runKeymap, editorSetup, new LanguageSupport(DuckDB.language), DuckDB.language.data.of({ autocomplete: schemaCompletion }), DuckDB.language.data.of({ autocomplete: columnCompletion }), syntaxHighlighting(highlightStyle), theme, syncSql] });
     focusIfRequested();
     return () => view.destroy();
   });
@@ -290,15 +293,15 @@
     <div class="tooltip tooltip-bottom" data-tip="Format ({shortcutLabel('Alt', 'Enter')})">
       <button class="btn btn-ghost btn-xs" onclick={formatEditor}><i class="ph ph-magic-wand text-sm"></i>Format</button>
     </div>
-    <div class="tooltip tooltip-bottom tooltip-end ml-auto" data-tip="Vim keybindings in every query editor">
+    <div class="tooltip tooltip-bottom tooltip-end ml-auto" data-tip="Keybindings in every query editor. Click to switch between Normal, Vim and Emacs.">
       <button
-        class="btn btn-ghost btn-xs h-5 gap-1 px-1.5 text-[0.6875rem] font-normal {preferences.vimMode ? 'btn-active text-success' : ''}"
+        class="btn btn-ghost btn-xs h-5 gap-1 px-1.5 text-[0.6875rem] font-normal {preferences.keymap !== 'normal' ? 'btn-active text-success' : ''}"
         onclick={() => {
-          setVimMode(!preferences.vimMode);
+          cycleKeymap();
           view.focus();
         }}
       >
-        <i class="ph ph-keyboard text-xs"></i>Vim
+        <i class="ph ph-keyboard text-xs"></i>{keymapLabels[preferences.keymap]}
       </button>
     </div>
   </div>
