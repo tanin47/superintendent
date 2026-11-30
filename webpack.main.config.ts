@@ -1,9 +1,11 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { IgnorePlugin } from 'webpack';
+import { DefinePlugin, IgnorePlugin } from 'webpack';
 import type { Compiler, Configuration } from 'webpack';
 
 import { rules } from './webpack.rules';
+
+if (fs.existsSync(path.resolve(__dirname, '.env'))) process.loadEnvFile(path.resolve(__dirname, '.env'));
 
 const duckdbScopeDir = path.resolve(__dirname, 'node_modules', '@duckdb');
 const nativeDir = 'native_modules';
@@ -61,6 +63,7 @@ export const mainConfig: Configuration = {
     },
   ],
   plugins: [
+    new DefinePlugin({ APTABASE_APP_KEY: JSON.stringify(process.env.APTABASE_APP_KEY ?? '') }),
     new DuckdbNativePlugin(),
     new IgnorePlugin({ resourceRegExp: /\.node$/, contextRegExp: /node_modules[\\/]@duckdb$/ }),
   ],

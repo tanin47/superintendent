@@ -13,6 +13,7 @@ import CopyDialog from "../CopyDialog.svelte";
 import SourceChip from "../SourceChip.svelte";
 import {deleteStoreRow, ENGINES, findDatabase, insertStoreRow, isDatabaseTable, isMockResult, loadMoreStoreResult, requeryStoreResult, updateStoreCell} from "../databaseStore.svelte";
 import {markDirty} from "../projectStore.svelte";
+import {sourceOf, track} from "../tracking";
 import type {SelectionRange, TabSelection as Selection} from "../tabStore.svelte";
 
 export let result: QueryResult
@@ -75,6 +76,7 @@ async function updateCell(target: QueryRow, col: number, value: string | null) {
 
   const remote = updateStoreCell(database, base.name, column, rowId, value)
   const updated = await (remote ?? window.electron.updateCell(base.name, column, rowId, value))
+  track('update_row', {source: sourceOf(database)})
   if (!remote) markDirty()
   if (result !== base) return
   const swap = (list: QueryRow[]) => list.map((existing) => existing === target ? updated : existing)
@@ -102,6 +104,7 @@ async function deleteRow(deleted: QueryRow) {
 
   const remote = deleteStoreRow(database, base.name, deleted.rowId)
   await (remote ?? window.electron.deleteRow(base.name, deleted.rowId))
+  track('delete_row', {source: sourceOf(database)})
   if (!remote) markDirty()
   if (result !== base) return
   if (base.insertedRows?.includes(deleted)) {
@@ -151,6 +154,7 @@ async function loadMore() {
     const more = remote
       ? await remote
       : {rows: await window.electron.loadMore(base.name, plainFilters, plainSorts, base.rows.length), hasMore: undefined}
+    track('load_more', {source: sourceOf(database), rows: more.rows.length})
     if (result !== base) return
     const insertedRows = base.insertedRows?.filter((pinned) => !more.rows.some((row) => sameRowId(row.rowId, pinned.rowId)))
     onchange({...base, rows: [...base.rows, ...more.rows], hasMore: more.hasMore, insertedRows})
@@ -178,6 +182,7 @@ function cycleSort(col: number) {
   } else {
     sorts = result.sorts.filter((sort) => sort.name !== name)
   }
+  track('sort', {source: sourceOf(database), direction: sortDirectionOf(sorts, name) ?? 'none', sorts: sorts.length})
   void requery(result.filters, sorts)
 }
 
@@ -189,6 +194,7 @@ function filterOf(filters: Filter[], name: string): Filter | null {
 
 function setFilter(filter: Filter | null, name: string) {
   const filters = result.filters.filter((f) => f.name !== name)
+  track('filter', {source: sourceOf(database), op: filter?.op ?? 'none', filters: filters.length + (filter === null ? 0 : 1)})
   void requery(filter === null ? filters : [...filters, filter], result.sorts)
 }
 

@@ -8,6 +8,7 @@ import {initializeMcpServer} from "./mcpServer";
 import {initializeAgents} from "./agentBackend";
 import {claudeCodeBackend} from "./claudeCode";
 import {codexBackend} from "./codex";
+import {initializeTracking, track, type TrackingProps} from "./tracking";
 import {checkForUpdatesFromMenu, initializeUpdater, updatesSupported} from "./updater";
 import {addWindow, allWindows, bringToFront, lastFocusedWindow, removeWindow, windowFor, type AppWindow} from "./windows";
 import type {CsvImportOptions} from "../common/csv";
@@ -368,7 +369,11 @@ function buildMenu(): Menu {
   return Menu.buildFromTemplate(template);
 }
 
+initializeTracking();
+
 app.whenReady().then(() => {
+  track('app_started');
+  ipcMain.on('track', (_event, eventName: string, props?: TrackingProps) => track(eventName, props));
   ipcMain.handle('ping', () => 'pong');
   ipcMain.handle('import-csv', (event, options: CsvImportOptions) => databaseApiFor(event).importCsv(options));
   ipcMain.handle('delete-table', (event, name: string) => databaseApiFor(event).deleteTable(name));

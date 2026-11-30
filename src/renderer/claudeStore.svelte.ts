@@ -132,6 +132,7 @@ export abstract class AgentChat {
     this.items.push({ kind: 'user', text });
     this.running = true;
     this.interrupted = false;
+    window.electron.track('agent_chat', { agent: this.agent, model: options.model, effort: options.effort ?? 'default', fastMode: options.fastMode });
     try {
       await window.electron.sendAgentChat(this.agent, this.id, text, options);
     } catch (error) {

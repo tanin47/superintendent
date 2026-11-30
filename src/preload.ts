@@ -18,6 +18,7 @@ const electron = {
   platform: process.platform,
   agentsEnabled: ipcRenderer.sendSync('get-agents-enabled') as boolean,
   getPreloadPath: (): string => ipcRenderer.sendSync('get-preload-path'),
+  track: (eventName: string, props?: Record<string, string | number | boolean>): void => ipcRenderer.send('track', eventName, props),
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   importCsv: (options: CsvImportOptions): Promise<QueryResult> => ipcRenderer.invoke('import-csv', options),
   confirmAgentImport: (path: string): Promise<boolean> => ipcRenderer.invoke('confirm-agent-import', path),
