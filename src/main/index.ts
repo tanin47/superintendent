@@ -21,6 +21,9 @@ import {PROJECT_EXTENSION} from "../common/types";
 // hands its files to the first one and quits.
 const exiting = handleSquirrelEvent() || (process.platform !== 'darwin' && !app.requestSingleInstanceLock());
 if (exiting) app.quit();
+// Must match the ID Squirrel gives the Start menu shortcut (com.squirrel.<package name>.<exe name>), or Windows treats
+// the running window and the pinned shortcut as different apps on the taskbar.
+if (process.platform === 'win32') app.setAppUserModelId('com.squirrel.superintendent.Superintendent');
 
 // Injected by @electron-forge/plugin-webpack, named after the "main_window" entry point
 declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
