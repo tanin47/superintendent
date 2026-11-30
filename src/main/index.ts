@@ -1,5 +1,5 @@
 import {app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, shell, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions} from 'electron';
-import {existsSync} from 'node:fs';
+import {existsSync, statSync} from 'node:fs';
 import * as path from 'node:path';
 import {DatabaseApi} from "./databaseApi";
 import {accessBookmark, accessProjectBookmarks, fillDatabaseSecrets, loadOpenProjects, loadRecentProjects, saveOpenProjects, saveProjectBookmark, saveRecentProjects, storeDatabaseSecrets, stripDatabaseSecrets} from "./machineStore";
@@ -8,6 +8,7 @@ import {initializeMcpServer} from "./mcpServer";
 import {initializeAgents} from "./agentBackend";
 import {claudeCodeBackend} from "./claudeCode";
 import {codexBackend} from "./codex";
+import {handleSquirrelEvent} from "./squirrel";
 import {initializeTracking, track, type TrackingProps} from "./tracking";
 import {checkForUpdatesFromMenu, initializeUpdater, updatesSupported} from "./updater";
 import {addWindow, allWindows, bringToFront, lastFocusedWindow, removeWindow, windowFor, type AppWindow} from "./windows";
@@ -15,6 +16,11 @@ import type {CsvImportOptions} from "../common/csv";
 import type {MenuCommand} from "../preload";
 import type {CopySelection, CsvExportSource, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResultType, QueryRowId, Preferences, ProjectManifest, SavedDatabase, Sort, SqliteConnectionConfig} from "../common/types";
 import {PROJECT_EXTENSION} from "../common/types";
+
+// On macOS the system routes opened files to the running app. Elsewhere each opened file starts a new process, which
+// hands its files to the first one and quits.
+const exiting = handleSquirrelEvent() || (process.platform !== 'darwin' && !app.requestSingleInstanceLock());
+if (exiting) app.quit();
 
 // Injected by @electron-forge/plugin-webpack, named after the "main_window" entry point
 declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
@@ -220,6 +226,27 @@ app.on('open-file', (event, filePath) => {
   flushOpenedPaths();
 });
 
+// Windows and Linux pass opened files as arguments, after the executable and, when run unpackaged, the app folder.
+function pathsFromArgs(argv: string[], workingDirectory: string): string[] {
+  return argv.slice(process.defaultApp ? 2 : 1)
+    .filter((arg) => !arg.startsWith('-'))
+    .map((arg) => path.resolve(workingDirectory, arg))
+    .filter((filePath) => statSync(filePath, {throwIfNoEntry: false})?.isFile() ?? false);
+}
+
+if (process.platform !== 'darwin') openedPaths.push(...pathsFromArgs(process.argv, process.cwd()));
+
+app.on('second-instance', (_event, argv, workingDirectory) => {
+  const paths = pathsFromArgs(argv, workingDirectory);
+  if (paths.length === 0) {
+    const window = lastFocusedWindow();
+    if (window) bringToFront(window);
+    return;
+  }
+  openedPaths.push(...paths);
+  flushOpenedPaths();
+});
+
 ipcMain.on('listen-open-files', (event) => {
   const entry = windowFor(event.sender);
   if (!entry) return;
@@ -369,9 +396,10 @@ function buildMenu(): Menu {
   return Menu.buildFromTemplate(template);
 }
 
-initializeTracking();
+if (!exiting) initializeTracking();
 
 app.whenReady().then(() => {
+  if (exiting) return;
   track('app_started');
   ipcMain.on('track', (_event, eventName: string, props?: TrackingProps) => track(eventName, props));
   ipcMain.handle('ping', () => 'pong');
