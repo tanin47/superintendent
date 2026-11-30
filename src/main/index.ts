@@ -8,6 +8,7 @@ import {initializeMcpServer} from "./mcpServer";
 import {initializeAgents} from "./agentBackend";
 import {claudeCodeBackend} from "./claudeCode";
 import {codexBackend} from "./codex";
+import {checkForUpdatesFromMenu, initializeUpdater, updatesSupported} from "./updater";
 import {addWindow, allWindows, bringToFront, lastFocusedWindow, removeWindow, windowFor, type AppWindow} from "./windows";
 import type {CsvImportOptions} from "../common/csv";
 import type {MenuCommand} from "../preload";
@@ -313,7 +314,21 @@ function recentProjectsMenu(): MenuItemConstructorOptions[] {
 function buildMenu(): Menu {
   const isMac = process.platform === 'darwin';
   const template: MenuItemConstructorOptions[] = [
-    ...(isMac ? [{role: 'appMenu'} as MenuItemConstructorOptions] : []),
+    ...(isMac ? [{
+      label: app.name,
+      submenu: [
+        {role: 'about'},
+        ...(updatesSupported() ? [{label: 'Check for Updates…', click: () => checkForUpdatesFromMenu()}] : []),
+        {type: 'separator'},
+        {role: 'services'},
+        {type: 'separator'},
+        {role: 'hide'},
+        {role: 'hideOthers'},
+        {role: 'unhide'},
+        {type: 'separator'},
+        {role: 'quit'},
+      ],
+    } as MenuItemConstructorOptions] : []),
     {
       label: 'File',
       submenu: [
@@ -457,6 +472,10 @@ app.whenReady().then(() => {
   ipcMain.handle('database-load-tables', (event, connection: DatabaseConnection) => databaseApiFor(event).databaseLoadTables(connection));
   ipcMain.handle('query-table', (event, table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]) => databaseApiFor(event).queryTable(table, type, filters, sorts));
   initializeMcpServer();
+  // quitAndInstall closes the windows before before-quit fires, which would otherwise drop them from the reopened projects.
+  initializeUpdater({beforeRestart: () => {
+    quitting = true;
+  }});
   if (agentsEnabled) initializeAgents({"claude-code": claudeCodeBackend, codex: codexBackend});
   Menu.setApplicationMenu(buildMenu());
   openStartupWindows().catch((error) => {
