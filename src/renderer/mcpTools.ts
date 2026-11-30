@@ -17,6 +17,7 @@ import {
   openQueryTab,
   renameItem,
 } from './workspaceActions';
+import { track } from './tracking';
 
 const MAX_CELL_LENGTH = 1000;
 
@@ -541,6 +542,7 @@ async function callTool(tool: string, args: Args): Promise<unknown> {
   await projectStarted();
   const run = TOOLS[tool];
   if (!run) throw new Error(`Unknown tool: ${tool}`);
+  track('mcp_tool', { tool });
   return run(args);
 }
 

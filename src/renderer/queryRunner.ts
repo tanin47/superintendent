@@ -2,6 +2,7 @@ import type { QueryResult } from '../common/types';
 import { cleanIpcError, crossSourceHint, runDatabaseQuery } from './databaseStore.svelte';
 import { saveQuery } from './queryStore.svelte';
 import { bottomTabs, type Tab } from './tabStore.svelte';
+import { sourceOf, track } from './tracking';
 
 export async function runTabQuery(tab: Tab, sql: string, activateResult = true, name = tab.queryName, fromAgent = false): Promise<QueryResult> {
   if (tab.running) throw new Error('This query tab is already running a query.');
@@ -15,6 +16,7 @@ export async function runTabQuery(tab: Tab, sql: string, activateResult = true, 
     const result = database === null
       ? await window.electron.runQuery(sql, name, fromAgent)
       : await runDatabaseQuery(database, sql, name, controller.signal, fromAgent);
+    track('execute_query', { source: sourceOf(database), rows: result.count, agent: fromAgent });
     tab.queryName = result.name;
     tab.title = result.name;
     tab.sql = sql;

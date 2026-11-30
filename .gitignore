@@ -5,3 +5,4 @@
 .DS_Store
 /.wdio
 /test/data
+/.env

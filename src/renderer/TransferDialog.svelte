@@ -4,6 +4,7 @@
   import { CSV_DELIMITERS } from '../common/csv';
   import SourceChip from './SourceChip.svelte';
   import { chooseCsvPath, downloadToWorkspace, exportCsv } from './databaseStore.svelte';
+  import { sourceOf, track } from './tracking';
   import { queries } from './queryStore.svelte';
   import { csvTables } from './tableStore.svelte';
   import { bottomTabs } from './tabStore.svelte';
@@ -113,6 +114,7 @@
       if (mode === 'export') {
         rememberDelimiter('exportDelimiter', delimiter);
         const exported = await exportCsv(database, source, exportPath!, delimiter, (count) => (done = count), signal);
+        track('export_csv', { source: sourceOf(database), rows: exported.rows });
         savedRows = exported.rows;
         savedPath = exported.path;
       } else {

@@ -223,6 +223,7 @@ export async function addDatabase(config: ConnectionConfig): Promise<void> {
   const db: Database = { id: crypto.randomUUID(), name: config.name, engine: config.engine, hue: config.hue, tables, queries: [], connection };
   databases.push(db);
   persistDatabase(db);
+  window.electron.track('add_database', { engine: db.engine });
 }
 
 export function toConnectionConfig(db: Database): ConnectionConfig {
@@ -738,6 +739,7 @@ export async function downloadToWorkspace(
       replace,
     ),
   );
+  window.electron.track('download_to_workspace', { engine: db.engine, rows: downloaded.count });
   mockData.delete(mockKey(null, name));
   saveCsvTable(downloaded.name, downloaded.columns.map((column) => column.name), { database, name: result.name, downloadedAt: new Date() });
   return downloaded;
