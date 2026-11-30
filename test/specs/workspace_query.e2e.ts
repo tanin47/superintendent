@@ -1,5 +1,7 @@
+import path from 'node:path'
 import { $, $$, browser, expect } from '@wdio/globals'
 import { Key } from 'webdriverio'
+import { CSV_DIR } from '../paths.ts'
 import { activeTopTab, applyFilter, clearFilter, clickSort, expectTable, exportCsv, importCsv, newQuery, openFilter, openTopTab, queryTab, resultTab, runQuery } from '../pageobjects/workspace.ts'
 
 const SQL = 'SELECT firstname, email, length(email) AS email_length FROM normal ORDER BY firstname DESC'
@@ -20,6 +22,11 @@ describe('Workspace query', () => {
 
     afterEach(async () => {
         await browser.reloadSession()
+    })
+
+    it('reads a CSV file the user names in a query', async () => {
+        await runQuery(`SELECT firstname FROM read_csv('${path.join(CSV_DIR, 'normal.csv')}') ORDER BY firstname`)
+        await expectTable({ columns: ['firstname'], rows: [['Har'], ['Joy']] })
     })
 
     it('sorts a column ascending, descending, then back to the query order', async () => {

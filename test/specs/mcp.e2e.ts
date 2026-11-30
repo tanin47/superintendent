@@ -257,6 +257,32 @@ describe('MCP server', () => {
         await callJson(client, 'delete_query', { name: 'mcp_scroll' })
     })
 
+    it('keeps Workspace queries from reading files or running other statements', async () => {
+        const csv = path.join(CSV_DIR, 'normal.csv')
+        const attempts: [string, string][] = [
+            [`SELECT * FROM read_csv('${csv}')`, "can't use read_csv"],
+            [`SELECT * FROM '${csv}'`, "isn't one"],
+            [`SELECT * FROM range(3) WHERE range IN (SELECT 1 FROM read_text('${csv}'))`, "can't use read_text"],
+            [`SUMMARIZE '${csv}'`, "can't use DESCRIBE, SHOW or SUMMARIZE"],
+            [`COPY (SELECT 1) TO '${csv}.copy'`, 'can only run SELECT'],
+            ['SELECT 1; SELECT 2', 'one statement'],
+        ]
+        for (const [sql, message] of attempts) {
+            const result = await callTool(client, 'run_query', { sql })
+            expect(result.isError).toBe(true)
+            expect(result.text).toContain(message)
+        }
+    })
+
+    it('runs database queries read-only', async () => {
+        const result = await callTool(client, 'run_query', { database: DATABASE, sql: 'DELETE FROM mcp_employees RETURNING id' })
+        expect(result.isError).toBe(true)
+        expect(result.text).toContain('read-only')
+        expect(result.text).toContain('open_query_tab')
+        const remaining = await withPostgres((pg) => pg.query('SELECT count(*)::int AS count FROM mcp_employees'))
+        expect(remaining.rows[0].count).toBe(2)
+    })
+
     it('shows query errors in the tab and hides saved secrets in them', async () => {
         const result = await callTool(client, 'run_query', { sql: `SELECT ${SECRET}` })
         expect(result.isError).toBe(true)

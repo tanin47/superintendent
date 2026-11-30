@@ -191,7 +191,7 @@ export const config: WebdriverIO.Config = {
         fs.rmSync(mcpFile(cid), { force: true })
         const options = (caps as WebdriverIO.Capabilities)['goog:chromeOptions']!
         options.args = [
-            ...(options.args ?? []).filter((arg) => !['--e2e-machine-file=', '--e2e-project-file=', '--e2e-preferences-file=', '--e2e-export-dir=', '--e2e-mcp-file=', '--e2e-mcp-port=', '--e2e-claude-path=', '--e2e-codex-path='].some((prefix) => arg.startsWith(prefix))),
+            ...(options.args ?? []).filter((arg) => !['--e2e-machine-file=', '--e2e-project-file=', '--e2e-preferences-file=', '--e2e-export-dir=', '--e2e-mcp-file=', '--e2e-mcp-port=', '--e2e-claude-path=', '--e2e-codex-path=', '--e2e-allow-agent-imports'].some((prefix) => arg.startsWith(prefix))),
             `--e2e-machine-file=${machineFile(cid)}`,
             `--e2e-project-file=${projectFile(cid)}`,
             `--e2e-preferences-file=${preferencesFile(cid)}`,
@@ -200,6 +200,7 @@ export const config: WebdriverIO.Config = {
             `--e2e-mcp-port=${mcpPort(cid)}`,
             `--e2e-claude-path=${FAKE_CLAUDE}`,
             `--e2e-codex-path=${FAKE_CODEX}`,
+            '--e2e-allow-agent-imports',
         ]
     },
     /**

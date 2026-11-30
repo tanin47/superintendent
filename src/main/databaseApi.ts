@@ -78,8 +78,8 @@ export class DatabaseApi {
     await this.makeRequest('deleteRow', {table, rowId})
   }
 
-  async runQuery(sql: string, replaceTableName: string | null): Promise<QueryResult> {
-    return await this.makeRequest('runQuery', {sql, replaceTableName})
+  async runQuery(sql: string, replaceTableName: string | null, fromAgent: boolean): Promise<QueryResult> {
+    return await this.makeRequest('runQuery', {sql, replaceTableName, fromAgent})
   }
 
   async queryTable(table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]): Promise<QueryResult> {
@@ -110,8 +110,8 @@ export class DatabaseApi {
     return await this.makeRequest('database.loadTables', {connection})
   }
 
-  async databaseRunQuery(connection: DatabaseConnection, sql: string, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> {
-    return await this.makeRequest('database.runQuery', {connection, sql, filters, sorts, offset})
+  async databaseRunQuery(connection: DatabaseConnection, sql: string, filters: Filter[], sorts: Sort[], offset: number, readOnly: boolean): Promise<DatabaseQueryResult> {
+    return await this.makeRequest('database.runQuery', {connection, sql, filters, sorts, offset, readOnly})
   }
 
   async databaseDownload(

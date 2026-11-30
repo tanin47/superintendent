@@ -377,11 +377,12 @@ app.whenReady().then(() => {
     databaseApiFor(event).updateCell(table, column, rowId, value));
   ipcMain.handle('insert-row', (event, table: string, values: InsertValues) => databaseApiFor(event).insertRow(table, values));
   ipcMain.handle('delete-row', (event, table: string, rowId: QueryRowId) => databaseApiFor(event).deleteRow(table, rowId));
-  ipcMain.handle('run-query', (event, sql: string, replaceTableName: string | null) => databaseApiFor(event).runQuery(sql, replaceTableName));
+  ipcMain.handle('run-query', (event, sql: string, replaceTableName: string | null, fromAgent: boolean) =>
+    databaseApiFor(event).runQuery(sql, replaceTableName, fromAgent !== false));
   ipcMain.handle('load-more', (event, table: string, filters: Filter[], sorts: Sort[], offset: number) =>
     databaseApiFor(event).loadMore(table, filters, sorts, offset));
-  ipcMain.handle('database-run-query', (event, connection: DatabaseConnection, sql: string, filters: Filter[], sorts: Sort[], offset: number) =>
-    databaseApiFor(event).databaseRunQuery(connection, sql, filters, sorts, offset));
+  ipcMain.handle('database-run-query', (event, connection: DatabaseConnection, sql: string, filters: Filter[], sorts: Sort[], offset: number, readOnly: boolean) =>
+    databaseApiFor(event).databaseRunQuery(connection, sql, filters, sorts, offset, readOnly !== false));
   ipcMain.handle('database-update-cell', (event, connection: DatabaseConnection, table: TableRef, column: string, rowId: QueryRowId, value: string | null) =>
     databaseApiFor(event).databaseUpdateCell(connection, table, column, rowId, value));
   ipcMain.handle('database-insert-row', (event, connection: DatabaseConnection, table: TableRef, values: InsertValues) =>
@@ -430,6 +431,21 @@ app.whenReady().then(() => {
     if (result.canceled || !result.filePath) return null;
     await rememberProjectAccess(result.filePath, result.bookmark);
     return result.filePath;
+  });
+  ipcMain.handle('confirm-agent-import', async (event, filePath: string) => {
+    // End-to-end tests can't click the native dialog, so they allow the imports up front.
+    if (app.commandLine.hasSwitch('e2e-allow-agent-imports')) return true;
+    const window = BrowserWindow.fromWebContents(event.sender);
+    const options: Electron.MessageBoxOptions = {
+      type: 'question',
+      message: 'Allow the AI agent to import this file?',
+      detail: `${filePath}\n\nThe agent will be able to read everything in it.`,
+      buttons: ['Import', 'Don\'t Import'],
+      defaultId: 1,
+      cancelId: 1,
+    };
+    const {response} = window ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options);
+    return response === 0;
   });
   ipcMain.handle('open-project', (event) => openProjectFromDialog(requireWindow(event)));
   ipcMain.handle('open-paths', (event, paths: string[]) => openPaths(paths, requireWindow(event)));

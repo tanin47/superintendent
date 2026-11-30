@@ -110,6 +110,13 @@ describe('PostgreSQL query', () => {
         await expect($$('div[role="tab"]')).toBeElementsArrayOfSize(2)
     })
 
+    it('changes data when the user runs a write', async () => {
+        await runQuery("UPDATE employees SET salary = 130 WHERE name = 'Ann' RETURNING name, salary")
+        await expectTable({ columns: ['name', 'salary'], rows: [['Ann', '130']] })
+        const updated = await withPostgres((client) => client.query("SELECT salary FROM employees WHERE name = 'Ann'"))
+        expect(updated.rows[0].salary).toBe(130)
+    })
+
     it('shows the database error', async () => {
         await runQuery('SELECT nope FROM employees')
         await expect(queryError()).toHaveText(expect.stringContaining('column "nope" does not exist'))

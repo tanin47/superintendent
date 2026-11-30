@@ -13,7 +13,7 @@ export function loadTables({connection}: {connection: DatabaseConnection}): Prom
   return postgres.loadTables({connection})
 }
 
-export function runQuery({connection, ...params}: {connection: DatabaseConnection, sql: string, filters?: Filter[], sorts?: Sort[], offset?: number}): Promise<DatabaseQueryResult> {
+export function runQuery({connection, ...params}: {connection: DatabaseConnection, sql: string, filters?: Filter[], sorts?: Sort[], offset?: number, readOnly?: boolean}): Promise<DatabaseQueryResult> {
   if (isSqliteConnection(connection)) return sqlite.runQuery({connection, ...params})
   if (isClickhouseConnection(connection)) return clickhouse.runQuery({connection, ...params})
   if (isSnowflakeConnection(connection)) return snowflake.runQuery({connection, ...params})

@@ -388,19 +388,23 @@ function pageAt(offset: number): {page: Page, maxRows: number} {
   return {page: {limit: maxRows + 1, offset: start}, maxRows}
 }
 
-export async function runQuery({connection, sql, filters = [], sorts = [], offset = 0}: {
+export async function runQuery({connection, sql, filters = [], sorts = [], offset = 0, readOnly = true}: {
   connection: PostgresConnectionConfig
   sql: string
   filters?: Filter[]
   sorts?: Sort[]
   offset?: number
+  readOnly?: boolean
 }): Promise<DatabaseQueryResult> {
   const {page, maxRows} = pageAt(offset)
-  return execute(connection, async () => ({
-    statement: buildStatement(sql, filters, sorts, page.offset === 0 ? null : page),
-    countStatement: page.offset === 0 ? buildCountStatement(sql, filters) : null,
-    keyColumns: null,
-  }), maxRows, page.offset)
+  return execute(connection, async (client) => {
+    if (readOnly) await client.query('BEGIN READ ONLY')
+    return {
+      statement: buildStatement(sql, filters, sorts, page.offset === 0 ? null : page),
+      countStatement: page.offset === 0 ? buildCountStatement(sql, filters) : null,
+      keyColumns: null,
+    }
+  }, maxRows, page.offset)
 }
 
 export async function viewTable({connection, table, filters = [], sorts = [], offset = 0}: {

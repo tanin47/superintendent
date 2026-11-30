@@ -172,18 +172,19 @@ type RemoteSource = { kind: 'query'; sql: string } | { kind: 'table'; sql: strin
 
 const remoteSources = new Map<string, RemoteSource>();
 
-function fetchRemote(db: Database, source: RemoteSource, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> {
+// Only the user's Run button may write. Loading more rows, filtering, sorting and agents run the saved SQL again read-only.
+function fetchRemote(db: Database, source: RemoteSource, filters: Filter[], sorts: Sort[], offset: number, readOnly = true): Promise<DatabaseQueryResult> {
   const connection = $state.snapshot(db.connection!);
   const request = source.kind === 'table'
     ? window.electron.databaseViewTable(connection, source.table, filters, sorts, offset)
-    : window.electron.databaseRunQuery(connection, source.sql, filters, sorts, offset);
+    : window.electron.databaseRunQuery(connection, source.sql, filters, sorts, offset, readOnly);
   return request.catch((error: unknown) => {
     throw cleanIpcError(error);
   });
 }
 
-async function runRemote(db: Database, name: string, source: RemoteSource, filters: Filter[], sorts: Sort[], signal?: AbortSignal): Promise<QueryResult> {
-  const result = await abortable(fetchRemote(db, source, filters, sorts, 0), signal);
+async function runRemote(db: Database, name: string, source: RemoteSource, filters: Filter[], sorts: Sort[], signal?: AbortSignal, readOnly = true): Promise<QueryResult> {
+  const result = await abortable(fetchRemote(db, source, filters, sorts, 0, readOnly), signal);
   remoteSources.set(mockKey(db.name, name), source);
   return {
     name,
@@ -558,7 +559,7 @@ function saveDatabaseQuery(db: Database, name: string, sql: string, columns: Col
   }
 }
 
-export async function runDatabaseQuery(database: string, sql: string, queryName: string | null, signal?: AbortSignal): Promise<QueryResult> {
+export async function runDatabaseQuery(database: string, sql: string, queryName: string | null, signal?: AbortSignal, readOnly = true): Promise<QueryResult> {
   const db = findDatabase(database);
   if (!db) throw new Error(`Not connected to ${database}`);
 
@@ -566,7 +567,7 @@ export async function runDatabaseQuery(database: string, sql: string, queryName:
     const name = queryName ?? uniqueQueryName(db);
     let result: QueryResult;
     try {
-      result = await runRemote(db, name, { kind: 'query', sql }, [], [], signal);
+      result = await runRemote(db, name, { kind: 'query', sql }, [], [], signal, readOnly);
     } catch (error) {
       const hint = signal?.aborted ? null : crossSourceHint(sql, database);
       if (!hint) throw error;
