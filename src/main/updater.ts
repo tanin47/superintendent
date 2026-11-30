@@ -1,6 +1,6 @@
 import {app, autoUpdater, BrowserWindow, dialog, type MessageBoxOptions} from 'electron';
 
-const FEED_REPOSITORY = 'tanin47/super';
+const FEED_REPOSITORY = 'tanin47/superintendent';
 const STARTUP_DELAY = 10 * 1000;
 const CHECK_INTERVAL = 4 * 60 * 60 * 1000;
 
