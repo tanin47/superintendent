@@ -171,8 +171,12 @@ export interface ClipboardContent {
 export interface Preferences {
   importDelimiter: string | null
   exportDelimiter: string | null
-  vimMode: boolean
+  keymap: EditorKeymap
 }
+
+export const EDITOR_KEYMAPS = ['normal', 'vim', 'emacs'] as const
+
+export type EditorKeymap = typeof EDITOR_KEYMAPS[number]
 
 export const PROJECT_FILE_VERSION = 2
 

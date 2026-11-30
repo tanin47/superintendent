@@ -73,6 +73,13 @@ export const rendererConfig = (_env: unknown, args: Record<string, unknown>): Co
           ],
         },
         {
+          // @replit/codemirror-emacs registers its key bindings in calls marked /*@__PURE__*/,
+          // which minification would drop. Strip the annotations so the bindings survive.
+          test: /node_modules[\\/]@replit[\\/]codemirror-emacs[\\/].*\.js$/,
+          loader: 'esbuild-loader',
+          options: { target: 'es2022', ignoreAnnotations: true },
+        },
+        {
           test: /node_modules[\\/]svelte[\\/].*\.mjs$/,
           resolve: { fullySpecified: false },
         },
