@@ -25,7 +25,8 @@
     "make": "electron-forge make",
     "make:bindings": "npm install --no-save --force @duckdb/node-bindings-darwin-x64@2.0.0-r.1",
     "make:mas": "npm run make:bindings && SIGN=1 electron-forge make --platform=mas --arch=arm64 --targets @electron-forge/maker-dmg && SIGN=1 electron-forge make --platform=mas --arch=x64 --targets @electron-forge/maker-dmg",
-    "make:darwin": "npm run make:bindings && SIGN=1 electron-forge make --platform=darwin --arch=arm64 --targets @electron-forge/maker-dmg && SIGN=1 electron-forge make --platform=darwin --arch=x64 --targets @electron-forge/maker-dmg",
+    "make:darwin": "npm run make:bindings && SIGN=1 electron-forge make --platform=darwin --arch=arm64 --targets @electron-forge/maker-dmg,@electron-forge/maker-zip && SIGN=1 electron-forge make --platform=darwin --arch=x64 --targets @electron-forge/maker-dmg,@electron-forge/maker-zip",
+    "release:darwin": "npm run make:darwin && gh release create v$npm_package_version --draft --title v$npm_package_version --generate-notes out/make/dmg/*/*-darwin-*.dmg out/make/zip/darwin/*/*.zip",
     "make:mac": "npm run make:mas && npm run make:darwin",
     "typecheck": "tsc -p .",
     "wdio": "wdio run ./wdio.conf.ts"
