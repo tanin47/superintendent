@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import * as readline from 'node:readline';
 import type {AgentAccount, AgentChatEvent, AgentChatOptions, AgentModel, AgentStatus, AgentUsage, AgentUsageLimit} from '../common/agent';
 import {sendChatEvent, streamOutput, waitForExit, type AgentBackend} from './agentBackend';
-import {chatDirectory, childEnv, loadEnvironment, run, SYSTEM_PROMPT, type Environment} from './cliEnvironment';
+import {chatDirectory, childEnv, loadEnvironment, runCli, spawnCli, stopCli, SYSTEM_PROMPT, type Cli, type Environment} from './cliEnvironment';
 import {chatMcpServer} from './mcpServer';
 
 type Data = Record<string, unknown>;
@@ -76,7 +76,7 @@ class AppServer {
 
   static async start(args: string[], env: NodeJS.ProcessEnv, onNotification: (method: string, params: Data) => void = () => {}, onExit: (code: number | null, error: string | null) => void = () => {}): Promise<AppServer> {
     const {codex, env: baseEnv} = await codexPath();
-    const child = spawn(codex, ['app-server', ...args], {cwd: await chatDirectory(), env: {...baseEnv, ...env, NO_COLOR: '1'}, stdio: ['pipe', 'pipe', 'pipe']});
+    const child = spawnCli(codex, ['app-server', ...args], {cwd: await chatDirectory(), env: {...baseEnv, ...env, NO_COLOR: '1'}, stdio: ['pipe', 'pipe', 'pipe']});
     const server = new AppServer(child, onNotification, onExit);
     try {
       await server.request('initialize', {clientInfo: {name: 'superintendent', title: 'Superintendent', version: '1'}, capabilities: null});
@@ -114,7 +114,7 @@ class AppServer {
     this.exited = true;
     for (const pending of this.pending.values()) pending.reject(new Error('Codex was stopped.'));
     this.pending.clear();
-    this.child.kill();
+    stopCli(this.child);
   }
 
   private write(message: Data): void {
@@ -133,7 +133,7 @@ function currentEnvironment(fresh = false): Promise<Environment> {
   return environment;
 }
 
-async function codexPath(): Promise<{codex: string, env: NodeJS.ProcessEnv}> {
+async function codexPath(): Promise<{codex: Cli, env: NodeJS.ProcessEnv}> {
   const env = await currentEnvironment();
   if (env.executable === null) throw new Error('Codex CLI isn\'t installed.');
   return {codex: env.executable, env: childEnv(env)};
@@ -145,8 +145,8 @@ async function status(fresh = false): Promise<AgentStatus> {
   const env = await currentEnvironment(fresh);
   if (env.executable === null) return {supported: true, installed: false, version: null, loggedIn: false};
 
-  const version = await run(env.executable, ['--version'], childEnv(env)).then((output) => output.trim().split(' ').pop() || null, () => null);
-  const loggedIn = await run(env.executable, ['login', 'status'], childEnv(env)).then(() => true, () => false);
+  const version = await runCli(env.executable, ['--version'], childEnv(env)).then((output) => output.trim().split(' ').pop() || null, () => null);
+  const loggedIn = await runCli(env.executable, ['login', 'status'], childEnv(env)).then(() => true, () => false);
   return {supported: true, installed: version !== null, version, loggedIn};
 }
 
@@ -253,7 +253,7 @@ async function install(sender: WebContents): Promise<AgentStatus> {
 
 async function logIn(sender: WebContents): Promise<AgentStatus> {
   const {codex, env} = await codexPath();
-  const child = spawn(codex, ['login'], {env, stdio: ['ignore', 'pipe', 'pipe']});
+  const child = spawnCli(codex, ['login'], {env, stdio: ['ignore', 'pipe', 'pipe']});
   streamOutput(child, sender);
   await waitForExit(child);
   return status();

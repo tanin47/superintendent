@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import * as readline from 'node:readline';
 import type {AgentAccount, AgentChatEvent, AgentChatOptions, AgentModel, AgentStatus, AgentUsage, AgentUsageLimit} from '../common/agent';
 import {sendChatEvent, streamOutput, waitForExit, type AgentBackend} from './agentBackend';
-import {chatDirectory, childEnv, loadEnvironment, run, SYSTEM_PROMPT, type Environment} from './cliEnvironment';
+import {chatDirectory, childEnv, loadEnvironment, runCli, spawnCli, stopCli, SYSTEM_PROMPT, type Cli, type Environment} from './cliEnvironment';
 import {chatMcpServer} from './mcpServer';
 
 type Session = {process: ChildProcess | null, sessionId: string | null, options: AgentChatOptions, sender: WebContents, stderr: string};
@@ -29,7 +29,7 @@ function currentEnvironment(fresh = false): Promise<Environment> {
   return environment;
 }
 
-async function claudePath(): Promise<{claude: string, env: NodeJS.ProcessEnv}> {
+async function claudePath(): Promise<{claude: Cli, env: NodeJS.ProcessEnv}> {
   const env = await currentEnvironment();
   if (env.executable === null) throw new Error('Claude Code isn\'t installed.');
   return {claude: env.executable, env: childEnv(env)};
@@ -41,8 +41,8 @@ async function status(fresh = false): Promise<AgentStatus> {
   const env = await currentEnvironment(fresh);
   if (env.executable === null) return {supported: true, installed: false, version: null, loggedIn: false};
 
-  const version = await run(env.executable, ['--version'], childEnv(env)).then((output) => output.trim().split(' ')[0] || null, () => null);
-  const loggedIn = await run(env.executable, ['auth', 'status', '--json'], childEnv(env)).then(
+  const version = await runCli(env.executable, ['--version'], childEnv(env)).then((output) => output.trim().split(' ')[0] || null, () => null);
+  const loggedIn = await runCli(env.executable, ['auth', 'status', '--json'], childEnv(env)).then(
     (output) => JSON.parse(output).loggedIn === true,
     () => false,
   );
@@ -63,10 +63,10 @@ function toModel(data: Record<string, unknown>): AgentModel {
 
 async function controlRequest(request: Record<string, unknown>, what: string): Promise<Record<string, unknown>> {
   const {claude, env} = await claudePath();
-  const child = spawn(claude, [...STREAM_ARGS, '--tools', '', '--strict-mcp-config'], {cwd: await chatDirectory(), env, stdio: ['pipe', 'pipe', 'ignore']});
+  const child = spawnCli(claude, [...STREAM_ARGS, '--tools', '', '--strict-mcp-config'], {cwd: await chatDirectory(), env, stdio: ['pipe', 'pipe', 'ignore']});
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
-      child.kill();
+      stopCli(child);
       reject(new Error(`Claude Code took too long to ${what}.`));
     }, CONTROL_TIMEOUT_MS);
     readline.createInterface({input: child.stdout!}).on('line', (line) => {
@@ -79,7 +79,7 @@ async function controlRequest(request: Record<string, unknown>, what: string): P
       if (data.type !== 'control_response') return;
       const response = data.response as Record<string, unknown> | undefined;
       clearTimeout(timer);
-      child.kill();
+      stopCli(child);
       if (response?.subtype === 'success' && response.response) resolve(response.response as Record<string, unknown>);
       else reject(new Error(typeof response?.error === 'string' ? response.error : `Claude Code couldn't ${what}.`));
     });
@@ -116,7 +116,7 @@ async function account(): Promise<AgentAccount | null> {
   const env = await currentEnvironment();
   if (env.executable === null) return null;
   try {
-    const data = JSON.parse(await run(env.executable, ['auth', 'status', '--json'], childEnv(env)));
+    const data = JSON.parse(await runCli(env.executable, ['auth', 'status', '--json'], childEnv(env)));
     const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
     return {email: text(data.email), organization: text(data.orgName), authMethod: text(data.authMethod)};
   } catch {
@@ -162,7 +162,7 @@ async function install(sender: WebContents): Promise<AgentStatus> {
 
 async function logIn(sender: WebContents): Promise<AgentStatus> {
   const {claude, env} = await claudePath();
-  const child = spawn(claude, ['auth', 'login'], {env, stdio: ['ignore', 'pipe', 'pipe']});
+  const child = spawnCli(claude, ['auth', 'login'], {env, stdio: ['ignore', 'pipe', 'pipe']});
   streamOutput(child, sender);
   await waitForExit(child);
   return status();
@@ -192,7 +192,7 @@ async function startProcess(chatId: number, session: Session): Promise<ChildProc
     ...(fastMode ? ['--settings', JSON.stringify({fastMode: true})] : []),
     ...(session.sessionId ? ['--resume', session.sessionId] : []),
   ];
-  const child = spawn(claude, args, {cwd, env, stdio: ['pipe', 'pipe', 'pipe']});
+  const child = spawnCli(claude, args, {cwd, env, stdio: ['pipe', 'pipe', 'pipe']});
   session.stderr = '';
 
   readline.createInterface({input: child.stdout!}).on('line', (line) => {
@@ -224,7 +224,7 @@ async function startProcess(chatId: number, session: Session): Promise<ChildProc
 function stopProcess(session: Session): void {
   const child = session.process;
   session.process = null;
-  child?.kill();
+  if (child) stopCli(child);
 }
 
 async function send(sender: WebContents, chatId: number, text: string, options: AgentChatOptions): Promise<void> {

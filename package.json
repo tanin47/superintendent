@@ -89,6 +89,5 @@
     "typescript": "7.0.2"
   },
   "dependencies": {
-    "electron-squirrel-startup": "1.0.1"
   }
 }

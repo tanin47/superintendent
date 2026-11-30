@@ -1,14 +1,34 @@
 import {app} from 'electron';
-import {execFile} from 'node:child_process';
+import {execFile, spawn, type ChildProcess, type SpawnOptions} from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
-export type Environment = {executable: string | null, path: string};
+export type Cli = {file: string, args: string[]};
+
+export type Environment = {executable: Cli | null, path: string};
 
 export function run(file: string, args: string[], env: NodeJS.ProcessEnv = process.env): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(file, args, {timeout: 15000, env}, (error, stdout) => (error ? reject(error) : resolve(stdout)));
+    execFile(file, args, {timeout: 15000, env, windowsHide: true}, (error, stdout) => (error ? reject(error) : resolve(stdout)));
   });
+}
+
+export function runCli(cli: Cli, args: string[], env: NodeJS.ProcessEnv): Promise<string> {
+  return run(cli.file, [...cli.args, ...args], env);
+}
+
+export function spawnCli(cli: Cli, args: string[], options: SpawnOptions): ChildProcess {
+  return spawn(cli.file, [...cli.args, ...args], {...options, windowsHide: true});
+}
+
+// A CLI started through node, like an npm shim, runs the real program as a child of its own, and killing only node
+// would leave that program running on Windows.
+export function stopCli(child: ChildProcess): void {
+  if (process.platform === 'win32' && child.pid !== undefined && child.exitCode === null) {
+    spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], {windowsHide: true});
+  } else {
+    child.kill();
+  }
 }
 
 async function isFile(candidate: string): Promise<boolean> {
@@ -46,13 +66,36 @@ async function findExecutable(searchPath: string, names: string[], extraFolders:
   return null;
 }
 
+const NODE_SCRIPT = /\.[cm]?js$/i;
+
+async function nodeCli(script: string, searchPath: string, nextToScript: string): Promise<Cli | null> {
+  const bundled = path.join(nextToScript, 'node.exe');
+  const node = (await isFile(bundled)) ? bundled : await findExecutable(searchPath, ['node.exe'], []);
+  return node === null ? null : {file: node, args: [script]};
+}
+
+// Windows can't start a .cmd without cmd.exe, whose quoting would mangle arguments like JSON. An npm shim only runs
+// "%dp0%\<package script>" with node, so the script is run with node directly instead.
+async function windowsCli(executable: string, searchPath: string): Promise<Cli | null> {
+  const folder = path.dirname(executable);
+  if (NODE_SCRIPT.test(executable)) return nodeCli(executable, searchPath, folder);
+  if (!/\.cmd$/i.test(executable)) return {file: executable, args: []};
+  const shim = await fs.readFile(executable, 'utf8').catch(() => '');
+  const target = [...shim.matchAll(/"%dp0%\\([^"]+)"/gi)].map((match) => match[1]).filter((file) => !/(^|\\)node\.exe$/i.test(file)).pop();
+  if (target === undefined) return null;
+  const resolved = path.join(folder, target);
+  if (NODE_SCRIPT.test(resolved)) return nodeCli(resolved, searchPath, folder);
+  return /\.exe$/i.test(resolved) ? {file: resolved, args: []} : null;
+}
+
 export async function loadEnvironment(options: {e2eSwitch: string, names: string[], extraFolders: string[], fresh: boolean}): Promise<Environment> {
   const searchPath = await loginShellPath(options.fresh);
   const e2ePath = app.commandLine.getSwitchValue(options.e2eSwitch);
-  const executable = e2ePath
+  const found = e2ePath
     ? ((await isFile(e2ePath)) ? e2ePath : null)
     : await findExecutable(searchPath, process.platform === 'win32' ? options.names.flatMap((name) => [`${name}.exe`, `${name}.cmd`]) : options.names, options.extraFolders);
-  const folders = [executable ? path.dirname(executable) : null, ...searchPath.split(path.delimiter)].filter((folder) => folder);
+  const executable = found === null ? null : process.platform === 'win32' ? await windowsCli(found, searchPath) : {file: found, args: []};
+  const folders = [found ? path.dirname(found) : null, ...searchPath.split(path.delimiter)].filter((folder) => folder);
   return {executable, path: [...new Set(folders)].join(path.delimiter)};
 }
 
