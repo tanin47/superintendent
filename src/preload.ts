@@ -20,14 +20,15 @@ const electron = {
   getPreloadPath: (): string => ipcRenderer.sendSync('get-preload-path'),
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   importCsv: (options: CsvImportOptions): Promise<QueryResult> => ipcRenderer.invoke('import-csv', options),
+  confirmAgentImport: (path: string): Promise<boolean> => ipcRenderer.invoke('confirm-agent-import', path),
   deleteTable: (name: string): Promise<void> => ipcRenderer.invoke('delete-table', name),
   renameTable: (from: string, to: string): Promise<void> => ipcRenderer.invoke('rename-table', from, to),
   updateCell: (table: string, column: string, rowId: QueryRowId, value: string | null): Promise<QueryRow> =>
     ipcRenderer.invoke('update-cell', table, column, rowId, value),
   insertRow: (table: string, values: InsertValues): Promise<QueryRow> => ipcRenderer.invoke('insert-row', table, values),
   deleteRow: (table: string, rowId: QueryRowId): Promise<void> => ipcRenderer.invoke('delete-row', table, rowId),
-  runQuery: (sql: string, replaceTableName: string | null): Promise<QueryResult> =>
-    ipcRenderer.invoke('run-query', sql, replaceTableName),
+  runQuery: (sql: string, replaceTableName: string | null, fromAgent: boolean): Promise<QueryResult> =>
+    ipcRenderer.invoke('run-query', sql, replaceTableName, fromAgent),
   queryTable: (table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]): Promise<QueryResult> =>
     ipcRenderer.invoke('query-table', table, type, filters, sorts),
   loadMore: (table: string, filters: Filter[], sorts: Sort[], offset: number): Promise<QueryRow[]> =>
@@ -42,8 +43,8 @@ const electron = {
   },
   databaseLoadTables: (connection: DatabaseConnection): Promise<DatabaseTableInfo[]> =>
     ipcRenderer.invoke('database-load-tables', connection),
-  databaseRunQuery: (connection: DatabaseConnection, sql: string, filters: Filter[], sorts: Sort[], offset: number): Promise<DatabaseQueryResult> =>
-    ipcRenderer.invoke('database-run-query', connection, sql, filters, sorts, offset),
+  databaseRunQuery: (connection: DatabaseConnection, sql: string, filters: Filter[], sorts: Sort[], offset: number, readOnly: boolean): Promise<DatabaseQueryResult> =>
+    ipcRenderer.invoke('database-run-query', connection, sql, filters, sorts, offset, readOnly),
   databaseUpdateCell: (connection: DatabaseConnection, table: TableRef, column: string, rowId: QueryRowId, value: string | null): Promise<QueryRow> =>
     ipcRenderer.invoke('database-update-cell', connection, table, column, rowId, value),
   databaseInsertRow: (connection: DatabaseConnection, table: TableRef, values: InsertValues): Promise<QueryRow> =>

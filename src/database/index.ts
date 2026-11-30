@@ -4,6 +4,7 @@ import {CSV_DELIMITERS, type CsvImportOptions} from "../common/csv";
 import {redactSecrets} from "../common/redact";
 import * as fs from "node:fs";
 import {Parser} from "csv-parse";
+import {checkAgentQuery} from "./agentQuery";
 import {getRandomName} from "./randomName";
 import {ClipboardContent, ColumnType, CopySelection, CsvExportResult, CsvExportSource, Filter, FilterOp, InsertValues, DatabaseConnection, DatabaseSource, QueryColumn, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, PROJECT_FILE_VERSION, ProjectManifest} from "../common/types";
 import * as path from "node:path";
@@ -333,10 +334,11 @@ async function deleteRow({table, rowId}: {table: string, rowId: QueryRowId}): Pr
   return null
 }
 
-async function runQuery({sql, replaceTableName}: {sql: string, replaceTableName: string | null}): Promise<QueryResult> {
+async function runQuery({sql, replaceTableName, fromAgent = false}: {sql: string, replaceTableName: string | null, fromAgent?: boolean}): Promise<QueryResult> {
+  const statement = sql.trim().replace(/;+$/, '')
+  if (fromAgent) await checkAgentQuery(connection!, statement)
   const tableName = replaceTableName ?? await getUniqueTableName(getRandomName())
   const create = replaceTableName !== null ? 'CREATE OR REPLACE TABLE' : 'CREATE TABLE'
-  const statement = sql.trim().replace(/;+$/, '')
   await connection!.run(`${create} ${quoteIdentifier(tableName)} AS ${statement}`)
   await dropSuperIdColumns(tableName)
   return await queryAllFromTable(tableName, 'query', [], [])

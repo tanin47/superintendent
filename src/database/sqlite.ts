@@ -58,7 +58,7 @@ export function loadTables(params: {connection: SqliteConnectionConfig}): Promis
   return call('loadTables', params)
 }
 
-export function runQuery(params: {connection: SqliteConnectionConfig, sql: string, filters?: Filter[], sorts?: Sort[], offset?: number}): Promise<DatabaseQueryResult> {
+export function runQuery(params: {connection: SqliteConnectionConfig, sql: string, filters?: Filter[], sorts?: Sort[], offset?: number, readOnly?: boolean}): Promise<DatabaseQueryResult> {
   return call('runQuery', params)
 }
 

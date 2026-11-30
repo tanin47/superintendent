@@ -312,15 +312,16 @@ function loadTables({connection}: {connection: SqliteConnectionConfig}): Databas
   )
 }
 
-function runQuery({connection, sql, filters = [], sorts = [], offset = 0}: {
+function runQuery({connection, sql, filters = [], sorts = [], offset = 0, readOnly = true}: {
   connection: SqliteConnectionConfig
   sql: string
   filters?: Filter[]
   sorts?: Sort[]
   offset?: number
+  readOnly?: boolean
 }): DatabaseQueryResult {
   const {page, maxRows} = pageAt(offset)
-  return withDatabase(connection, false, (db) => readPage(
+  return withDatabase(connection, readOnly, (db) => readPage(
     db,
     buildStatement(db, sql, filters, sorts, page.offset === 0 ? null : page),
     () => page.offset === 0 ? buildCountStatement(db, sql, filters) : null,

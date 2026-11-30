@@ -71,7 +71,7 @@ export const MCP_TOOLS = [
   ),
   tool(
     'import_csv',
-    'Import a CSV file on this computer into the Workspace as a table, and open it in a result tab.',
+    'Import a CSV file on this computer into the Workspace as a table, and open it in a result tab. The user is asked to allow each import.',
     {
       path: {type: 'string', description: 'The absolute path of the CSV file.'},
       delimiter: {type: 'string', description: 'The column delimiter. Defaults to a comma.'},
@@ -129,7 +129,9 @@ export const MCP_TOOLS = [
     'run_query',
     'Run a SQL query the same way the Run button does, and save it as a query. It runs in a query tab the user can see, and its result opens in a result tab. ' +
       'In the Workspace, it is saved as a query table. Workspace queries use DuckDB SQL and can select from Workspace tables and query tables by name. ' +
+      'A Workspace query must be one SELECT. It can\'t read files or URLs, and its only table functions are range, generate_series, unnest, json_each and json_tree. ' +
       'Database queries use that database\'s own SQL dialect and can only select from its tables, not from its saved queries or the Workspace. ' +
+      'Database queries run read-only, so they can\'t change data or tables. To change data, open a query tab with the SQL using open_query_tab and ask the user to review and run it. ' +
       `Returns the query's name, its columns, up to max_rows rows and the total row count when it's known.`,
     {
       sql: {type: 'string', description: 'One SQL statement.'},
@@ -160,7 +162,8 @@ export const MCP_TOOLS = [
   ),
   tool(
     'open_query_tab',
-    'Open a saved query in a query tab, or open a new query tab with the given SQL without running it.',
+    'Open a saved query in a query tab, or open a new query tab with the given SQL without running it. ' +
+      'Use it for SQL that changes data, such as UPDATE, INSERT or DELETE, so the user can review it and press Run.',
     {
       name: {type: 'string', description: 'The saved query to open. Omit it to open a new query tab.'},
       database: DATABASE_ARG,

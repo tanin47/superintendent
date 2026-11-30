@@ -358,8 +358,9 @@ function buildLimitClause(page: Page | null): string {
   return page === null ? '' : ` LIMIT ${page.limit} OFFSET ${page.offset}`
 }
 
-function buildStatement(sql: string, filters: Filter[], sorts: Sort[], page: Page | null = null): Statement {
-  if (filters.length === 0 && sorts.length === 0 && page === null) return {text: stripTrailingSemicolon(sql), bindings: []}
+// Snowflake has no read-only mode, but it only allows a query inside a subquery, so wrapping the SQL rejects writes and DDL.
+function buildStatement(sql: string, filters: Filter[], sorts: Sort[], page: Page | null = null, readOnly = true): Statement {
+  if (!readOnly && filters.length === 0 && sorts.length === 0 && page === null) return {text: stripTrailingSemicolon(sql), bindings: []}
   const bindings: string[] = []
   const where = buildWhereClause(filters, 'q', bindings)
   // The newlines keep a trailing line comment in the user's SQL from swallowing the closing parenthesis.
@@ -455,16 +456,17 @@ export async function loadTables({connection}: {connection: SnowflakeConnectionC
   return [...tables.values()]
 }
 
-export async function runQuery({connection, sql, filters = [], sorts = [], offset = 0}: {
+export async function runQuery({connection, sql, filters = [], sorts = [], offset = 0, readOnly = true}: {
   connection: SnowflakeConnectionConfig
   sql: string
   filters?: Filter[]
   sorts?: Sort[]
   offset?: number
+  readOnly?: boolean
 }): Promise<DatabaseQueryResult> {
   const {page, maxRows} = pageAt(offset)
   if (page.offset === 0 && filters.length === 0 && sorts.length === 0) {
-    return execute(connection, buildStatement(sql, [], []), 'result', maxRows, 0)
+    return execute(connection, buildStatement(sql, [], [], null, readOnly), 'result', maxRows, 0)
   }
   return execute(
     connection,

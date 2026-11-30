@@ -120,6 +120,7 @@ async function importCsv(args: Args): Promise<unknown> {
   const path = requiredString(args, 'path');
   const replacing = optionalString(args, 'replace_table');
   if (replacing !== null) requireWorkspaceTable(replacing);
+  if (!(await window.electron.confirmAgentImport(path))) throw new Error('The user didn\'t allow importing this file.');
   let result: QueryResult;
   try {
     result = await window.electron.importCsv({
@@ -247,7 +248,12 @@ async function runQuery(args: Args): Promise<unknown> {
     ?? topTabs.add('query', name ?? 'New query', { sql, database, queryName: name ?? undefined }, activate);
   tab.sql = sql;
   topTabs.activate(tab.id, activate);
-  return describeResult(await runTabQuery(tab, sql, activate), limit);
+  try {
+    return describeResult(await runTabQuery(tab, sql, activate, tab.queryName, true), limit);
+  } catch (error) {
+    if (database === null) throw error;
+    throw new Error(`${error instanceof Error ? error.message : String(error)}\n\nQueries from AI agents run read-only, so they can't change data. To change data, open a query tab with the SQL using open_query_tab and ask the user to review and run it.`);
+  }
 }
 
 function describeTab(store: TabStore, tab: Tab, position: number): unknown {

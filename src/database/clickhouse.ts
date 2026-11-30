@@ -22,7 +22,7 @@ const SETTINGS: Record<string, string> = {
   http_write_exception_in_output_format: '0',
 }
 
-type Statement = {text: string, params: Record<string, string>}
+type Statement = {text: string, params: Record<string, string>, readOnly?: boolean}
 type Page = {limit: number, offset: number}
 type Column = {name: string, type: string}
 type ResultStream = {columns: Column[], rows: AsyncGenerator<unknown[]>, close: () => void}
@@ -106,6 +106,8 @@ async function open(connection: ClickhouseConnectionConfig, statement: Statement
     const url = new URL(baseUrl(connection))
     if (connection.database !== '') url.searchParams.set('database', connection.database)
     for (const [key, value] of Object.entries(SETTINGS)) url.searchParams.set(key, value)
+    // readonly=2 allows reading and changing settings, but not writing or changing readonly itself.
+    if (statement.readOnly) url.searchParams.set('readonly', '2')
     for (const [key, value] of Object.entries(statement.params)) url.searchParams.set(`param_${key}`, value)
 
     const response = await fetch(url, {
@@ -377,19 +379,21 @@ export async function loadTables({connection}: {connection: ClickhouseConnection
   return [...tables.values()]
 }
 
-export async function runQuery({connection, sql, filters = [], sorts = [], offset = 0}: {
+export async function runQuery({connection, sql, filters = [], sorts = [], offset = 0, readOnly = true}: {
   connection: ClickhouseConnectionConfig
   sql: string
   filters?: Filter[]
   sorts?: Sort[]
   offset?: number
+  readOnly?: boolean
 }): Promise<DatabaseQueryResult> {
   const {page, maxRows} = pageAt(offset)
   const types = await describeQuery(connection, sql, filters)
+  const count = page.offset === 0 ? buildCountStatement(sql, types, filters) : null
   return execute(
     connection,
-    buildStatement(sql, types, filters, sorts, page.offset === 0 ? null : page),
-    page.offset === 0 ? buildCountStatement(sql, types, filters) : null,
+    {...buildStatement(sql, types, filters, sorts, page.offset === 0 ? null : page), readOnly},
+    count && {...count, readOnly},
     maxRows,
     page.offset,
   )
@@ -437,7 +441,7 @@ export async function streamRows({connection, source, filters, sorts, page = nul
 }): Promise<void> {
   const statement = source.kind === 'table'
     ? buildTableStatement(source.table, await loadTableInfo(connection, source.table), filters, sorts, page)
-    : buildStatement(source.sql, await describeQuery(connection, source.sql, filters), filters, sorts, page)
+    : {...buildStatement(source.sql, await describeQuery(connection, source.sql, filters), filters, sorts, page), readOnly: true}
   await withResult(connection, statement, async ({columns, rows}) => {
     const types = columns.map((column) => toColumnType(column.type))
     await onColumns(columns.map((column, index) => ({name: column.name, tpe: types[index]})))
