@@ -58,6 +58,7 @@ const config: ForgeConfig = {
     buildVersion: process.env.BUILD_NUMBER,
     extendInfo: {
       ElectronTeamID: 'S6482XAL5E',
+      ITSAppUsesNonExemptEncryption: false,
       CFBundleDocumentTypes: [
         {
           CFBundleTypeName: 'Superintendent Workspace',
