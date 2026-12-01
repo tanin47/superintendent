@@ -29,3 +29,7 @@ export function mcpFile(cid: string = process.env.WDIO_WORKER_ID!): string {
 export function mcpPort(cid: string = process.env.WDIO_WORKER_ID!): number {
     return 27873 + Number(cid.split('-').pop())
 }
+
+export function userDataDir(cid: string = process.env.WDIO_WORKER_ID!): string {
+    return path.resolve('.wdio/user-data', cid)
+}

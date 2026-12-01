@@ -1,7 +1,7 @@
 /// <reference types="@wdio/electron-service" />
 import fs from 'node:fs'
 import path from 'node:path'
-import { exportDir, FAKE_CLAUDE, FAKE_CODEX, machineFile, mcpFile, mcpPort, preferencesFile, projectFile } from './test/paths'
+import { exportDir, FAKE_CLAUDE, FAKE_CODEX, machineFile, mcpFile, mcpPort, preferencesFile, projectFile, userDataDir } from './test/paths'
 
 export const config: WebdriverIO.Config = {
     //
@@ -193,9 +193,13 @@ export const config: WebdriverIO.Config = {
         fs.mkdirSync(path.dirname(projectFile(cid)), { recursive: true })
         fs.rmSync(preferencesFile(cid), { force: true })
         fs.rmSync(mcpFile(cid), { force: true })
+        // safeStorage keeps its key in the profile on Windows, and chromedriver gives every session a new temporary
+        // profile, so a restarted app couldn't decrypt the passwords it saved. Each worker keeps one profile instead,
+        // which works because restartApp() stops the old app before starting the new one.
+        fs.rmSync(userDataDir(cid), { recursive: true, force: true })
         const options = (caps as WebdriverIO.Capabilities)['goog:chromeOptions']!
         options.args = [
-            ...(options.args ?? []).filter((arg) => !['--e2e-machine-file=', '--e2e-project-file=', '--e2e-preferences-file=', '--e2e-export-dir=', '--e2e-mcp-file=', '--e2e-mcp-port=', '--e2e-claude-path=', '--e2e-codex-path=', '--e2e-allow-agent-imports'].some((prefix) => arg.startsWith(prefix))),
+            ...(options.args ?? []).filter((arg) => !['--e2e-machine-file=', '--e2e-project-file=', '--e2e-preferences-file=', '--e2e-export-dir=', '--e2e-mcp-file=', '--e2e-mcp-port=', '--e2e-claude-path=', '--e2e-codex-path=', '--e2e-allow-agent-imports', '--user-data-dir='].some((prefix) => arg.startsWith(prefix))),
             `--e2e-machine-file=${machineFile(cid)}`,
             `--e2e-project-file=${projectFile(cid)}`,
             `--e2e-preferences-file=${preferencesFile(cid)}`,
@@ -205,6 +209,7 @@ export const config: WebdriverIO.Config = {
             `--e2e-claude-path=${FAKE_CLAUDE}`,
             `--e2e-codex-path=${FAKE_CODEX}`,
             '--e2e-allow-agent-imports',
+            `--user-data-dir=${userDataDir(cid)}`,
         ]
     },
     /**

@@ -87,7 +87,7 @@ describe('Multiple windows', () => {
         await switchToNewWindow([first])
         await expect(projectName()).toHaveText('OTHER')
 
-        await browser.reloadSession()
+        await restartApp()
         await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 2, { timeoutMsg: 'The projects never reopened' })
         await browser.waitUntil(async () => (await windowTitles()).join() === 'OTHER,TEST', { timeoutMsg: 'The windows never loaded their projects' })
     })

@@ -49,7 +49,7 @@ describe('Project databases', () => {
         await addPostgres(DATABASE)
         await saveProject()
 
-        await browser.reloadSession()
+        await restartApp()
 
         await expect(projectName()).toHaveText('TEST')
         await expect(projectDirty()).not.toBeExisting()
@@ -67,7 +67,7 @@ describe('Project databases', () => {
         await expect(projectDirty()).toBeDisplayed()
         await saveProject()
 
-        await browser.reloadSession()
+        await restartApp()
         await expect(projectName()).toHaveText('TEST')
         await expect($('button[title="Add database"]')).toBeDisplayed()
         await expect(databaseItem(DATABASE)).not.toBeExisting()

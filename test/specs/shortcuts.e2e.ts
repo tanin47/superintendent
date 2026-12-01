@@ -1,6 +1,6 @@
 import { $, browser, expect } from '@wdio/globals'
 import { Key } from 'webdriverio'
-import { expectTable, importCsv, nameQuery, queryTab } from '../pageobjects/workspace.ts'
+import { expectTable, importCsv, nameQuery, queryTab, restartApp } from '../pageobjects/workspace.ts'
 
 const MOD = process.platform === 'darwin' ? Key.Command : Key.Ctrl
 
@@ -10,7 +10,7 @@ function editor() {
 
 describe('Shortcuts', () => {
     afterEach(async () => {
-        await browser.reloadSession()
+        await restartApp()
     })
 
     it('runs and formats the query from the keyboard', async () => {

@@ -1,8 +1,9 @@
-import { $, browser, expect } from '@wdio/globals'
+import { $, expect } from '@wdio/globals'
+import { restartApp } from '../pageobjects/workspace.ts'
 
 describe('Sidebar', () => {
     beforeEach(async () => {
-        await browser.reloadSession()
+        await restartApp()
     })
 
     it('hides and shows the sidebar at the same width', async () => {

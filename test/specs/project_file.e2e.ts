@@ -43,7 +43,7 @@ describe('Project file', () => {
     })
 
     it('reopens the last project with its tables and queries when the app opens', async () => {
-        await browser.reloadSession()
+        await restartApp()
         await expect(projectName()).toHaveText('TEST')
         await expect(projectDirty()).not.toBeExisting()
 

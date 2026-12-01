@@ -1,4 +1,5 @@
 import { $, $$, browser, expect } from '@wdio/globals'
+import { restartApp } from '../pageobjects/workspace.ts'
 
 function chat() {
     return $('[data-testid="claude-panel"]')
@@ -22,7 +23,7 @@ function assistantMessages() {
 
 describe('Codex chat', () => {
     beforeEach(async () => {
-        await browser.reloadSession()
+        await restartApp()
     })
 
     it('streams the reply and keeps the conversation going', async () => {
