@@ -4,7 +4,7 @@ import path from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { machineFile, mcpPort, projectFile } from '../paths.ts'
-import { clickOpenProject, dropFiles, importCsv, projectDirty, projectName, restartFresh, saveProject, switchToNewWindow, workspaceItem } from '../pageobjects/workspace.ts'
+import { clickOpenProject, dropFiles, importCsv, projectDirty, projectName, restartApp, restartFresh, saveProject, switchToNewWindow, workspaceItem } from '../pageobjects/workspace.ts'
 
 const OTHER_PROJECT = path.join(path.dirname(projectFile()), 'other.super')
 
@@ -35,8 +35,7 @@ async function windowTitles(): Promise<string[]> {
 describe('Multiple windows', () => {
     beforeEach(async () => {
         await saveTestProject()
-        fs.rmSync(machineFile(), { force: true })
-        await browser.reloadSession()
+        await restartApp(() => fs.rmSync(machineFile(), { force: true }))
         await expect(projectName()).toHaveText('UNTITLED')
     })
 
@@ -134,8 +133,7 @@ describe('MCP server with multiple windows', () => {
 
     beforeAll(async () => {
         await saveTestProject()
-        fs.rmSync(machineFile(), { force: true })
-        await browser.reloadSession()
+        await restartApp(() => fs.rmSync(machineFile(), { force: true }))
         await importCsv('unicode.csv')
         const token = await setMcpEnabled(true)
         client = new Client({ name: 'e2e', version: '1.0.0' })

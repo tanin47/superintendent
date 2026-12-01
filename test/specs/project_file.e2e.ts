@@ -2,7 +2,7 @@ import { $, browser, expect } from '@wdio/globals'
 import fs from 'node:fs'
 import path from 'node:path'
 import { machineFile, projectFile } from '../paths.ts'
-import { activeTopTab, cancelDialog, clickOpenProject, closeWindow, dialogDelimiter, dropFiles, expectTable, exportCsv, openExportDialog, openImportDialog, importCsv, projectDirty, projectName, queryTab, restartFresh, runQuery, saveProject, switchToNewWindow, workspaceItem } from '../pageobjects/workspace.ts'
+import { activeTopTab, cancelDialog, clickOpenProject, closeWindow, dialogDelimiter, dropFiles, expectTable, exportCsv, openExportDialog, openImportDialog, importCsv, projectDirty, projectName, queryTab, restartApp, restartFresh, runQuery, saveProject, switchToNewWindow, workspaceItem } from '../pageobjects/workspace.ts'
 
 const TABLE_COLUMNS = ['firstname', 'last_quote_name', 'email']
 const HAR = ['Har', 'Wat', 'Har"quote"someone@yopmail.com']
@@ -13,8 +13,7 @@ const QUERY_ROWS = [['Har', '29'], ['Joy', '19']]
 
 // Starts the app without reopening the last project, which stays on disk to be opened again.
 async function restartWithoutLastProject(): Promise<void> {
-    fs.rmSync(machineFile(), { force: true })
-    await browser.reloadSession()
+    await restartApp(() => fs.rmSync(machineFile(), { force: true }))
 }
 
 describe('Project file', () => {
@@ -141,10 +140,11 @@ describe('Reopening a project that fails to load', () => {
     })
 
     it('opens an empty project instead', async () => {
-        fs.mkdirSync(path.dirname(projectFile()), { recursive: true })
-        fs.writeFileSync(projectFile(), 'not a project')
-        fs.writeFileSync(machineFile(), JSON.stringify({ version: 1, openProjects: [projectFile()], databases: {} }))
-        await browser.reloadSession()
+        await restartApp(() => {
+            fs.mkdirSync(path.dirname(projectFile()), { recursive: true })
+            fs.writeFileSync(projectFile(), 'not a project')
+            fs.writeFileSync(machineFile(), JSON.stringify({ version: 1, openProjects: [projectFile()], databases: {} }))
+        })
 
         await expect(projectName()).toHaveText('UNTITLED')
         await expect(projectDirty()).not.toBeExisting()

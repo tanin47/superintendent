@@ -275,8 +275,13 @@ export const config: WebdriverIO.Config = {
      * @param {boolean} result.passed    true if test has passed, otherwise false
      * @param {object}  result.retries   information about spec related retries, e.g. `{ attempts: 0, limit: 0 }`
      */
-    // afterTest: function(test, context, { error, result, duration, passed, retries }) {
-    // },
+    afterTest: async function (test, _context, { passed }) {
+        if (passed) return
+        const name = (test.fullName || `${test.parent} ${test.title}`).replace(/[^a-zA-Z0-9]+/g, '_').slice(0, 150)
+        const dir = path.resolve('.wdio/screenshots', process.env.WDIO_WORKER_ID ?? 'worker')
+        fs.mkdirSync(dir, { recursive: true })
+        await browser.saveScreenshot(path.join(dir, `${name}.png`)).catch(() => {})
+    },
 
 
     /**

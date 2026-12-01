@@ -1,8 +1,8 @@
-import { $, browser, expect } from '@wdio/globals'
+import { $, expect } from '@wdio/globals'
 import fs from 'node:fs'
 import path from 'node:path'
 import { CSV_DIR, machineFile, projectFile } from '../paths.ts'
-import { dropFiles, expectTable, importCsv, projectDirty, projectName, restartFresh, saveProject, workspaceItem } from '../pageobjects/workspace.ts'
+import { dropFiles, expectTable, importCsv, projectDirty, projectName, restartApp, restartFresh, saveProject, workspaceItem } from '../pageobjects/workspace.ts'
 
 const NORMAL = { columns: ['firstname', 'last_quote_name', 'email'], rows: [['Har', 'Wat', 'Har"quote"someone@yopmail.com'], ['Joy', 'something,another', 'another@yopmail.com']] }
 
@@ -21,8 +21,7 @@ async function savedProjectCopy(): Promise<string> {
     await saveProject()
     const copy = path.join(path.dirname(projectFile()), 'dropped.super')
     fs.copyFileSync(projectFile(), copy)
-    fs.rmSync(machineFile(), { force: true })
-    await browser.reloadSession()
+    await restartApp(() => fs.rmSync(machineFile(), { force: true }))
     return copy
 }
 

@@ -1,4 +1,4 @@
-import { $, expect } from '@wdio/globals'
+import { $, browser, expect } from '@wdio/globals'
 import pg from 'pg'
 import { queryTab } from './workspace.ts'
 
@@ -60,7 +60,10 @@ export async function editConnection(name: string): Promise<void> {
 
 export async function openDatabaseTable(database: string, table: string): Promise<void> {
     const details = databaseItem(database).parentElement()
-    await expect(databaseItem(database)).toHaveAttribute('data-loaded', 'true')
+    await browser.waitUntil(async () => (await databaseItem(database).getAttribute('data-loaded').catch(() => null)) === 'true').catch(async () => {
+        const tip = await databaseItem(database).$('[data-testid="database-error"]').getAttribute('data-tip').catch(() => null)
+        throw new Error(`${database} didn't finish loading.${tip === null ? '' : ` It shows this error: ${tip}`}`)
+    })
     if (!(await details.getProperty('open'))) await databaseItem(database).click()
     await details.$(`div[title="${table}"]`).click()
 }

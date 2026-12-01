@@ -92,6 +92,14 @@ jobs:
           path: .wdio/junit
           if-no-files-found: ignore
 
+      - name: Upload screenshots of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots-mac-${{ matrix.shard }}
+          path: .wdio/screenshots
+          if-no-files-found: ignore
+
       - name: Upload server logs
         if: failure()
         uses: actions/upload-artifact@v7

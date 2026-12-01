@@ -168,6 +168,14 @@ jobs:
           path: .wdio/junit
           if-no-files-found: ignore
 
+      - name: Upload screenshots of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots-windows-${{ matrix.shard }}
+          path: .wdio/screenshots
+          if-no-files-found: ignore
+
   report:
     needs: test
     if: ${{ !cancelled() }}
