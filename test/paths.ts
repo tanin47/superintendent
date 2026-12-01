@@ -31,5 +31,5 @@ export function mcpPort(cid: string = process.env.WDIO_WORKER_ID!): number {
 }
 
 export function userDataDir(cid: string = process.env.WDIO_WORKER_ID!): string {
-    return path.resolve('.wdio/user-data', cid)
+    return path.resolve('.wdio/user-data', cid, 'profile')
 }

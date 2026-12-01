@@ -2,7 +2,8 @@ import { $, $$, browser, expect } from '@wdio/globals'
 import { Key } from 'webdriverio'
 import path from 'node:path'
 import fs from 'node:fs'
-import { CSV_DIR, exportDir, machineFile, projectFile } from '../paths.ts'
+import { spawnSync } from 'node:child_process'
+import { CSV_DIR, exportDir, machineFile, projectFile, userDataDir } from '../paths.ts'
 
 export type ImportOptions = { delimiter?: string; withHeader?: boolean }
 export type Table = { columns: string[]; rows: (string | null)[][] }
@@ -224,9 +225,15 @@ export async function clickOpenProject(): Promise<void> {
 }
 
 // Starts the app as if on a new computer: no last project and no saved passwords.
-// The app writes its machine file in the background, so a file changed while it runs can be overwritten. End the
-// session first, which stops the app, then change the files and start it again.
+// The app writes its machine file in the background, so a file changed while it runs can be overwritten. Stop the
+// app first, then change the files and start it again. With a fixed profile, chromedriver on macOS closes the app
+// gracefully instead of killing it, and a window with unsaved changes blocks that, so kill it by its profile.
 export async function restartApp(change: () => void = () => {}): Promise<void> {
+    if (process.platform !== 'win32') {
+        const pattern = `--user-data-dir=${userDataDir()}`
+        spawnSync('pkill', ['-KILL', '-f', '--', pattern])
+        await browser.waitUntil(() => spawnSync('pgrep', ['-f', '--', pattern]).status !== 0, { timeout: 10000, timeoutMsg: 'The app never exited' })
+    }
     await browser.deleteSession({ shutdownDriver: false }).catch(() => {})
     change()
     await browser.reloadSession()
