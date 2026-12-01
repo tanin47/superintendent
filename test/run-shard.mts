@@ -55,5 +55,5 @@ const mine = shards[shard - 1].specs
 if (mine.length === 0) process.exit(0)
 
 const wdio = path.resolve('node_modules/@wdio/cli/bin/wdio.js')
-const result = spawnSync(process.execPath, [wdio, 'run', './wdio.conf.ts', ...mine.flatMap((spec) => ['--spec', spec])], { stdio: 'inherit' })
+const result = spawnSync(process.execPath, [wdio, 'run', './wdio.conf.ts', '--maxInstances', '1', ...mine.flatMap((spec) => ['--spec', spec])], { stdio: 'inherit' })
 process.exit(result.status ?? 1)
