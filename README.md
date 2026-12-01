@@ -1,44 +1,53 @@
 Superintendent
 ===============
 
+Your SQL workspace for CSVs and databases.
 
-How to develop
-----------------
+Open the app, import your CSV, and write your SQL. No scripts, no CSV cleanup, no terminal. Everything runs on your machine.
 
-1. Run `./setup/setup_db.sh` to set up the dev and test database. 
-  - Modify the command to use the right user with `-U` if needed. 
-2. Run `npm install`
-3. Run `npm start` to start the app in the dev mode where the frontend is hot-reloaded. The backend isn't tho.
-4. Run `npm run wdio` to run the app tests
+[Website](https://v2.superintendent.app) · [Download](https://github.com/tanin47/superintendent/releases/latest)
 
+Features
+--------
 
-How to build the Mac app
-------------------------
+- **Join data across sources**: Pull CSVs and query results from databases like PostgreSQL, ClickHouse, and Snowflake into one workspace and join them with plain SQL. No ETL, no staging tables.
+- **Clean CSVs on import**: Messy column names are cleaned up, duplicate column names are made unique, and data types are detected automatically.
+- **Inspect and edit every row**: Scroll through millions of rows, spot bad values, and fix them right in the grid.
+- **Save your workspace**: Keep your validation queries and rerun them after a migration or a backfill.
+- **Your data stays on your machine**: Queries run locally. Nothing is uploaded, and there's no account.
 
-The app is signed with the Developer ID certificate of Tanin Na Nakorn (S6482XAL5E) and notarized by Apple.
+Get started
+-----------
 
-One-time setup:
+1. Download the app from the [releases page](https://github.com/tanin47/superintendent/releases/latest), install it, and open it.
+2. Import your CSVs or connect to your databases.
+3. Write your SQL: join sources, scroll through rows, and fix values in the grid.
 
-1. Install the `Developer ID Application: Tanin Na Nakorn (S6482XAL5E)` certificate in the keychain.
-2. Create an app-specific password at https://appleid.apple.com (Sign-In and Security → App-Specific Passwords).
-3. Store the notarization credentials in the keychain:
-   ```
-   xcrun notarytool store-credentials superintendent-notary --apple-id <apple-id-email> --team-id S6482XAL5E --password <app-specific-password>
-   ```
+FAQ
+---
 
-Build:
+**Does my data leave my machine?**
 
-There are two editions with different bundle IDs:
+No. Query results are pulled into a local workspace and SQL runs there. Nothing is uploaded, and there's no account.
 
-| Edition | Command | Bundle ID | Sandbox | AI agent | MCP server |
-|---|---|---|---|---|---|
-| Mac App Store (`mas`) | `npm run make:mas` | `tanin.superintendent` | Yes | No (the right panel is hidden) | Yes |
-| Direct (`darwin`) | `npm run make:darwin` | `tanin.superintendent.direct` | No | Yes | Yes |
+**Do edits in the grid change my database?**
 
-1. Run `npm run make:mac` to build both, or one of the commands above. Each builds, signs, and notarizes the Apple Silicon and Intel apps.
-2. The DMGs are at `out/make/dmg/<arch>/Superintendent-<version>-<platform>-<arch>.dmg`, where `<platform>` is `mas` or `darwin` and `<arch>` is `arm64` or `x64`.
-3. Check the notarization with `spctl -a -vvv -t exec out/Superintendent-<platform>-arm64/Superintendent.app`. It should say `source=Notarized Developer ID`.
+Only when you ask. You edit one cell at a time and confirm each change. Edits work only on tables with a primary key, so each edit touches exactly one row. Query results are read-only. Editing an imported CSV changes the workspace copy, not the original file.
 
-`npm run package` (used by the tests) doesn't sign, notarize, or sandbox the app.
+**Why not just use a Python script, DuckDB, or SQLite?**
 
-To try the sandboxed app locally without waiting for notarization, run `SIGN=1 NOTARIZE=0 npx electron-forge package --platform=mas --arch=arm64` and open `out/Superintendent-mas-arm64/Superintendent.app`.
+They take CSVs as they are, so you have to fix column names and types first. Superintendent cleans CSVs on import and lets you save your checks and rerun them later.
+
+**Is it really free?**
+
+Yes. Superintendent is free and open source.
+
+Development
+-----------
+
+See [DEVELOP.md](DEVELOP.md) for how to set up, run tests, and build the app.
+
+License
+-------
+
+[MIT](LICENSE)
