@@ -7,7 +7,7 @@ Open the app, import your CSV, and write your SQL. No scripts, no CSV cleanup, n
 
 Download the app from the [website](https://v2.superintendent.app).
 
-[hero_demo.webm](https://github.com/user-attachments/assets/b7a08a08-1786-44bd-880c-e17422940c42)
+[Demo](https://github.com/user-attachments/assets/b7a08a08-1786-44bd-880c-e17422940c42)
 
 Features
 --------
