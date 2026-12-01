@@ -66,6 +66,13 @@ jobs:
 
       - run: npm ci
 
+      - name: Cache the Electron downloads
+        uses: actions/cache@v6
+        with:
+          path: ~/Library/Caches/electron
+          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: electron-${{ runner.os }}-
+
       - name: Build and sign the package
         env:
           APTABASE_APP_KEY: ${{ secrets.APTABASE_APP_KEY }}
