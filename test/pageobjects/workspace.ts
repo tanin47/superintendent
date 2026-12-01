@@ -226,6 +226,12 @@ export async function clickOpenProject(): Promise<void> {
 // Starts the app as if on a new computer: no last project and no saved passwords.
 export async function restartFresh(): Promise<void> {
     for (const file of [machineFile(), projectFile()]) fs.rmSync(file, { force: true })
+    // Closing a window with unsaved changes would flash the save prompt before the app is killed. Ignoring the
+    // page's attempt to cancel the close lets the window close right away.
+    await browser.execute(() => {
+        BeforeUnloadEvent.prototype.preventDefault = () => {}
+        Object.defineProperty(BeforeUnloadEvent.prototype, 'returnValue', { get: () => '', set: () => {}, configurable: true })
+    }).catch(() => {})
     await browser.reloadSession()
 }
 
