@@ -39,12 +39,13 @@ jobs:
         run: |
           nohup bore local 8123 --to bore.pub > "$RUNNER_TEMP/bore.log" 2>&1 &
           for i in $(seq 1 30); do
-            address=$(grep -oE 'bore\.pub:[0-9]+' "$RUNNER_TEMP/bore.log" | head -1)
+            address=$(grep -oE 'listening at bore\.pub:[0-9]+' "$RUNNER_TEMP/bore.log" | head -1 | sed 's/^listening at //')
             if [ -n "$address" ]; then
               echo "$address" > "$RUNNER_TEMP/clickhouse-address"
               echo "ClickHouse is at $address"
               exit 0
             fi
+            if ! pgrep -x bore > /dev/null; then break; fi
             sleep 1
           done
           cat "$RUNNER_TEMP/bore.log"
