@@ -90,9 +90,19 @@ async function columnIndex(name: string): Promise<number> {
     return index
 }
 
+const NEXT_SORT_ICON: Record<string, string> = {
+    'ph-arrows-down-up': 'ph-sort-ascending',
+    'ph-sort-ascending': 'ph-sort-descending',
+    'ph-sort-descending': 'ph-arrows-down-up',
+}
+
 export async function clickSort(column: string): Promise<void> {
     await expect(resultTab().$('.loading-bars')).not.toBeExisting()
-    await resultTab().$$('[data-testid="result-column-sort"]')[await columnIndex(column)].click()
+    const button = resultTab().$$('[data-testid="result-column-sort"]')[await columnIndex(column)]
+    const icon = button.$('i')
+    const current = (await icon.getAttribute('class') ?? '').split(' ').find((name) => name in NEXT_SORT_ICON)!
+    await button.click()
+    await expect(icon).toHaveElementClass(NEXT_SORT_ICON[current])
 }
 
 export async function openFilter(column: string): Promise<void> {

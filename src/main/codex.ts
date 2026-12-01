@@ -10,7 +10,7 @@ import {chatMcpServer} from './mcpServer';
 
 type Data = Record<string, unknown>;
 
-type Session = {server: AppServer | null, threadId: string | null, turn: Promise<string | null> | null, sender: WebContents};
+type Session = {server: AppServer | null, threadId: string | null, turn: Promise<string | null> | null, stopRequested: boolean, sender: WebContents};
 
 const STDERR_LIMIT = 4000;
 const REQUEST_TIMEOUT_MS = 30000;
@@ -302,11 +302,13 @@ async function send(sender: WebContents, chatId: number, text: string, options: 
     session = undefined;
   }
   if (!session) {
-    session = {server: null, threadId: null, turn: null, sender};
+    session = {server: null, threadId: null, turn: null, stopRequested: false, sender};
     sessions.set(chatId, session);
     sender.once('destroyed', () => closeSession(chatId));
   }
   const current = session;
+  current.turn = null;
+  current.stopRequested = false;
   current.server ??= await startServer(chatId, current);
   const server = current.server;
   if (current.threadId === null) {
@@ -329,11 +331,17 @@ async function send(sender: WebContents, chatId: number, text: string, options: 
   }).then((response) => String((response.turn as Data).id));
   current.turn = turn.catch(() => null);
   await turn;
+  if (current.stopRequested) await interrupt(chatId);
 }
 
 async function interrupt(chatId: number): Promise<void> {
   const session = sessions.get(chatId);
-  if (!session?.server || session.threadId === null) return;
+  if (!session) return;
+  if (session.turn === null) {
+    session.stopRequested = true;
+    return;
+  }
+  if (!session.server || session.threadId === null) return;
   const turnId = await session.turn;
   if (turnId === null || !session.server) return;
   await session.server.request('turn/interrupt', {threadId: session.threadId, turnId}).catch(() => {
