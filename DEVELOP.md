@@ -40,3 +40,12 @@ There are two editions with different bundle IDs:
 To see the MAS UI (no AI agent) without building it, run `FAKE_MAS=1 npm start`. It doesn't sandbox the app.
 
 To try the sandboxed app locally without waiting for notarization, run `SIGN=1 NOTARIZE=0 npx electron-forge package --platform=mas --arch=arm64` and open `out/Superintendent-mas-arm64/Superintendent.app`.
+
+
+How to release a new version
+----------------------------
+
+1. Bump the version in `package.json` and merge.
+2. Create a release on GitHub with the tag `vX.Y.Z`.
+3. The Release GitHub Action is triggered automatically.
+4. Trigger the "Publish to TestFlight (Mac)" workflow on `vX.Y.Z`. It uses 100 + the workflow run number as the build number (`CFBundleVersion`), so each upload is higher than the last. Re-running a run that already uploaded reuses its build number, so start a new run instead.

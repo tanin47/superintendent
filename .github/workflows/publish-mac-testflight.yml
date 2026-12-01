@@ -76,7 +76,10 @@ jobs:
       - name: Build and sign the package
         env:
           APTABASE_APP_KEY: ${{ secrets.APTABASE_APP_KEY }}
-        run: npm run make:app-store
+        run: |
+          # 8.0.0 was uploaded as the build number before this existed, so start above it.
+          export BUILD_NUMBER=$((100 + GITHUB_RUN_NUMBER))
+          npm run make:app-store
 
       - name: Validate the package
         env:
