@@ -116,11 +116,19 @@ jobs:
           SSL_COM_USERNAME: ${{ secrets.SSL_COM_USERNAME }}
           SSL_COM_PASSWORD: ${{ secrets.SSL_COM_PASSWORD }}
           SSL_COM_TOTP_SECRET: ${{ secrets.SSL_COM_TOTP_SECRET }}
+          DEBUG: electron-windows-installer:*
         run: npx electron-forge make --platform=win32 --arch=x64 --targets @electron-forge/maker-squirrel
 
       - name: Verify the signature
         run: |
-          $signature = Get-AuthenticodeSignature (Get-Item out/make/squirrel.windows/x64/*-Setup.exe)
+          $installer = Get-Item out/make/squirrel.windows/x64/*-Setup.exe
+          if (-not $installer) {
+            Get-ChildItem -Recurse out/make | Select-Object -ExpandProperty FullName
+            Get-ChildItem -Recurse -Filter electron-windows-sign.log node_modules/electron-winstaller | Get-Content
+            Write-Error "The installer wasn't built"
+            exit 1
+          }
+          $signature = Get-AuthenticodeSignature $installer
           if ($signature.Status -ne 'Valid') { Write-Error "The installer isn't signed: $($signature.StatusMessage)"; exit 1 }
 
       - name: Upload to the release
