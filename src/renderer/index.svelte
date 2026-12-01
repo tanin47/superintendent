@@ -95,8 +95,10 @@
 >
   <aside class="flex shrink-0 flex-col bg-base-200" class:hidden={!sidebarOpen} style:width="{leftWidth}px" data-testid="sidebar">
     <div class="app-drag traffic-light-space flex h-8 shrink-0 items-center gap-1.5 pr-1 pl-3">
-      <img src={logo} alt="" class="size-5 shrink-0" draggable="false" />
-      <span class="truncate text-xs font-semibold opacity-70">Superintendent</span>
+      {#if window.electron.platform !== 'darwin'}
+        <img src={logo} alt="" class="size-5 shrink-0" draggable="false" />
+        <span class="truncate text-xs font-semibold opacity-70">Superintendent</span>
+      {/if}
       <div class="tooltip tooltip-bottom tooltip-end z-30 ml-auto shrink-0" data-tip="Hide sidebar ({shortcutLabel('Mod', 'B')})">
         <button class="btn btn-ghost btn-xs btn-square" onclick={() => (sidebarOpen = false)} data-testid="sidebar-hide">
           <i class="ph ph-sidebar-simple text-base"></i>
