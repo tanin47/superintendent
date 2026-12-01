@@ -32,23 +32,33 @@ jobs:
           --health-interval 2s
           --health-retries 30
     steps:
-      - name: Install bore
-        run: curl -sSL https://github.com/ekzhang/bore/releases/download/v0.6.0/bore-v0.6.0-x86_64-unknown-linux-musl.tar.gz | tar -xz -C /usr/local/bin bore
+      - name: Install cloudflared
+        run: |
+          curl -sSLo /usr/local/bin/cloudflared https://github.com/cloudflare/cloudflared/releases/download/2026.11.2/cloudflared-linux-amd64
+          chmod +x /usr/local/bin/cloudflared
 
       - name: Open a tunnel to ClickHouse
         run: |
-          nohup bore local 8123 --to bore.pub > "$RUNNER_TEMP/bore.log" 2>&1 &
-          for i in $(seq 1 30); do
-            address=$(grep -oE 'listening at bore\.pub:[0-9]+' "$RUNNER_TEMP/bore.log" | head -1 | sed 's/^listening at //')
-            if [ -n "$address" ]; then
-              echo "$address" > "$RUNNER_TEMP/clickhouse-address"
-              echo "ClickHouse is at $address"
-              exit 0
-            fi
-            if ! pgrep -x bore > /dev/null; then break; fi
+          nohup cloudflared tunnel --no-autoupdate --url http://localhost:8123 > "$RUNNER_TEMP/cloudflared.log" 2>&1 &
+          for i in $(seq 1 60); do
+            url=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$RUNNER_TEMP/cloudflared.log" | grep -v '//api\.' | head -1)
+            if [ -n "$url" ]; then break; fi
+            if ! pgrep -x cloudflared > /dev/null; then break; fi
             sleep 1
           done
-          cat "$RUNNER_TEMP/bore.log"
+          if [ -z "$url" ]; then
+            cat "$RUNNER_TEMP/cloudflared.log"
+            exit 1
+          fi
+          for i in $(seq 1 60); do
+            if curl -sf "$url/ping"; then
+              echo "${url#https://}" > "$RUNNER_TEMP/clickhouse-address"
+              echo "ClickHouse is at $url"
+              exit 0
+            fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/cloudflared.log"
           exit 1
 
       - uses: actions/upload-artifact@v7
@@ -63,8 +73,8 @@ jobs:
           while true; do
             pending=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq '[.jobs[] | select(.name | startswith("test ")) | select(.status != "completed")] | length')
             if [ "$pending" = "0" ]; then exit 0; fi
-            if ! pgrep -x bore > /dev/null; then
-              cat "$RUNNER_TEMP/bore.log"
+            if ! pgrep -x cloudflared > /dev/null; then
+              cat "$RUNNER_TEMP/cloudflared.log"
               exit 1
             fi
             sleep 15
@@ -110,19 +120,19 @@ jobs:
             if ($LASTEXITCODE -eq 0) { break }
             Start-Sleep -Seconds 10
           }
-          $address = (Get-Content "$env:RUNNER_TEMP\clickhouse\clickhouse-address" -ErrorAction Stop).Trim()
-          $hostname, $port = $address.Split(':')
+          $hostname = (Get-Content "$env:RUNNER_TEMP\clickhouse\clickhouse-address" -ErrorAction Stop).Trim()
           "CLICKHOUSE_HOST=$hostname" >> $env:GITHUB_ENV
-          "CLICKHOUSE_PORT=$port" >> $env:GITHUB_ENV
-          for ($i = 0; $i -lt 30; $i++) {
+          "CLICKHOUSE_PORT=443" >> $env:GITHUB_ENV
+          "CLICKHOUSE_HTTPS=1" >> $env:GITHUB_ENV
+          for ($i = 0; $i -lt 60; $i++) {
             try {
-              Invoke-WebRequest -UseBasicParsing "http://${address}/ping" | Out-Null
+              Invoke-WebRequest -UseBasicParsing "https://${hostname}/ping" | Out-Null
               exit 0
             } catch {
               Start-Sleep -Seconds 2
             }
           }
-          Write-Error "ClickHouse isn't reachable at $address"
+          Write-Error "ClickHouse isn't reachable at https://$hostname"
           exit 1
 
       - name: Restore test results from earlier runs
