@@ -2,7 +2,7 @@ import path from 'node:path'
 import { $, $$, browser, expect } from '@wdio/globals'
 import { Key } from 'webdriverio'
 import { CSV_DIR } from '../paths.ts'
-import { activeTopTab, applyFilter, clearFilter, clickSort, expectTable, exportCsv, importCsv, newQuery, openFilter, openTopTab, queryTab, resultTab, runQuery } from '../pageobjects/workspace.ts'
+import { activeTopTab, applyFilter, clearFilter, clickSort, expectTable, exportCsv, focusEditor, importCsv, newQuery, openFilter, openTopTab, queryTab, resultTab, runQuery } from '../pageobjects/workspace.ts'
 
 const SQL = 'SELECT firstname, email, length(email) AS email_length FROM normal ORDER BY firstname DESC'
 const COLUMNS = ['firstname', 'email', 'email_length']
@@ -106,7 +106,7 @@ describe('Workspace query', () => {
 
     it('suggests only table and column names', async () => {
         const suggestions = async (text: string): Promise<string[]> => {
-            await queryTab().$('.cm-content').click()
+            await focusEditor()
             await browser.keys([Key.Ctrl, 'a'])
             await browser.keys(Key.Backspace)
             await browser.keys(text)
@@ -196,7 +196,7 @@ describe('Workspace query', () => {
 
     it('rejects a name that is already taken', async () => {
         await newQuery()
-        await queryTab().$('.cm-content').click()
+        await focusEditor()
         await browser.keys('SELECT 1 AS one')
         await queryTab().$('button=Run').click()
         const dialog = $('dialog[open]')

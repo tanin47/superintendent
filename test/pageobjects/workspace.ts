@@ -41,9 +41,15 @@ export async function openTopTab(title: string): Promise<void> {
     await expect(activeTopTab()).toHaveText(title)
 }
 
+// The autocomplete popup can cover the middle of the editor, so focus it directly instead of clicking it.
+export async function focusEditor(): Promise<void> {
+    const editor = await queryTab().$('.cm-content')
+    await browser.execute((element) => (element as unknown as HTMLElement).focus(), editor)
+}
+
 export async function runQuery(sql: string, name?: string): Promise<void> {
     const unnamed = (await activeTopTab().getText()) === 'New query'
-    await queryTab().$('.cm-content').click()
+    await focusEditor()
     await browser.keys([Key.Ctrl, 'a'])
     await browser.keys(Key.Backspace)
     await browser.keys(sql)
