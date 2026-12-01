@@ -50,7 +50,7 @@ jobs:
           cat "$RUNNER_TEMP/bore.log"
           exit 1
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: clickhouse-address
           path: ${{ runner.temp }}/clickhouse-address
@@ -81,9 +81,9 @@ jobs:
       - name: Keep line endings as committed
         run: git config --global core.autocrlf false
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: npm
@@ -125,7 +125,7 @@ jobs:
           exit 1
 
       - name: Restore test results from earlier runs
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .wdio/timings
           key: test-results-windows-${{ github.run_id }}-${{ github.run_attempt }}
@@ -136,7 +136,7 @@ jobs:
 
       - name: Upload test results
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-results-windows-${{ matrix.shard }}
           path: .wdio/junit
@@ -150,9 +150,9 @@ jobs:
       checks: write
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: test-results-windows-*
           path: .wdio/results
@@ -173,13 +173,13 @@ jobs:
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: test-results-windows-*
           path: .wdio/timings
 
       - name: Save test results for later runs
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .wdio/timings
           key: test-results-windows-${{ github.run_id }}-${{ github.run_attempt }}
