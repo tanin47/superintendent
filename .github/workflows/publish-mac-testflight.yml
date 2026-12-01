@@ -1,0 +1,88 @@
+name: Publish to TestFlight (Mac)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Optional tag (e.g. v8.0.0). Defaults to the selected tag.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Validate the tag name
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::The tag $TAG doesn't match the version in package.json (v$VERSION)"
+            exit 1
+          fi
+          if [ ! -f assets/embedded.provisionprofile ]; then
+            echo "::error::assets/embedded.provisionprofile is missing"
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Import the signing certificates
+        env:
+          KEYCHAIN_PASSWORD: ${{ github.run_id }}
+          BASE64_MAC_DEV_APP_CERT: ${{ secrets.BASE64_MAC_DEV_APP_CERT }}
+          BASE64_MAC_DEV_APP_PRIVATE_KEY: ${{ secrets.BASE64_MAC_DEV_APP_PRIVATE_KEY }}
+          BASE64_MAC_DEV_INSTALL_CERT: ${{ secrets.BASE64_MAC_DEV_INSTALL_CERT }}
+          BASE64_MAC_DEV_INSTALL_PRIVATE_KEY: ${{ secrets.BASE64_MAC_DEV_INSTALL_PRIVATE_KEY }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/build.keychain"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          security default-keychain -s "$KEYCHAIN"
+          echo "$BASE64_MAC_DEV_APP_CERT" | base64 --decode > "$RUNNER_TEMP/macdevapp.cer"
+          security import "$RUNNER_TEMP/macdevapp.cer" -k "$KEYCHAIN" -A -T /usr/bin/codesign
+          echo "$BASE64_MAC_DEV_APP_PRIVATE_KEY" | base64 --decode > "$RUNNER_TEMP/macdevapp.p12"
+          security import "$RUNNER_TEMP/macdevapp.p12" -k "$KEYCHAIN" -A -P opensesame -T /usr/bin/codesign
+          echo "$BASE64_MAC_DEV_INSTALL_CERT" | base64 --decode > "$RUNNER_TEMP/macdevinstall.cer"
+          security import "$RUNNER_TEMP/macdevinstall.cer" -k "$KEYCHAIN" -A -T /usr/bin/productbuild
+          echo "$BASE64_MAC_DEV_INSTALL_PRIVATE_KEY" | base64 --decode > "$RUNNER_TEMP/macdevinstall.p12"
+          security import "$RUNNER_TEMP/macdevinstall.p12" -k "$KEYCHAIN" -A -P opensesame -T /usr/bin/productbuild
+          rm "$RUNNER_TEMP"/macdev*.cer "$RUNNER_TEMP"/macdev*.p12
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+
+      - run: npm ci
+
+      - name: Build and sign the package
+        env:
+          APTABASE_APP_KEY: ${{ secrets.APTABASE_APP_KEY }}
+        run: npm run make:app-store
+
+      - name: Validate the package
+        env:
+          APPLE_EMAIL: ${{ secrets.APPLE_EMAIL }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: xcrun altool --validate-app -f out/Superintendent.pkg -t macos -u "$APPLE_EMAIL" -p "$APPLE_APP_SPECIFIC_PASSWORD"
+
+      - name: Upload to TestFlight
+        env:
+          APPLE_EMAIL: ${{ secrets.APPLE_EMAIL }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: xcrun altool --upload-app -f out/Superintendent.pkg -t macos -u "$APPLE_EMAIL" -p "$APPLE_APP_SPECIFIC_PASSWORD"
+
+      - name: Delete the keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/build.keychain" || true
