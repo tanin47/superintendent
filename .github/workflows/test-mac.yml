@@ -53,11 +53,26 @@ jobs:
           cat server.log
           exit 1
 
+      - name: Restore Electron downloads
+        id: electron-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/Library/Caches/electron
+          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: electron-${{ runner.os }}-
+
       - run: npm ci
 
       - run: npm run typecheck
 
       - run: npm run package
+
+      - name: Save Electron downloads
+        if: steps.electron-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/Library/Caches/electron
+          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
       - name: Restore test results from earlier runs
         uses: actions/cache/restore@v6

@@ -105,11 +105,26 @@ jobs:
           & "$env:PGBIN\psql.exe" -d postgres -a -f setup/db.sql
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Restore Electron downloads
+        id: electron-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/AppData/Local/electron/Cache
+          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: electron-${{ runner.os }}-
+
       - run: npm ci
 
       - run: npm run typecheck
 
       - run: npm run package
+
+      - name: Save Electron downloads
+        if: steps.electron-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/AppData/Local/electron/Cache
+          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
       - name: Wait for the ClickHouse tunnel
         env:
