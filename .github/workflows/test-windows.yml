@@ -6,9 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# The free ngrok plan allows one tunnel at a time, so Windows runs queue instead of overlapping.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
 
 permissions:
   actions: read
