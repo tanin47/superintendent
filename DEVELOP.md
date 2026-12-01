@@ -48,4 +48,4 @@ How to release a new version
 1. Bump the version in `package.json` and merge.
 2. Create a release on GitHub with the tag `vX.Y.Z`.
 3. The Release GitHub Action is triggered automatically.
-4. Trigger the "Publish to TestFlight (Mac)" workflow on `vX.Y.Z`. It uses the workflow run number as the build number (`CFBundleVersion`), so each upload is unique. Re-running a run that already uploaded reuses its build number, so start a new run instead.
+4. Trigger the "Publish to TestFlight (Mac)" workflow on `vX.Y.Z`. It uses 100 + the workflow run number as the build number (`CFBundleVersion`), so each upload is higher than the last. Re-running a run that already uploaded reuses its build number, so start a new run instead.
