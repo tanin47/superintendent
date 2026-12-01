@@ -32,33 +32,33 @@ jobs:
           --health-interval 2s
           --health-retries 30
     steps:
-      - name: Install cloudflared
-        run: |
-          curl -sSLo /usr/local/bin/cloudflared https://github.com/cloudflare/cloudflared/releases/download/2026.11.2/cloudflared-linux-amd64
-          chmod +x /usr/local/bin/cloudflared
+      - name: Install ngrok
+        run: curl -sSL https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-amd64.tgz | tar -xz -C /usr/local/bin ngrok
 
       - name: Open a tunnel to ClickHouse
+        env:
+          NGROK_AUTHTOKEN: ${{ secrets.NGROK_AUTHTOKEN }}
         run: |
-          nohup cloudflared tunnel --no-autoupdate --url http://localhost:8123 > "$RUNNER_TEMP/cloudflared.log" 2>&1 &
+          nohup ngrok http 8123 --log stdout > "$RUNNER_TEMP/ngrok.log" 2>&1 &
           for i in $(seq 1 60); do
-            url=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$RUNNER_TEMP/cloudflared.log" | grep -v '//api\.' | head -1)
+            url=$(curl -sf http://127.0.0.1:4040/api/tunnels | jq -r '.tunnels[] | select(.proto == "https") | .public_url' | head -1)
             if [ -n "$url" ]; then break; fi
-            if ! pgrep -x cloudflared > /dev/null; then break; fi
+            if ! pgrep -x ngrok > /dev/null; then break; fi
             sleep 1
           done
           if [ -z "$url" ]; then
-            cat "$RUNNER_TEMP/cloudflared.log"
+            cat "$RUNNER_TEMP/ngrok.log"
             exit 1
           fi
           for i in $(seq 1 60); do
-            if curl -sf "$url/ping"; then
+            if curl -sf -H 'ngrok-skip-browser-warning: 1' "$url/ping"; then
               echo "${url#https://}" > "$RUNNER_TEMP/clickhouse-address"
               echo "ClickHouse is at $url"
               exit 0
             fi
             sleep 2
           done
-          cat "$RUNNER_TEMP/cloudflared.log"
+          cat "$RUNNER_TEMP/ngrok.log"
           exit 1
 
       - uses: actions/upload-artifact@v7
@@ -73,8 +73,8 @@ jobs:
           while true; do
             pending=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq '[.jobs[] | select(.name | startswith("test ")) | select(.status != "completed")] | length')
             if [ "$pending" = "0" ]; then exit 0; fi
-            if ! pgrep -x cloudflared > /dev/null; then
-              cat "$RUNNER_TEMP/cloudflared.log"
+            if ! pgrep -x ngrok > /dev/null; then
+              cat "$RUNNER_TEMP/ngrok.log"
               exit 1
             fi
             sleep 15
@@ -141,7 +141,7 @@ jobs:
           "CLICKHOUSE_HTTPS=1" >> $env:GITHUB_ENV
           for ($i = 0; $i -lt 60; $i++) {
             try {
-              Invoke-WebRequest -UseBasicParsing "https://${hostname}/ping" | Out-Null
+              Invoke-WebRequest -UseBasicParsing -Headers @{ 'ngrok-skip-browser-warning' = '1' } "https://${hostname}/ping" | Out-Null
               exit 0
             } catch {
               Start-Sleep -Seconds 2
