@@ -1,6 +1,10 @@
 Superintendent
 ===============
 
+[![Test (Mac)](https://github.com/tanin47/superintendent/actions/workflows/test-mac.yml/badge.svg)](https://github.com/tanin47/superintendent/actions/workflows/test-mac.yml)
+[![Test (Windows)](https://github.com/tanin47/superintendent/actions/workflows/test-windows.yml/badge.svg)](https://github.com/tanin47/superintendent/actions/workflows/test-windows.yml)
+[![License: MIT](https://img.shields.io/github/license/tanin47/superintendent)](LICENSE)
+
 Your SQL workspace for CSVs and databases.
 
 Open the app, import your CSV, and write your SQL. No scripts, no CSV cleanup, no terminal. Everything runs on your machine.
