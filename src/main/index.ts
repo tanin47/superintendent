@@ -145,7 +145,9 @@ ipcMain.on('get-preload-path', (e) => {
 });
 
 // The Mac App Store build runs in the sandbox, which can't run the agent CLIs.
-const agentsEnabled = !process.mas;
+// FAKE_MAS=1 lets `npm start` show the MAS UI without building the sandboxed app.
+const fakeMas = !app.isPackaged && process.env.FAKE_MAS === '1';
+const agentsEnabled = !process.mas && !fakeMas;
 
 ipcMain.on('get-agents-enabled', (e) => {
   e.returnValue = agentsEnabled;
@@ -381,7 +383,7 @@ function buildMenu(): Menu {
       label: 'View',
       submenu: [
         {label: 'Toggle Sidebar', accelerator: 'CmdOrCtrl+B', click: () => sendMenuCommand('toggle-sidebar')},
-        ...(agentsEnabled ? [{label: 'Toggle AI Agent', accelerator: 'CmdOrCtrl+L', click: () => sendMenuCommand('toggle-claude')}] : []),
+        {label: 'Toggle AI Agent', accelerator: 'CmdOrCtrl+L', click: () => sendMenuCommand('toggle-claude')},
         {type: 'separator'},
         {role: 'reload'},
         {role: 'forceReload'},

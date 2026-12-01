@@ -28,7 +28,7 @@ There are two editions with different bundle IDs:
 
 | Edition | Command | Bundle ID | Sandbox | AI agent | MCP server |
 |---|---|---|---|---|---|
-| Mac App Store (`mas`) | `npm run make:mas` | `tanin.superintendent` | Yes | No (the right panel is hidden) | Yes |
+| Mac App Store (`mas`) | `npm run make:mas` | `tanin.superintendent` | Yes | No (the right panel links to the direct version) | Yes |
 | Direct (`darwin`) | `npm run make:darwin` | `tanin.superintendent.direct` | No | Yes | Yes |
 
 1. Run `npm run make:mac` to build both, or one of the commands above. Each builds, signs, and notarizes the Apple Silicon and Intel apps.
@@ -36,5 +36,7 @@ There are two editions with different bundle IDs:
 3. Check the notarization with `spctl -a -vvv -t exec out/Superintendent-<platform>-arm64/Superintendent.app`. It should say `source=Notarized Developer ID`.
 
 `npm run package` (used by the tests) doesn't sign, notarize, or sandbox the app.
+
+To see the MAS UI (no AI agent) without building it, run `FAKE_MAS=1 npm start`. It doesn't sandbox the app.
 
 To try the sandboxed app locally without waiting for notarization, run `SIGN=1 NOTARIZE=0 npx electron-forge package --platform=mas --arch=arm64` and open `out/Superintendent-mas-arm64/Superintendent.app`.
