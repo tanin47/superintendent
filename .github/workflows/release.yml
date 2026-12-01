@@ -1,0 +1,131 @@
+name: Release
+
+on:
+  release:
+    types: [created]
+
+permissions:
+  contents: write
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Validate the tag name
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::The tag $TAG doesn't match the version in package.json (v$VERSION)"
+            exit 1
+          fi
+
+  mac:
+    needs: validate
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Import the signing certificate
+        env:
+          KEYCHAIN_PASSWORD: ${{ github.run_id }}
+          BASE64_DEV_APP_CERT: ${{ secrets.BASE64_DEV_APP_CERT }}
+          BASE64_DEV_APP_PRIVATE_KEY: ${{ secrets.BASE64_DEV_APP_PRIVATE_KEY }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/build.keychain"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          security default-keychain -s "$KEYCHAIN"
+          echo "$BASE64_DEV_APP_CERT" | base64 --decode > "$RUNNER_TEMP/devapp.cer"
+          security import "$RUNNER_TEMP/devapp.cer" -k "$KEYCHAIN" -A -T /usr/bin/codesign
+          echo "$BASE64_DEV_APP_PRIVATE_KEY" | base64 --decode > "$RUNNER_TEMP/devapp.p12"
+          security import "$RUNNER_TEMP/devapp.p12" -k "$KEYCHAIN" -A -P opensesame -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/devapp.cer" "$RUNNER_TEMP/devapp.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+
+      - run: npm ci
+
+      - name: Build, sign and notarize the apps
+        env:
+          APTABASE_APP_KEY: ${{ secrets.APTABASE_APP_KEY }}
+          APPLE_EMAIL: ${{ secrets.APPLE_EMAIL }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: npm run make:darwin
+
+      - name: Sign, notarize and staple the DMGs
+        env:
+          APPLE_EMAIL: ${{ secrets.APPLE_EMAIL }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          for dmg in out/make/dmg/*/*-darwin-*.dmg; do
+            codesign --sign "Developer ID Application: Tanin Na Nakorn (S6482XAL5E)" --timestamp "$dmg"
+            xcrun notarytool submit "$dmg" --wait --apple-id "$APPLE_EMAIL" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id S6482XAL5E
+            xcrun stapler staple "$dmg"
+          done
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" out/make/dmg/*/*-darwin-*.dmg out/make/zip/darwin/*/*.zip --clobber
+
+      - name: Delete the keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/build.keychain" || true
+
+  windows:
+    needs: validate
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Download CodeSignTool
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $dir = "$env:RUNNER_TEMP\codesign"
+          Invoke-WebRequest -Uri "https://www.ssl.com/download/codesigntool-for-windows/" -OutFile "$env:RUNNER_TEMP\CodeSignTool.zip"
+          Expand-Archive -Path "$env:RUNNER_TEMP\CodeSignTool.zip" -DestinationPath $dir -Force
+          "CODESIGN_TOOL_DIR=$dir" >> $env:GITHUB_ENV
+
+      - run: npm ci
+
+      - name: Build and sign the installer
+        env:
+          SIGN: 1
+          APTABASE_APP_KEY: ${{ secrets.APTABASE_APP_KEY }}
+          SSL_COM_USERNAME: ${{ secrets.SSL_COM_USERNAME }}
+          SSL_COM_PASSWORD: ${{ secrets.SSL_COM_PASSWORD }}
+          SSL_COM_TOTP_SECRET: ${{ secrets.SSL_COM_TOTP_SECRET }}
+        run: npx electron-forge make --platform=win32 --arch=x64 --targets @electron-forge/maker-squirrel
+
+      - name: Verify the signature
+        run: |
+          $signature = Get-AuthenticodeSignature (Get-Item out/make/squirrel.windows/x64/*-Setup.exe)
+          if ($signature.Status -ne 'Valid') { Write-Error "The installer isn't signed: $($signature.StatusMessage)"; exit 1 }
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        shell: bash
+        run: gh release upload "$TAG" out/make/squirrel.windows/x64/*-Setup.exe --clobber

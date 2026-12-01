@@ -17,24 +17,40 @@ import { rendererConfig } from './webpack.renderer.config';
 import { preloadConfig } from './webpack.preload.config';
 
 const sign = process.env.SIGN === '1';
+const appStore = process.env.APP_STORE === '1';
+let targetPlatform = '';
+let universal = false;
 
 const isMainApp = (filePath: string) => filePath.endsWith('.app') && !filePath.includes('.app/');
 
 const MAS_BUNDLE_ID = 'tanin.superintendent';
 const DIRECT_BUNDLE_ID = 'tanin.superintendent.direct';
 
+const version: string = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
+
+const windowsSign = { hookModulePath: path.resolve('scripts/windows-sign.cjs') };
+
+const osxNotarize = process.env.APPLE_EMAIL
+  ? { appleId: process.env.APPLE_EMAIL, appleIdPassword: process.env.APPLE_APP_SPECIFIC_PASSWORD ?? '', teamId: 'S6482XAL5E' }
+  : { keychainProfile: 'superintendent-notary' };
+
 type OsxSignOptions = NonNullable<ForgeConfig['packagerConfig']>['osxSign'];
 
-const osxSign = (platform: string): OsxSignOptions => ({
-  identity: 'Developer ID Application: Tanin Na Nakorn (S6482XAL5E)',
-  preAutoEntitlements: false,
+// osxSign has to be in the static config: the fuses plugin doesn't see options set in prePackage and
+// would ad-hoc sign the arm64 slice, which breaks universal builds.
+const osxSign: OsxSignOptions = {
+  identity: appStore
+    ? '3rd Party Mac Developer Application: Tanin Na Nakorn (S6482XAL5E)'
+    : 'Developer ID Application: Tanin Na Nakorn (S6482XAL5E)',
+  preAutoEntitlements: appStore,
+  ...(appStore && { provisioningProfile: 'assets/embedded.provisionprofile' }),
   optionsForFile: (filePath) => ({
-    entitlements: platform === 'mas'
+    entitlements: targetPlatform === 'mas'
       ? (isMainApp(filePath) ? 'assets/entitlements.mas.plist' : 'assets/entitlements.mas.inherit.plist')
       : 'assets/entitlements.darwin.plist',
     hardenedRuntime: true,
   }),
-});
+};
 
 const config: ForgeConfig = {
   packagerConfig: {
@@ -61,22 +77,26 @@ const config: ForgeConfig = {
     asar: {
       unpack: '**/.webpack/main/native_modules/**',
     },
-    ...(sign && process.env.NOTARIZE !== '0' && { osxNotarize: { keychainProfile: 'superintendent-notary' } }),
+    ...(sign && { osxSign, windowsSign }),
+    osxUniversal: { x64ArchFiles: '**/.webpack/main/native_modules/node-bindings-darwin-*/**' },
+    ...(sign && !appStore && process.env.NOTARIZE !== '0' && { osxNotarize }),
   },
   rebuildConfig: {},
   hooks: {
     // The MAS build (sandboxed, no AI agent) and the direct build (AI agent, no sandbox) are
     // different apps, so the bundle ID and entitlements follow the target platform.
-    prePackage: async (forgeConfig, platform) => {
+    prePackage: async (forgeConfig, platform, arch) => {
+      targetPlatform = platform;
+      universal = arch === 'universal';
       forgeConfig.packagerConfig.appBundleId = platform === 'mas' ? MAS_BUNDLE_ID : DIRECT_BUNDLE_ID;
-      if (sign) forgeConfig.packagerConfig.osxSign = osxSign(platform);
     },
     packageAfterPrune: async (_forgeConfig, buildPath, _electronVersion, platform, arch) => {
       const bindingPlatform = platform === 'mas' ? 'darwin' : platform;
       const nativeDir = path.join(buildPath, '.webpack', 'main', 'native_modules');
       if (!fs.existsSync(nativeDir)) return;
       for (const name of fs.readdirSync(nativeDir)) {
-        if (name.startsWith('node-bindings-') && !name.startsWith(`node-bindings-${bindingPlatform}-${arch}`)) {
+        const kept = universal ? `node-bindings-${bindingPlatform}-` : `node-bindings-${bindingPlatform}-${arch}`;
+        if (name.startsWith('node-bindings-') && !name.startsWith(kept)) {
           fs.rmSync(path.join(nativeDir, name), { recursive: true, force: true });
         }
       }
@@ -110,6 +130,8 @@ const config: ForgeConfig = {
     new MakerSquirrel({
       setupIcon: 'assets/icon.ico',
       iconUrl: 'https://raw.githubusercontent.com/tanin47/superintendent/main/assets/icon.ico',
+      setupExe: `Superintendent-${version}-Setup.exe`,
+      ...(sign && { windowsSign }),
     }),
     new MakerZIP({}, ['darwin']),
     new MakerDMG({ format: 'ULFO', icon: 'assets/icon.icns' }),
