@@ -1,6 +1,6 @@
 import { browser, expect } from '@wdio/globals'
 import { Key } from 'webdriverio'
-import { queryTab } from '../pageobjects/workspace.ts'
+import { queryTab, restartApp } from '../pageobjects/workspace.ts'
 
 function keymapButton(label: string) {
     return queryTab().$(`button=${label}`)
@@ -27,7 +27,7 @@ describe('Editor keymap', () => {
         await browser.keys(['d', 'd'])
         await expect(editor()).toHaveText('')
 
-        await browser.reloadSession()
+        await restartApp()
         await expect(keymapButton('Vim')).toHaveElementClass('btn-active')
         await editor().click()
         await browser.keys(['i', 'x', Key.Escape])
@@ -45,7 +45,7 @@ describe('Editor keymap', () => {
         await browser.keys([Key.Control, 'y'])
         await expect(editor()).toHaveText('SELECT 1SELECT 1')
 
-        await browser.reloadSession()
+        await restartApp()
         await expect(keymapButton('Emacs')).toHaveElementClass('btn-active')
         await expect(queryTab().$('.cm-emacsMode')).toBeExisting()
 

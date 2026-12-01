@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { $, browser, expect } from '@wdio/globals'
-import { clickOpenProject, expectTable, projectDirty, projectName, restartFresh, saveProject } from '../pageobjects/workspace.ts'
+import { clickOpenProject, expectTable, projectDirty, projectName, restartApp, restartFresh, saveProject } from '../pageobjects/workspace.ts'
 import { addPostgres, CONNECTION, databaseItem, editConnection, field, openDatabaseMenu, openDatabaseTable, withPostgres } from '../pageobjects/postgres.ts'
 import { readMachineFile, readProjectManifest } from '../pageobjects/project.ts'
 import { machineFile } from '../paths.ts'
@@ -49,7 +49,7 @@ describe('Project databases', () => {
         await addPostgres(DATABASE)
         await saveProject()
 
-        await browser.reloadSession()
+        await restartApp()
 
         await expect(projectName()).toHaveText('TEST')
         await expect(projectDirty()).not.toBeExisting()
@@ -67,7 +67,7 @@ describe('Project databases', () => {
         await expect(projectDirty()).toBeDisplayed()
         await saveProject()
 
-        await browser.reloadSession()
+        await restartApp()
         await expect(projectName()).toHaveText('TEST')
         await expect($('button[title="Add database"]')).toBeDisplayed()
         await expect(databaseItem(DATABASE)).not.toBeExisting()
@@ -77,8 +77,7 @@ describe('Project databases', () => {
         await addPostgres(DATABASE)
         await saveProject()
 
-        fs.rmSync(machineFile(), { force: true })
-        await browser.reloadSession()
+        await restartApp(() => fs.rmSync(machineFile(), { force: true }))
         await expect(projectName()).toHaveText('UNTITLED')
         await clickOpenProject()
         await expect(projectName()).toHaveText('TEST')

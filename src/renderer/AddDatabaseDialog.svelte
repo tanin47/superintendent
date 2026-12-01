@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import {
     addDatabase,
     DATABASE_HUES,
@@ -99,7 +99,7 @@
     testMessage = null;
     errorMessage = null;
     showPassword = false;
-    requestAnimationFrame(() => nameInput?.select());
+    void tick().then(() => nameInput?.select());
   }
 
   function back(): void {

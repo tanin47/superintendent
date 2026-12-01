@@ -1,5 +1,5 @@
-import { $, browser, expect } from '@wdio/globals'
-import { expectTable, restartFresh, saveProject } from '../pageobjects/workspace.ts'
+import { $, expect } from '@wdio/globals'
+import { expectTable, restartApp, restartFresh, saveProject } from '../pageobjects/workspace.ts'
 import { addPostgres, CONNECTION, editConnection, field, openDatabaseTable, withPostgres } from '../pageobjects/postgres.ts'
 
 const DATABASE = 'edit_pg'
@@ -58,7 +58,7 @@ describe('Edit database connection', () => {
         await expect(dialog()).not.toBeExisting()
         await saveProject()
 
-        await browser.reloadSession()
+        await restartApp()
 
         await editConnection(DATABASE)
         await expect(field('SSL').$('select')).toHaveValue('prefer')

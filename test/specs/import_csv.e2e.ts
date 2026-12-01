@@ -1,5 +1,5 @@
-import { $$, browser, expect } from '@wdio/globals'
-import { importCsv, readTable, type ImportOptions, type Table } from '../pageobjects/workspace.ts'
+import { $$, expect } from '@wdio/globals'
+import { importCsv, readTable, restartApp, type ImportOptions, type Table } from '../pageobjects/workspace.ts'
 
 async function expectImported(file: string, options: ImportOptions, expected: Table): Promise<void> {
     await importCsv(file, options)
@@ -18,7 +18,7 @@ function quoteRows(delimiter: string): string[][] {
 
 describe('Import CSV', () => {
     afterEach(async () => {
-        await browser.reloadSession()
+        await restartApp()
     })
 
     it('import: bom.csv', async () => {

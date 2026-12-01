@@ -1,6 +1,6 @@
 import { $, browser, expect } from '@wdio/globals'
 import { Key } from 'webdriverio'
-import { applyFilter, clickCell, clickSort, copySelection, expectTable, importCsv, readClipboard, resultTab, runQuery, restartFresh } from '../pageobjects/workspace.ts'
+import { applyFilter, clickCell, clickSort, copySelection, expectTable, importCsv, readClipboard, restartApp, restartFresh, resultTab, runQuery } from '../pageobjects/workspace.ts'
 import { addPostgres, chooseQuerySource, openDatabaseTable, withPostgres } from '../pageobjects/postgres.ts'
 
 const MOD = process.platform === 'darwin' ? Key.Command : Key.Ctrl
@@ -23,7 +23,7 @@ describe('Copy', () => {
         })
 
         afterEach(async () => {
-            await browser.reloadSession()
+            await restartApp()
         })
 
         it('copies a row with the column names and the row number', async () => {
@@ -84,7 +84,7 @@ describe('Copy', () => {
 
     describe('Workspace query', () => {
         afterEach(async () => {
-            await browser.reloadSession()
+            await restartApp()
         })
 
         it('copies all rows in the query order', async () => {

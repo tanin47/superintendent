@@ -1,5 +1,5 @@
-import { $, browser, expect } from '@wdio/globals'
-import { clickSort, expectTable, restartFresh, saveProject } from '../pageobjects/workspace.ts'
+import { $, expect } from '@wdio/globals'
+import { clickSort, expectTable, restartApp, restartFresh, saveProject } from '../pageobjects/workspace.ts'
 import { addPostgres, databaseItem, editConnection, field, openDatabaseTable, withPostgres } from '../pageobjects/postgres.ts'
 
 const DATABASE = 'rename_pg'
@@ -48,7 +48,7 @@ describe('Rename database', () => {
         await expectTable({ columns: COLUMNS, rows: [TOM, REX] })
 
         await saveProject()
-        await browser.reloadSession()
+        await restartApp()
         await expect(databaseItem(RENAMED)).toBeDisplayed()
         await expect(databaseItem(DATABASE)).not.toBeExisting()
         await openDatabaseTable(RENAMED, 'dogs')

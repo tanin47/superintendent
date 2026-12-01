@@ -2,7 +2,8 @@ import { $, $$, browser, expect } from '@wdio/globals'
 import { Key } from 'webdriverio'
 import path from 'node:path'
 import fs from 'node:fs'
-import { CSV_DIR, exportDir, machineFile, projectFile } from '../paths.ts'
+import { spawnSync } from 'node:child_process'
+import { CSV_DIR, exportDir, machineFile, projectFile, userDataDir } from '../paths.ts'
 
 export type ImportOptions = { delimiter?: string; withHeader?: boolean }
 export type Table = { columns: string[]; rows: (string | null)[][] }
@@ -41,9 +42,15 @@ export async function openTopTab(title: string): Promise<void> {
     await expect(activeTopTab()).toHaveText(title)
 }
 
+// The autocomplete popup can cover the middle of the editor, so focus it directly instead of clicking it.
+export async function focusEditor(): Promise<void> {
+    const editor = await queryTab().$('.cm-content')
+    await browser.execute((element) => (element as unknown as HTMLElement).focus(), editor)
+}
+
 export async function runQuery(sql: string, name?: string): Promise<void> {
     const unnamed = (await activeTopTab().getText()) === 'New query'
-    await queryTab().$('.cm-content').click()
+    await focusEditor()
     await browser.keys([Key.Ctrl, 'a'])
     await browser.keys(Key.Backspace)
     await browser.keys(sql)
@@ -218,9 +225,30 @@ export async function clickOpenProject(): Promise<void> {
 }
 
 // Starts the app as if on a new computer: no last project and no saved passwords.
-export async function restartFresh(): Promise<void> {
-    for (const file of [machineFile(), projectFile()]) fs.rmSync(file, { force: true })
+// The app writes its machine file in the background, so a file changed while it runs can be overwritten. Stop the
+// app first, then change the files and start it again. With a fixed profile, chromedriver on macOS closes the app
+// gracefully instead of killing it, and a window with unsaved changes blocks that, so kill it by its profile.
+export async function restartApp(change: () => void = () => {}): Promise<void> {
+    if (process.platform !== 'win32') {
+        const pattern = `--user-data-dir=${userDataDir()}`
+        spawnSync('pkill', ['-KILL', '-f', '--', pattern])
+        await browser.waitUntil(() => spawnSync('pgrep', ['-f', '--', pattern]).status !== 0, { timeout: 10000, timeoutMsg: 'The app never exited' })
+    }
+    await browser.deleteSession({ shutdownDriver: false }).catch(() => {})
+    change()
     await browser.reloadSession()
+}
+
+export async function restartFresh(): Promise<void> {
+    // Closing a window with unsaved changes would flash the save prompt before the app is killed. Ignoring the
+    // page's attempt to cancel the close lets the window close right away.
+    await browser.execute(() => {
+        BeforeUnloadEvent.prototype.preventDefault = () => {}
+        Object.defineProperty(BeforeUnloadEvent.prototype, 'returnValue', { get: () => '', set: () => {}, configurable: true })
+    }).catch(() => {})
+    await restartApp(() => {
+        for (const file of [machineFile(), projectFile()]) fs.rmSync(file, { force: true })
+    })
 }
 
 export function workspaceItem(name: string) {

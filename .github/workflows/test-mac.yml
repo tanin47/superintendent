@@ -12,12 +12,17 @@ concurrency:
 
 jobs:
   test:
+    name: test ${{ matrix.shard }}
     runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: npm
@@ -34,7 +39,7 @@ jobs:
         run: |
           PG_BIN="$(brew --prefix postgresql@16)/bin"
           echo "$PG_BIN" >> "$GITHUB_PATH"
-          "$PG_BIN/initdb" -D "$RUNNER_TEMP/pgdata" --auth=trust
+          "$PG_BIN/initdb" -D "$RUNNER_TEMP/pgdata" --auth-local=trust --auth-host=scram-sha-256
           "$PG_BIN/pg_ctl" -D "$RUNNER_TEMP/pgdata" -l "$RUNNER_TEMP/postgres.log" -w start
           PATH="$PG_BIN:$PATH" ./setup/setup_db.sh
 
@@ -48,19 +53,100 @@ jobs:
           cat server.log
           exit 1
 
+      - name: Restore Electron downloads
+        id: electron-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/Library/Caches/electron
+          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: electron-${{ runner.os }}-
+
       - run: npm ci
 
       - run: npm run typecheck
 
       - run: npm run package
 
-      - run: npx wdio run ./wdio.conf.ts
+      - name: Save Electron downloads
+        if: steps.electron-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/Library/Caches/electron
+          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Restore test results from earlier runs
+        uses: actions/cache/restore@v6
+        with:
+          path: .wdio/timings
+          key: test-results-mac-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: test-results-mac-
+
+      - name: Run the tests
+        run: node test/run-shard.mts ${{ matrix.shard }}/6
+
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-mac-${{ matrix.shard }}
+          path: .wdio/junit
+          if-no-files-found: ignore
+
+      - name: Upload screenshots of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots-mac-${{ matrix.shard }}
+          path: .wdio/screenshots
+          if-no-files-found: ignore
 
       - name: Upload server logs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: server-logs
+          name: server-logs-${{ matrix.shard }}
           path: |
             ${{ runner.temp }}/postgres.log
             ${{ runner.temp }}/clickhouse/server.log
+
+  report:
+    needs: test
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      checks: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: test-results-mac-*
+          path: .wdio/results
+
+      - uses: mikepenz/action-junit-report@v6
+        with:
+          report_paths: .wdio/results/**/*.xml
+          check_name: Mac test results
+          transformers: '[{"searchValue":"::","replaceValue":"/"},{"searchValue":"\\\\","replaceValue":"/"},{"searchValue":"file://\\./","replaceValue":""}]'
+          detailed_summary: true
+          failed_summary_logs: true
+          include_time_in_summary: true
+          skip_success_summary: true
+          require_tests: true
+
+  save-test-results:
+    needs: test
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: test-results-mac-*
+          path: .wdio/timings
+
+      - name: Save test results for later runs
+        uses: actions/cache/save@v6
+        with:
+          path: .wdio/timings
+          key: test-results-mac-${{ github.run_id }}-${{ github.run_attempt }}

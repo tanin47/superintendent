@@ -1,7 +1,7 @@
 /// <reference types="@wdio/electron-service" />
 import fs from 'node:fs'
 import path from 'node:path'
-import { exportDir, FAKE_CLAUDE, FAKE_CODEX, machineFile, mcpFile, mcpPort, preferencesFile, projectFile } from './test/paths'
+import { exportDir, FAKE_CLAUDE, FAKE_CODEX, machineFile, mcpFile, mcpPort, preferencesFile, projectFile, userDataDir } from './test/paths'
 
 export const config: WebdriverIO.Config = {
     //
@@ -75,7 +75,7 @@ export const config: WebdriverIO.Config = {
     // Define all options that are relevant for the WebdriverIO instance here
     //
     // Level of logging verbosity: trace | debug | info | warn | error | silent
-    logLevel: 'info',
+    logLevel: 'error',
     //
     // Set specific log levels per logger
     // loggers:
@@ -102,7 +102,7 @@ export const config: WebdriverIO.Config = {
     // baseUrl: 'http://localhost:8080',
     //
     // Default timeout for all waitFor* commands.
-    waitforTimeout: 10000,
+    waitforTimeout: process.env.CI ? 30000 : 10000,
     //
     // Default timeout in milliseconds for request
     // if browser driver or grid doesn't send response
@@ -143,12 +143,16 @@ export const config: WebdriverIO.Config = {
     // Test reporter for stdout.
     // The only one supported by default is 'dot'
     // see also: https://webdriver.io/docs/dot-reporter
-    reporters: ['spec'],
+    reporters: ['spec', ['junit', {
+        outputDir: './.wdio/junit',
+        outputFileFormat: ({ cid }) => `results-${cid}.xml`,
+        addFileAttribute: true,
+    }]],
 
     // Options to be passed to Jasmine.
     jasmineOpts: {
         // Jasmine default timeout
-        defaultTimeoutInterval: 60000,
+        defaultTimeoutInterval: process.env.CI ? 120000 : 60000,
         //
         // The Jasmine framework allows interception of each assertion in order to log the state of the application
         // or website depending on the result. For example, it is pretty handy to take a screenshot every time
@@ -189,9 +193,13 @@ export const config: WebdriverIO.Config = {
         fs.mkdirSync(path.dirname(projectFile(cid)), { recursive: true })
         fs.rmSync(preferencesFile(cid), { force: true })
         fs.rmSync(mcpFile(cid), { force: true })
+        // safeStorage keeps its key in the profile on Windows, and chromedriver gives every session a new temporary
+        // profile, so a restarted app couldn't decrypt the passwords it saved. Each worker keeps one profile instead,
+        // which works because restartApp() stops the old app before starting the new one.
+        fs.rmSync(userDataDir(cid), { recursive: true, force: true })
         const options = (caps as WebdriverIO.Capabilities)['goog:chromeOptions']!
         options.args = [
-            ...(options.args ?? []).filter((arg) => !['--e2e-machine-file=', '--e2e-project-file=', '--e2e-preferences-file=', '--e2e-export-dir=', '--e2e-mcp-file=', '--e2e-mcp-port=', '--e2e-claude-path=', '--e2e-codex-path=', '--e2e-allow-agent-imports'].some((prefix) => arg.startsWith(prefix))),
+            ...(options.args ?? []).filter((arg) => !['--e2e-machine-file=', '--e2e-project-file=', '--e2e-preferences-file=', '--e2e-export-dir=', '--e2e-mcp-file=', '--e2e-mcp-port=', '--e2e-claude-path=', '--e2e-codex-path=', '--e2e-allow-agent-imports', '--user-data-dir='].some((prefix) => arg.startsWith(prefix))),
             `--e2e-machine-file=${machineFile(cid)}`,
             `--e2e-project-file=${projectFile(cid)}`,
             `--e2e-preferences-file=${preferencesFile(cid)}`,
@@ -201,6 +209,7 @@ export const config: WebdriverIO.Config = {
             `--e2e-claude-path=${FAKE_CLAUDE}`,
             `--e2e-codex-path=${FAKE_CODEX}`,
             '--e2e-allow-agent-imports',
+            `--user-data-dir=${userDataDir(cid)}`,
         ]
     },
     /**
@@ -271,8 +280,13 @@ export const config: WebdriverIO.Config = {
      * @param {boolean} result.passed    true if test has passed, otherwise false
      * @param {object}  result.retries   information about spec related retries, e.g. `{ attempts: 0, limit: 0 }`
      */
-    // afterTest: function(test, context, { error, result, duration, passed, retries }) {
-    // },
+    afterTest: async function (test, _context, { passed }) {
+        if (passed) return
+        const name = (test.fullName || `${test.parent} ${test.title}`).replace(/[^a-zA-Z0-9]+/g, '_').slice(0, 150)
+        const dir = path.resolve('.wdio/screenshots', process.env.WDIO_WORKER_ID ?? 'worker')
+        fs.mkdirSync(dir, { recursive: true })
+        await browser.saveScreenshot(path.join(dir, `${name}.png`)).catch(() => {})
+    },
 
 
     /**

@@ -2,15 +2,16 @@ import { $, expect } from '@wdio/globals'
 import { field } from './postgres.ts'
 
 export const CLICKHOUSE = {
-    host: 'localhost',
-    port: 8123,
+    host: process.env.CLICKHOUSE_HOST ?? 'localhost',
+    port: Number(process.env.CLICKHOUSE_PORT ?? 8123),
+    https: process.env.CLICKHOUSE_HTTPS === '1',
     database: 'super_test',
     user: 'super_test_user',
     password: 'test',
 }
 
 export async function runClickhouse(sql: string, database: string | null = CLICKHOUSE.database): Promise<string> {
-    const url = new URL(`http://${CLICKHOUSE.host}:${CLICKHOUSE.port}/`)
+    const url = new URL(`${CLICKHOUSE.https ? 'https' : 'http'}://${CLICKHOUSE.host}:${CLICKHOUSE.port}/`)
     if (database !== null) url.searchParams.set('database', database)
     const response = await fetch(url, {
         method: 'POST',
@@ -35,7 +36,7 @@ export async function addClickhouse(name: string, password: string = CLICKHOUSE.
     await expect(dialog.$('h3')).toHaveText('Add ClickHouse')
 
     await field('Name').$('input').setValue(name)
-    await dialog.$('label*=Use HTTPS').$('input').click()
+    if (!CLICKHOUSE.https) await dialog.$('label*=Use HTTPS').$('input').click()
     await field('Host').$('input').setValue(CLICKHOUSE.host)
     await field('Port').$('input').setValue(String(CLICKHOUSE.port))
     await field('Database').$('input').setValue(CLICKHOUSE.database)

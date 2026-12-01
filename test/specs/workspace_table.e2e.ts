@@ -1,5 +1,5 @@
-import { $, browser, expect } from '@wdio/globals'
-import { applyFilter, clearFilter, clickCell, clickSort, clickDeleteRow, deleteRow, expectTable, exportCsv, importCsv, openInsertRow, pinnedWarning, resultTab, rowDeleteButton, setInsertMode, setInsertValue, submitInsertRow, projectDirty } from '../pageobjects/workspace.ts'
+import { $, expect } from '@wdio/globals'
+import { applyFilter, clearFilter, clickCell, clickDeleteRow, clickSort, deleteRow, expectTable, exportCsv, importCsv, openInsertRow, pinnedWarning, projectDirty, restartApp, resultTab, rowDeleteButton, setInsertMode, setInsertValue, submitInsertRow } from '../pageobjects/workspace.ts'
 
 const COLUMNS = ['firstname', 'last_quote_name', 'email']
 const HAR = ['Har', 'Wat', 'Har"quote"someone@yopmail.com']
@@ -12,7 +12,7 @@ describe('Workspace table', () => {
     })
 
     afterEach(async () => {
-        await browser.reloadSession()
+        await restartApp()
     })
 
     it('sorts a column ascending, descending, then back to unsorted', async () => {
