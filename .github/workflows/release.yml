@@ -117,7 +117,7 @@ jobs:
           SSL_COM_PASSWORD: ${{ secrets.SSL_COM_PASSWORD }}
           SSL_COM_TOTP_SECRET: ${{ secrets.SSL_COM_TOTP_SECRET }}
           DEBUG: electron-windows-installer:*
-        run: npx electron-forge make --platform=win32 --arch=x64 --targets @electron-forge/maker-squirrel
+        run: npx electron-forge make --platform=win32 --arch=x64 --targets squirrel
 
       - name: Verify the signature
         run: |
