@@ -1,0 +1,159 @@
+name: Test (Windows)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  clickhouse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    services:
+      clickhouse:
+        image: clickhouse/clickhouse-server:25.10
+        env:
+          CLICKHOUSE_USER: super_test_user
+          CLICKHOUSE_PASSWORD: test
+          CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+        ports:
+          - 8123:8123
+        options: >-
+          --health-cmd "wget -qO- http://127.0.0.1:8123/ping"
+          --health-interval 2s
+          --health-retries 30
+    steps:
+      - name: Install bore
+        run: curl -sSL https://github.com/ekzhang/bore/releases/download/v0.6.0/bore-v0.6.0-x86_64-unknown-linux-musl.tar.gz | tar -xz -C /usr/local/bin bore
+
+      - name: Open a tunnel to ClickHouse
+        run: |
+          nohup bore local 8123 --to bore.pub > "$RUNNER_TEMP/bore.log" 2>&1 &
+          for i in $(seq 1 30); do
+            address=$(grep -oE 'bore\.pub:[0-9]+' "$RUNNER_TEMP/bore.log" | head -1)
+            if [ -n "$address" ]; then
+              echo "$address" > "$RUNNER_TEMP/clickhouse-address"
+              echo "ClickHouse is at $address"
+              exit 0
+            fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/bore.log"
+          exit 1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clickhouse-address
+          path: ${{ runner.temp }}/clickhouse-address
+
+      - name: Keep the tunnel open until the Windows tests finish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          while true; do
+            pending=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq '[.jobs[] | select(.name | startswith("test ")) | select(.status != "completed")] | length')
+            if [ "$pending" = "0" ]; then exit 0; fi
+            if ! pgrep -x bore > /dev/null; then
+              cat "$RUNNER_TEMP/bore.log"
+              exit 1
+            fi
+            sleep 15
+          done
+
+  test:
+    name: test ${{ matrix.shard }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    timeout-minutes: 60
+    steps:
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Start Postgres
+        run: |
+          Get-Service -Name 'postgresql*' | Set-Service -Status Running -StartupType Automatic
+          & "$env:PGBIN\psql.exe" -d postgres -a -f setup/db.sql
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - run: npm ci
+
+      - run: npm run typecheck
+
+      - run: npm run package
+
+      - name: Wait for the ClickHouse tunnel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for ($i = 0; $i -lt 60; $i++) {
+            gh run download $env:GITHUB_RUN_ID -n clickhouse-address -D "$env:RUNNER_TEMP\clickhouse" 2>$null
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep -Seconds 10
+          }
+          $address = (Get-Content "$env:RUNNER_TEMP\clickhouse\clickhouse-address" -ErrorAction Stop).Trim()
+          $hostname, $port = $address.Split(':')
+          "CLICKHOUSE_HOST=$hostname" >> $env:GITHUB_ENV
+          "CLICKHOUSE_PORT=$port" >> $env:GITHUB_ENV
+          for ($i = 0; $i -lt 30; $i++) {
+            try {
+              Invoke-WebRequest -UseBasicParsing "http://${address}/ping" | Out-Null
+              exit 0
+            } catch {
+              Start-Sleep -Seconds 2
+            }
+          }
+          Write-Error "ClickHouse isn't reachable at $address"
+          exit 1
+
+      - name: Restore test results from earlier runs
+        uses: actions/cache/restore@v4
+        with:
+          path: .wdio/timings
+          key: test-results-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: test-results-windows-
+
+      - name: Run the tests
+        run: node test/run-shard.mts ${{ matrix.shard }}/6
+
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-windows-${{ matrix.shard }}
+          path: .wdio/junit
+          if-no-files-found: ignore
+
+  save-test-results:
+    needs: test
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: test-results-windows-*
+          path: .wdio/timings
+
+      - name: Save test results for later runs
+        uses: actions/cache/save@v4
+        with:
+          path: .wdio/timings
+          key: test-results-windows-${{ github.run_id }}-${{ github.run_attempt }}

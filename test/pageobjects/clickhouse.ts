@@ -2,8 +2,8 @@ import { $, expect } from '@wdio/globals'
 import { field } from './postgres.ts'
 
 export const CLICKHOUSE = {
-    host: 'localhost',
-    port: 8123,
+    host: process.env.CLICKHOUSE_HOST ?? 'localhost',
+    port: Number(process.env.CLICKHOUSE_PORT ?? 8123),
     database: 'super_test',
     user: 'super_test_user',
     password: 'test',

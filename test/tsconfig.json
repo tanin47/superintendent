@@ -30,6 +30,7 @@
         "specs",
         "pageobjects",
         "paths.ts",
+        "run-shard.mts",
         "../wdio.conf.ts"
     ]
 }

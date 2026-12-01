@@ -25,7 +25,7 @@
 
 - Run `npm run package` before end-to-end tests so they use the current app.
 - While working, run only the relevant tests: a spec file with `npx wdio run ./wdio.conf.ts --spec test/specs/<file>.e2e.ts`, or a single test by adding `--jasmineOpts.grep "<test name>"`.
-- Run the full suite (`npx wdio run ./wdio.conf.ts`) only before publishing a PR.
+- Don't run the full suite (`npx wdio run ./wdio.conf.ts`) before publishing a PR. CI runs it on Mac.
 - If a test fails in the full suite but not because of the change, run it individually. If it passes on its own, treat it as flaky and move on.
 
 ## Git

@@ -75,7 +75,7 @@ export const config: WebdriverIO.Config = {
     // Define all options that are relevant for the WebdriverIO instance here
     //
     // Level of logging verbosity: trace | debug | info | warn | error | silent
-    logLevel: 'info',
+    logLevel: 'warn',
     //
     // Set specific log levels per logger
     // loggers:
@@ -143,7 +143,11 @@ export const config: WebdriverIO.Config = {
     // Test reporter for stdout.
     // The only one supported by default is 'dot'
     // see also: https://webdriver.io/docs/dot-reporter
-    reporters: ['spec'],
+    reporters: ['spec', ['junit', {
+        outputDir: './.wdio/junit',
+        outputFileFormat: ({ cid }) => `results-${cid}.xml`,
+        addFileAttribute: true,
+    }]],
 
     // Options to be passed to Jasmine.
     jasmineOpts: {
