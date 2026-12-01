@@ -5,7 +5,9 @@ Your SQL workspace for CSVs and databases.
 
 Open the app, import your CSV, and write your SQL. No scripts, no CSV cleanup, no terminal. Everything runs on your machine.
 
-[Website](https://v2.superintendent.app) · [Download](https://github.com/tanin47/superintendent/releases/latest)
+Download the app from the [website](https://v2.superintendent.app).
+
+[![Watch the demo](marketing/write_sql.jpg)](marketing/demo.mp4)
 
 Features
 --------
@@ -14,12 +16,37 @@ Features
 - **Clean CSVs on import**: Messy column names are cleaned up, duplicate column names are made unique, and data types are detected automatically.
 - **Inspect and edit every row**: Scroll through millions of rows, spot bad values, and fix them right in the grid.
 - **Save your workspace**: Keep your validation queries and rerun them after a migration or a backfill.
+- **Work with Claude Code and Codex in the app**: Ask an AI agent to import data, write queries, and explore results right inside the app.
+- **Connect other AI agents with MCP**: The built-in MCP server lets any MCP-capable agent work with your workspace.
 - **Your data stays on your machine**: Queries run locally. Nothing is uploaded, and there's no account.
+
+Screenshots
+-----------
+
+**Import a CSV**
+
+![Import a CSV](marketing/import_csv.jpg)
+
+**Connect to a database**
+
+![Connect to a database](marketing/connect_database.jpg)
+
+**Write SQL**
+
+![Write SQL](marketing/write_sql.jpg)
+
+**Filter and sort**
+
+![Filter and sort](marketing/filter_and_sort.jpg)
+
+**Edit rows**
+
+![Edit rows](marketing/edit.jpg)
 
 Get started
 -----------
 
-1. Download the app from the [releases page](https://github.com/tanin47/superintendent/releases/latest), install it, and open it.
+1. Download the app from the [website](https://v2.superintendent.app), install it, and open it.
 2. Import your CSVs or connect to your databases.
 3. Write your SQL: join sources, scroll through rows, and fix values in the grid.
 
