@@ -55,6 +55,7 @@ const osxSign: OsxSignOptions = {
 const config: ForgeConfig = {
   packagerConfig: {
     appBundleId: DIRECT_BUNDLE_ID,
+    buildVersion: process.env.BUILD_NUMBER,
     extendInfo: {
       ElectronTeamID: 'S6482XAL5E',
       CFBundleDocumentTypes: [

@@ -76,6 +76,7 @@ jobs:
       - name: Build and sign the package
         env:
           APTABASE_APP_KEY: ${{ secrets.APTABASE_APP_KEY }}
+          BUILD_NUMBER: ${{ github.run_number }}
         run: npm run make:app-store
 
       - name: Validate the package
