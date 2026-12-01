@@ -39,7 +39,7 @@ jobs:
         run: |
           PG_BIN="$(brew --prefix postgresql@16)/bin"
           echo "$PG_BIN" >> "$GITHUB_PATH"
-          "$PG_BIN/initdb" -D "$RUNNER_TEMP/pgdata" --auth=trust
+          "$PG_BIN/initdb" -D "$RUNNER_TEMP/pgdata" --auth-local=trust --auth-host=scram-sha-256
           "$PG_BIN/pg_ctl" -D "$RUNNER_TEMP/pgdata" -l "$RUNNER_TEMP/postgres.log" -w start
           PATH="$PG_BIN:$PATH" ./setup/setup_db.sh
 
