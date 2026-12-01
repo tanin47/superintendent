@@ -142,6 +142,32 @@ jobs:
           path: .wdio/junit
           if-no-files-found: ignore
 
+  report:
+    needs: test
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      checks: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: test-results-windows-*
+          path: .wdio/results
+
+      - uses: mikepenz/action-junit-report@v6
+        with:
+          report_paths: .wdio/results/**/*.xml
+          check_name: Windows test results
+          transformers: '[{"searchValue":"::","replaceValue":"/"},{"searchValue":"\\\\","replaceValue":"/"},{"searchValue":"file://\\./","replaceValue":""}]'
+          detailed_summary: true
+          failed_summary_logs: true
+          include_time_in_summary: true
+          skip_success_summary: true
+          require_tests: true
+
   save-test-results:
     needs: test
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
