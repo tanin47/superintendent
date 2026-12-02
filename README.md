@@ -53,6 +53,10 @@ FAQ
 
 No. Query results are pulled into a local workspace and SQL runs there. Nothing is uploaded, and there's no account.
 
+**Does Superintendent track me?**
+
+Only anonymous usage patterns, like which features get used, through [Aptabase](https://aptabase.com). We don't collect anything that identifies you, and none of your data, queries, or files are ever sent.
+
 **Do edits in the grid change my database?**
 
 Only when you ask. You edit one cell at a time and confirm each change. Edits work only on tables with a primary key, so each edit touches exactly one row. Query results are read-only. Editing an imported CSV changes the workspace copy, not the original file.
