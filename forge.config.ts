@@ -136,7 +136,8 @@ const config: ForgeConfig = {
       ...(sign && { windowsSign }),
     }),
     new MakerZIP({}, ['darwin']),
-    new MakerDMG({ format: 'ULFO', icon: 'assets/icon.icns' }),
+    // A per-arch volume name keeps the arm64 and x64 builds from racing over /Volumes/Superintendent.
+    new MakerDMG((arch) => ({ format: 'ULFO', icon: 'assets/icon.icns', title: `Superintendent-${arch}` })),
     new MakerDeb({}),
     new MakerRpm({}),
   ],
