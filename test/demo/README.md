@@ -13,13 +13,13 @@ The planted answer: on 2026-06-01 the Slack integration moved from the Team plan
 ## Setup
 
 ```sh
-cd test/data/demo
+cd test/demo
 export PGPASSWORD=dev
-psql -U super_dev_user -h localhost -d postgres -c "DROP DATABASE IF EXISTS pagewell" -c "CREATE DATABASE pagewell"
-psql -q -U super_dev_user -h localhost -d pagewell -f pagewell.sql
+psql -U postgres -h localhost -d postgres -c "DROP DATABASE IF EXISTS pagewell" -c "DROP ROLE IF EXISTS super_dev_user" -c "CREATE ROLE super_dev_user LOGIN PASSWORD 'dev'" -c "CREATE DATABASE pagewell"
+psql -q -U postgres -h localhost -d pagewell -f pagewell.sql -c "GRANT SELECT ON ALL TABLES IN SCHEMA public TO super_dev_user"
 ```
 
-Before each take, start from an empty project and keep `test/data/demo` open in Finder.
+Before each take, start from an empty project and keep `test/demo` open in Finder.
 
 ## Shot list
 
