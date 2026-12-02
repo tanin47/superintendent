@@ -136,4 +136,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
         shell: bash
-        run: gh release upload "$TAG" out/make/squirrel.windows/x64/*-Setup.exe --clobber
+        run: gh release upload "$TAG" out/make/squirrel.windows/x64/*-Setup.exe out/make/squirrel.windows/x64/*-full.nupkg out/make/squirrel.windows/x64/RELEASES --clobber
