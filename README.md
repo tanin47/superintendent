@@ -9,7 +9,7 @@ Your SQL workspace for CSVs and databases.
 
 Open the app, import your CSV, and write your SQL. No scripts, no CSV cleanup, no terminal. Everything runs on your machine.
 
-Download the app from the [website](https://v2.superintendent.app). Available for Mac and Windows.
+Download the app from the [website](https://superintendent.app). Available for Mac and Windows.
 
 [Demo](https://github.com/user-attachments/assets/b7a08a08-1786-44bd-880c-e17422940c42)
 
@@ -42,7 +42,7 @@ Screenshots
 Get started
 -----------
 
-1. Download the app from the [website](https://v2.superintendent.app), install it, and open it.
+1. Download the app from the [website](https://superintendent.app), install it, and open it.
 2. Import your CSVs or connect to your databases.
 3. Write your SQL: join sources, scroll through rows, and fix values in the grid.
 
