@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte';
   import type { Agent } from '../common/agent';
-  import { agentInfo, agents, refreshAgentStatus } from './claudeStore.svelte';
+  import { agentInfo, agents, refreshAgentStatus, setAgentStatus } from './claudeStore.svelte';
 
   let { agent }: { agent: Agent } = $props();
 
@@ -13,6 +13,7 @@
 
   const status = $derived(agents[agent].status);
   const loadError = $derived(agents[agent].error);
+  const loginError = $derived(agents[agent].loginError);
   const name = $derived(agentInfo(agent).label);
 
   onMount(() => {
@@ -43,15 +44,20 @@
 
   function install(): Promise<void> {
     output = '';
-    return step('installing', async () => (agents[agent].status = await window.electron.installAgent(agent)));
+    return step('installing', async () => setAgentStatus(agent, await window.electron.installAgent(agent)));
   }
 
   function logIn(): Promise<void> {
     output = '';
-    return step('logging-in', async () => (agents[agent].status = await window.electron.logInToAgent(agent)));
+    return step('logging-in', async () => {
+      const status = await window.electron.logInToAgent(agent);
+      agents[agent].loginError = null;
+      setAgentStatus(agent, status);
+    });
   }
 
   function checkAgain(): Promise<void> {
+    agents[agent].loginError = null;
     return step('checking', () => refreshAgentStatus(agent, true));
   }
 </script>
@@ -77,7 +83,10 @@
     {/if}
   {:else}
     <i class="ph ph-sign-in text-3xl opacity-60"></i>
-    <p class="font-medium">{name} isn't logged in</p>
+    <p class="font-medium">{loginError === null ? `${name} isn't logged in` : `Log in to ${name} again`}</p>
+    {#if loginError !== null}
+      <p class="text-xs text-error select-text" data-testid="claude-setup-login-error">{loginError}</p>
+    {/if}
     <p class="text-xs opacity-60">{name} {status.version} is installed. Logging in opens your browser to sign in with your {agent === 'codex' ? 'ChatGPT' : 'Claude'} account.</p>
   {/if}
 

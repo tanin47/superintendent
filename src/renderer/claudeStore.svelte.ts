@@ -38,6 +38,7 @@ export const EFFORT_LABELS: Record<string, { long: string; short: string }> = {
 type AgentState = {
   status: AgentStatus | null;
   error: string | null;
+  loginError: string | null;
   models: AgentModel[] | null;
   modelsError: string | null;
 };
@@ -45,7 +46,7 @@ type AgentState = {
 type AgentSettings = { model: string | null; effort: string | null; fastMode: boolean };
 
 function emptyState(): AgentState {
-  return { status: null, error: null, models: null, modelsError: null };
+  return { status: null, error: null, loginError: null, models: null, modelsError: null };
 }
 
 export const agents = $state<Record<Agent, AgentState>>({ 'claude-code': emptyState(), codex: emptyState() });
@@ -90,10 +91,23 @@ export function chatOptions(agent: Agent): AgentChatOptions | null {
   };
 }
 
+const AUTH_ERROR = /failed to authenticate|authentication_failed|oauth|invalid api key|\/login|not logged in|unauthorized|401|refresh token|(sign|log) in again/i;
+
+export function noteAgentError(agent: Agent, text: string, isAuthError = false): void {
+  if (!isAuthError && !AUTH_ERROR.test(text)) return;
+  agents[agent].loginError = text;
+  const status = agents[agent].status;
+  if (status !== null) status.loggedIn = false;
+}
+
+export function setAgentStatus(agent: Agent, status: AgentStatus): void {
+  agents[agent].status = agents[agent].loginError === null ? status : { ...status, loggedIn: false };
+}
+
 export async function refreshAgentStatus(agent: Agent, fresh = false): Promise<AgentStatus> {
   try {
     const status = await window.electron.getAgentStatus(agent, fresh);
-    agents[agent].status = status;
+    setAgentStatus(agent, status);
     agents[agent].error = null;
     return status;
   } catch (error) {
@@ -137,7 +151,7 @@ export abstract class AgentChat {
       await window.electron.sendAgentChat(this.agent, this.id, text, options);
     } catch (error) {
       this.running = false;
-      this.items.push({ kind: 'error', text: errorMessage(error) });
+      this.pushError(errorMessage(error));
     }
   }
 
@@ -149,7 +163,7 @@ export abstract class AgentChat {
   handle(event: AgentChatEvent): void {
     if (event.type === 'exit') {
       if (this.running && !this.interrupted && event.code !== 0) {
-        this.items.push({ kind: 'error', text: event.error ?? `${agentInfo(this.agent).label} stopped unexpectedly (exit code ${event.code}).` });
+        this.pushError(event.error ?? `${agentInfo(this.agent).label} stopped unexpectedly (exit code ${event.code}).`);
       }
       this.running = false;
       return;
@@ -158,6 +172,11 @@ export abstract class AgentChat {
   }
 
   protected abstract handleEvent(event: Exclude<AgentChatEvent, { type: 'exit' }>): void;
+
+  protected pushError(text: string, isAuthError = false): void {
+    this.items.push({ kind: 'error', text });
+    noteAgentError(this.agent, text, isAuthError);
+  }
 
   protected push<T extends ChatItem>(item: T): T {
     this.items.push(item);
@@ -227,8 +246,12 @@ export class ClaudeChat extends AgentChat {
     this.running = false;
     if (data.is_error !== true) return;
     const errors = Array.isArray(data.errors) ? data.errors.join('\n') : '';
-    this.items.push({ kind: 'error', text: (typeof data.result === 'string' && data.result) || errors || 'Claude Code ran into an error.' });
+    this.pushError((typeof data.result === 'string' && data.result) || errors || 'Claude Code ran into an error.');
   }
+}
+
+function isUnauthorized(error: Data | null | undefined): boolean {
+  return error?.codexErrorInfo === 'unauthorized';
 }
 
 export class CodexChat extends AgentChat {
@@ -272,9 +295,10 @@ export class CodexChat extends AgentChat {
 
   private handleError(params: Data): void {
     if (params.willRetry === true) return;
-    const message = String((params.error as Data | undefined)?.message ?? 'Codex ran into an error.');
+    const error = params.error as Data | undefined;
+    const message = String(error?.message ?? 'Codex ran into an error.');
     this.lastError = message;
-    this.items.push({ kind: 'error', text: message });
+    this.pushError(message, isUnauthorized(error));
   }
 
   private handleTurnCompleted(turn: Data): void {
@@ -282,7 +306,7 @@ export class CodexChat extends AgentChat {
     const error = turn.error as Data | null;
     if (turn.status === 'failed' && !this.interrupted) {
       const message = String(error?.message ?? 'Codex ran into an error.');
-      if (message !== this.lastError) this.items.push({ kind: 'error', text: message });
+      if (message !== this.lastError) this.pushError(message, isUnauthorized(error));
     }
     this.lastError = null;
   }

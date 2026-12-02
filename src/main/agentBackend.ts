@@ -8,6 +8,7 @@ export interface AgentBackend {
   usage(): Promise<AgentUsage>
   install(sender: WebContents): Promise<AgentStatus>
   logIn(sender: WebContents): Promise<AgentStatus>
+  logOut(): Promise<AgentStatus>
   send(sender: WebContents, chatId: number, text: string, options: AgentChatOptions): Promise<void>
   interrupt(chatId: number): void | Promise<void>
   close(chatId: number): void
@@ -71,6 +72,7 @@ export function initializeAgents(backends: Record<Agent, AgentBackend>): void {
   ipcMain.handle('agent-usage', (_event, agent: Agent) => backends[agent].usage());
   ipcMain.handle('agent-install', (event, agent: Agent) => backends[agent].install(event.sender));
   ipcMain.handle('agent-log-in', (event, agent: Agent) => backends[agent].logIn(event.sender));
+  ipcMain.handle('agent-log-out', (_event, agent: Agent) => backends[agent].logOut());
   ipcMain.handle('agent-chat-send', (event, agent: Agent, chatId: number, text: string, options: AgentChatOptions) =>
     backends[agent].send(event.sender, globalChatId(event.sender, chatId), text, options));
   ipcMain.handle('agent-chat-interrupt', (event, agent: Agent, chatId: number) => {
