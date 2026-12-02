@@ -55,6 +55,25 @@ describe('Copy', () => {
             expect((await readClipboard()).text).toBe('id,name,value\n39,name39,value39')
         })
 
+        it('copies the text in the agent chat instead of the selected row', async () => {
+            await selectRow(0)
+            await $('[data-testid="claude-toggle"]').click()
+            await $('[data-testid="claude-input"]').setValue('hello there')
+            await browser.keys('Enter')
+            const message = $('[data-testid="claude-assistant-message"]')
+            await expect(message).toHaveText('Echo: hello there')
+            await message.click()
+            await browser.execute((element) => {
+                const range = document.createRange()
+                range.selectNodeContents(element)
+                window.getSelection()!.removeAllRanges()
+                window.getSelection()!.addRange(range)
+            }, await message.getElement())
+            await browser.keys([MOD, 'c'])
+            await expect(resultTab()).not.toHaveText(expect.stringContaining('Copied'))
+            await browser.waitUntil(async () => (await readClipboard()).text.trim() === 'Echo: hello there')
+        })
+
         it('cancels copying at the confirmation', async () => {
             await importCsv('many_rows.csv')
             await selectAll()

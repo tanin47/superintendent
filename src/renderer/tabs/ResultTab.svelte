@@ -239,14 +239,14 @@ function isColHeaderSelected(selection: Selection | null, col: number): boolean 
   return selection !== null && selection.selectedRowRange === null && isColSelected(selection, col)
 }
 
-function releaseFocus() {
-  (document.activeElement as HTMLElement | null)?.blur()
+function focusGrid() {
+  root.focus({preventScroll: true})
 }
 
 function selectAll(event: MouseEvent) {
   if (event.button !== 0) return
   event.preventDefault()
-  releaseFocus()
+  focusGrid()
   selectionAnchor = null
   selection = {selectedRowRange: null, selectedColRange: null}
 }
@@ -254,7 +254,7 @@ function selectAll(event: MouseEvent) {
 function startRowSelection(event: MouseEvent, row: number) {
   if (event.button !== 0) return
   event.preventDefault()
-  releaseFocus()
+  focusGrid()
   selectionAnchor = {kind: 'rows', row}
   selection = {selectedRowRange: toRange(row, row), selectedColRange: null}
 }
@@ -262,7 +262,7 @@ function startRowSelection(event: MouseEvent, row: number) {
 function startColSelection(event: MouseEvent, col: number) {
   if (event.button !== 0 || isTextSelectCell(textSelectCell, HEADER_ROW, col)) return
   event.preventDefault()
-  releaseFocus()
+  focusGrid()
   selectionAnchor = {kind: 'cols', col}
   selection = {selectedRowRange: null, selectedColRange: toRange(col, col)}
 }
@@ -275,7 +275,7 @@ function startCellSelection(event: MouseEvent, row: number, col: number) {
     return
   }
   event.preventDefault()
-  releaseFocus()
+  focusGrid()
   selectionAnchor = {kind: 'cells', row, col}
   selection = {selectedRowRange: toRange(row, row), selectedColRange: toRange(col, col)}
 }
@@ -377,7 +377,7 @@ function isEditing(): boolean {
 
 function handleKeydown(event: KeyboardEvent) {
   if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'c') return
-  if (selection === null || copying !== null || textSelectCell !== null || root.offsetParent === null || isEditing()) return
+  if (selection === null || copying !== null || textSelectCell !== null || !root.contains(document.activeElement) || isEditing()) return
 
   event.preventDefault()
   const {selectedRowRange, selectedColRange} = selection
@@ -611,7 +611,7 @@ function handleResize(event: MouseEvent) {
 
 <div class="pointer-events-none invisible absolute font-mono text-xs" bind:this={dummyElem}>a</div>
 
-<div bind:this={root} class="relative flex h-full w-full flex-col [--grid-line:color-mix(in_oklch,currentColor_10%,transparent)]" class:result-editing={editing} data-testid="result-tab">
+<div bind:this={root} tabindex="-1" class="relative flex h-full w-full flex-col outline-none [--grid-line:color-mix(in_oklch,currentColor_10%,transparent)]" class:result-editing={editing} data-testid="result-tab">
   <div class="flex h-7 shrink-0 items-center gap-2 border-b border-(--grid-line) px-3 text-xs">
     {#if database !== null}
       <SourceChip {database} />
