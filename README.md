@@ -29,13 +29,13 @@ Screenshots
 
 <table>
   <tr>
-    <td align="center"><a href="marketing/import_csv.jpg"><img src="marketing/import_csv.jpg" width="260" alt="Import a CSV"></a><br>Import a CSV</td>
-    <td align="center"><a href="marketing/connect_database.jpg"><img src="marketing/connect_database.jpg" width="260" alt="Connect to a database"></a><br>Connect to a database</td>
-    <td align="center"><a href="marketing/write_sql.jpg"><img src="marketing/write_sql.jpg" width="260" alt="Write SQL"></a><br>Write SQL</td>
+    <td align="center"><a href="marketing/mac/import_csv.jpg"><img src="marketing/mac/import_csv.jpg" width="260" alt="Import a CSV"></a><br>Import a CSV</td>
+    <td align="center"><a href="marketing/mac/connect_database.jpg"><img src="marketing/mac/connect_database.jpg" width="260" alt="Connect to a database"></a><br>Connect to a database</td>
+    <td align="center"><a href="marketing/mac/write_sql.jpg"><img src="marketing/mac/write_sql.jpg" width="260" alt="Write SQL"></a><br>Write SQL</td>
   </tr>
   <tr>
-    <td align="center"><a href="marketing/filter_and_sort.jpg"><img src="marketing/filter_and_sort.jpg" width="260" alt="Filter and sort"></a><br>Filter and sort</td>
-    <td align="center"><a href="marketing/edit.jpg"><img src="marketing/edit.jpg" width="260" alt="Edit rows"></a><br>Edit rows</td>
+    <td align="center"><a href="marketing/mac/filter_and_sort.jpg"><img src="marketing/mac/filter_and_sort.jpg" width="260" alt="Filter and sort"></a><br>Filter and sort</td>
+    <td align="center"><a href="marketing/mac/edit.jpg"><img src="marketing/mac/edit.jpg" width="260" alt="Edit rows"></a><br>Edit rows</td>
   </tr>
 </table>
 
