@@ -34,6 +34,7 @@
   let input = $state<HTMLTextAreaElement>();
 
   const ready = $derived(isAgentReady(agentState.status));
+  const options = $derived(chatOptions(agent));
   let stuckToBottom = true;
 
   function onScroll(): void {
@@ -48,7 +49,7 @@
   });
 
   $effect(() => {
-    if (ready) input?.focus();
+    if (ready && options !== null) input?.focus();
   });
 
   $effect(() => {
@@ -63,7 +64,6 @@
 
   async function submit(): Promise<void> {
     const text = draft.trim();
-    const options = chatOptions(agent);
     if (text === '' || chat.running || !ready || options === null) return;
     draft = '';
     stuckToBottom = true;
@@ -193,6 +193,7 @@
           rows="3"
           placeholder="Ask {info.assistant}…"
           onkeydown={onKeydown}
+          disabled={options === null}
           data-testid="claude-input"
         ></textarea>
         <div class="flex items-center gap-1">
@@ -206,7 +207,7 @@
               <i class="ph ph-stop text-xs"></i>Stop
             </button>
           {:else}
-            <button class="btn btn-xs shrink-0" onclick={submit} disabled={draft.trim() === '' || chatOptions(agent) === null} data-testid="claude-send">
+            <button class="btn btn-xs shrink-0" onclick={submit} disabled={draft.trim() === '' || options === null} data-testid="claude-send">
               <i class="ph ph-paper-plane-right text-xs"></i>Send
             </button>
           {/if}

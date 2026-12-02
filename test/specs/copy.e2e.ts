@@ -58,7 +58,9 @@ describe('Copy', () => {
         it('copies the text in the agent chat instead of the selected row', async () => {
             await selectRow(0)
             await $('[data-testid="claude-toggle"]').click()
-            await $('[data-testid="claude-input"]').setValue('hello there')
+            const input = $('[data-testid="claude-input"]')
+            await expect(input).toBeEnabled()
+            await input.setValue('hello there')
             await browser.keys('Enter')
             const message = $('[data-testid="claude-assistant-message"]')
             await expect(message).toHaveText('Echo: hello there')
