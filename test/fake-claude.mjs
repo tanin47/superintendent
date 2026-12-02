@@ -1,7 +1,10 @@
 #!/usr/bin/env node
+import fs from 'node:fs'
+import path from 'node:path'
 import readline from 'node:readline'
 
 const args = process.argv.slice(2)
+const loggedOutFile = path.resolve(import.meta.dirname, '../.wdio/user-data', process.env.WDIO_WORKER_ID ?? 'default', 'profile', 'fake-claude-logged-out')
 
 if (args[0] === '--version') {
     console.log('9.9.9 (Claude Code)')
@@ -9,7 +12,21 @@ if (args[0] === '--version') {
 }
 
 if (args[0] === 'auth' && args[1] === 'status') {
-    console.log(JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', email: 'fake@example.com', orgName: 'Fake Organization' }))
+    const loggedIn = !fs.existsSync(loggedOutFile)
+    console.log(JSON.stringify(loggedIn ? { loggedIn, authMethod: 'claude.ai', email: 'fake@example.com', orgName: 'Fake Organization' } : { loggedIn }))
+    process.exit(loggedIn ? 0 : 1)
+}
+
+if (args[0] === 'auth' && args[1] === 'login') {
+    fs.rmSync(loggedOutFile, { force: true })
+    console.log('Login successful.')
+    process.exit(0)
+}
+
+if (args[0] === 'auth' && args[1] === 'logout') {
+    fs.mkdirSync(path.dirname(loggedOutFile), { recursive: true })
+    fs.writeFileSync(loggedOutFile, '')
+    console.log('Successfully logged out from your Anthropic account.')
     process.exit(0)
 }
 
@@ -71,6 +88,10 @@ async function reply(text) {
     if (text === 'hang') return
     if (text === 'fail') {
         emit({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'Something broke.' })
+        return
+    }
+    if (text === 'expired') {
+        emit({ type: 'result', subtype: 'success', is_error: true, result: 'Failed to authenticate: oauth session expired and could not be refreshed' })
         return
     }
     if (text === 'list sources') {

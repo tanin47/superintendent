@@ -8,6 +8,11 @@ if (args[0] === '--version') {
     process.exit(0)
 }
 
+if (args[0] === 'login' && args.length === 1) {
+    console.log('Successfully logged in')
+    process.exit(0)
+}
+
 if (args[0] === 'login' && args[1] === 'status') {
     console.log('Logged in using ChatGPT')
     process.exit(0)
@@ -77,6 +82,12 @@ async function runTurn(turnId, params) {
     if (text === 'fail') {
         notify('error', { turnId, willRetry: false, error: { message: 'Something broke.' } })
         complete(turnId, 'failed', { message: 'Something broke.' })
+        return
+    }
+    if (text === 'expired') {
+        const error = { message: 'Your access token could not be refreshed.', codexErrorInfo: 'unauthorized' }
+        notify('error', { turnId, willRetry: false, error })
+        complete(turnId, 'failed', error)
         return
     }
     if (text === 'list sources') {

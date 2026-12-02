@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { Agent, AgentUsage, AgentUsageLimit } from '../common/agent';
-  import { agentInfo, claude } from './claudeStore.svelte';
+  import { agentInfo, agents, claude, noteAgentError, setAgentStatus } from './claudeStore.svelte';
 
   let { agent }: { agent: Agent } = $props();
 
@@ -19,6 +19,7 @@
   let loading = $state(false);
   let usage = $state<AgentUsage | null>(null);
   let errorMessage = $state<string | null>(null);
+  let loggingOut = $state(false);
   let root: HTMLDivElement;
 
   const session = $derived(usage?.limits.find((limit) => limit.kind === 'session') ?? null);
@@ -48,9 +49,29 @@
     try {
       usage = await window.electron.getAgentUsage(agent);
     } catch (error) {
-      errorMessage = (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+      errorMessage = message(error);
+      noteAgentError(agent, errorMessage);
     } finally {
       loading = false;
+    }
+  }
+
+  function message(error: unknown): string {
+    return (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+  }
+
+  async function logOut(): Promise<void> {
+    loggingOut = true;
+    errorMessage = null;
+    try {
+      agents[agent].loginError = null;
+      setAgentStatus(agent, await window.electron.logOutOfAgent(agent));
+      usage = null;
+      open = false;
+    } catch (error) {
+      errorMessage = message(error);
+    } finally {
+      loggingOut = false;
     }
   }
 
@@ -142,6 +163,11 @@
           {/if}
         </div>
       {/if}
+
+      <button class="btn btn-ghost btn-xs justify-start gap-2 px-1 font-normal opacity-70" onclick={logOut} disabled={loggingOut} data-testid="claude-log-out">
+        {#if loggingOut}<span class="loading loading-spinner loading-xs"></span>{:else}<i class="ph ph-sign-out text-base"></i>{/if}
+        Log out of {agentInfo(agent).label}
+      </button>
 
       {#if errorMessage !== null}
         <p class="text-xs text-error select-text" data-testid="claude-usage-error">{errorMessage}</p>

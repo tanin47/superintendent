@@ -165,7 +165,19 @@ async function logIn(sender: WebContents): Promise<AgentStatus> {
   const child = spawnCli(claude, ['auth', 'login'], {env, stdio: ['ignore', 'pipe', 'pipe']});
   streamOutput(child, sender);
   await waitForExit(child);
-  return status();
+  stopAllProcesses();
+  return status(true);
+}
+
+async function logOut(): Promise<AgentStatus> {
+  const {claude, env} = await claudePath();
+  stopAllProcesses();
+  await runCli(claude, ['auth', 'logout'], env);
+  return status(true);
+}
+
+function stopAllProcesses(): void {
+  for (const session of sessions.values()) stopProcess(session);
 }
 
 function sendEvent(session: Session, chatId: number, event: AgentChatEvent): void {
@@ -266,6 +278,7 @@ export const claudeCodeBackend: AgentBackend = {
   usage,
   install,
   logIn,
+  logOut,
   send,
   interrupt,
   close: closeSession,

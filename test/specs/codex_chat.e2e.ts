@@ -70,6 +70,17 @@ describe('Codex chat', () => {
         await expect($$('[data-testid="claude-error"]')).toBeElementsArrayOfSize(1)
     })
 
+    it('asks to log in again when Codex is unauthorized', async () => {
+        await openCodex()
+        await ask('expired')
+        const setup = chat().$('[data-testid="claude-setup"]')
+        await expect(setup).toHaveText(expect.stringContaining('Log in to Codex CLI again'))
+        await expect(setup.$('[data-testid="claude-setup-login-error"]')).toHaveText('Your access token could not be refreshed.')
+        await setup.$('button=Log in').click()
+        await ask('hello')
+        await expect(assistantMessages()[0]).toHaveText(expect.stringContaining('hello'))
+    })
+
     it('lists the models from Codex and sends the model, effort and fast mode', async () => {
         await openCodex()
         const button = chat().$('[data-testid="claude-model-button"]')

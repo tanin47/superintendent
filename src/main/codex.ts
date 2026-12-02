@@ -256,7 +256,15 @@ async function logIn(sender: WebContents): Promise<AgentStatus> {
   const child = spawnCli(codex, ['login'], {env, stdio: ['ignore', 'pipe', 'pipe']});
   streamOutput(child, sender);
   await waitForExit(child);
-  return status();
+  closeAllSessions();
+  return status(true);
+}
+
+async function logOut(): Promise<AgentStatus> {
+  const {codex, env} = await codexPath();
+  closeAllSessions();
+  await runCli(codex, ['logout'], env);
+  return status(true);
 }
 
 function sendEvent(session: Session, chatId: number, event: AgentChatEvent): void {
@@ -360,16 +368,19 @@ function closeSession(chatId: number): void {
   session.server = null;
 }
 
+function closeAllSessions(): void {
+  for (const chatId of [...sessions.keys()]) closeSession(chatId);
+}
+
 export const codexBackend: AgentBackend = {
   status,
   models: listModels,
   usage,
   install,
   logIn,
+  logOut,
   send,
   interrupt,
   close: closeSession,
-  closeAll: () => {
-    for (const chatId of [...sessions.keys()]) closeSession(chatId);
-  },
+  closeAll: closeAllSessions,
 };

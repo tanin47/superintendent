@@ -95,6 +95,28 @@ describe('Claude chat', () => {
         await expect($('[data-testid="claude-error"]')).toHaveText('Something broke.')
     })
 
+    it('asks to log in again when the login expired', async () => {
+        await openChat()
+        await ask('expired')
+        const setup = chat().$('[data-testid="claude-setup"]')
+        await expect(setup).toHaveText(expect.stringContaining('Log in to Claude Code again'))
+        await expect(setup.$('[data-testid="claude-setup-login-error"]')).toHaveText('Failed to authenticate: oauth session expired and could not be refreshed')
+        await setup.$('button=Log in').click()
+        await expect(chat().$('[data-testid="claude-user-message"]')).toHaveText('expired')
+        await ask('hello')
+        await expect(assistantMessages()[0]).toHaveText('Echo (resumed fake-session): hello')
+    })
+
+    it('logs out and back in', async () => {
+        await openChat()
+        await chat().$('[data-testid="claude-usage-button"]').click()
+        await chat().$('[data-testid="claude-log-out"]').click()
+        const setup = chat().$('[data-testid="claude-setup"]')
+        await expect(setup).toHaveText(expect.stringContaining("Claude Code isn't logged in"))
+        await setup.$('button=Log in').click()
+        await expect(chat().$('[data-testid="claude-input"]')).toBeDisplayed()
+    })
+
     it('keeps the conversation when the panel is closed and reopened', async () => {
         await openChat()
         await ask('first')
