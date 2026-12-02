@@ -11,9 +11,9 @@ let manualCheck = false;
 let downloadedVersion = '';
 let beforeRestart: () => void = () => undefined;
 
-// The Mac App Store updates its build itself. Squirrel.Windows isn't set up yet, and Linux packages can't update themselves.
+// The Mac App Store updates its build itself, and Linux packages can't update themselves.
 export function updatesSupported(): boolean {
-  return process.platform === 'darwin' && !process.mas && app.isPackaged && !app.commandLine.hasSwitch('e2e-machine-file');
+  return (process.platform === 'darwin' || process.platform === 'win32') && !process.mas && app.isPackaged && !app.commandLine.hasSwitch('e2e-machine-file');
 }
 
 function showMessage(options: MessageBoxOptions): Promise<Electron.MessageBoxReturnValue> {
@@ -89,6 +89,8 @@ export function initializeUpdater(options: {beforeRestart: () => void}): void {
     if (reported) void showMessage({type: 'warning', message: 'Couldn\'t check for updates', detail: error.message});
   });
 
-  setTimeout(() => checkForUpdates(false), STARTUP_DELAY);
+  // Squirrel.Windows starts the app with this flag right after installing it, while Update.exe still holds a lock
+  // that makes an update check fail.
+  if (!process.argv.includes('--squirrel-firstrun')) setTimeout(() => checkForUpdates(false), STARTUP_DELAY);
   setInterval(() => checkForUpdates(false), CHECK_INTERVAL);
 }
