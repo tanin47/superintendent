@@ -16,7 +16,7 @@
 
   let { onclose, editing = null }: { onclose: () => void; editing?: string | null } = $props();
 
-  const ENGINE_ORDER: DatabaseEngine[] = ['postgresql', 'sqlite', 'mysql', 'snowflake', 'clickhouse'];
+  const ENGINE_ORDER: DatabaseEngine[] = ['postgresql', 'sqlite', 'mysql', 'sqlserver', 'snowflake', 'clickhouse'];
 
   const POSTGRES_SSL_MODES = [
     { label: 'Disable', value: 'disable' },
@@ -76,7 +76,7 @@
       database: engine === 'clickhouse' ? 'default' : '',
       user: engine === 'clickhouse' ? 'default' : '',
       password: '',
-      ssl: engine === 'postgresql' ? 'prefer' : engine === 'clickhouse' ? 'on' : 'off',
+      ssl: engine === 'postgresql' ? 'prefer' : engine === 'clickhouse' || engine === 'sqlserver' ? 'on' : 'off',
       account: '',
       warehouse: '',
       schema: '',
@@ -130,6 +130,7 @@
     const sslMode = parsed.searchParams.get('sslmode');
     if (config.engine === 'postgresql' && sslMode && POSTGRES_SSL_MODES.some((mode) => mode.value === sslMode)) config.ssl = sslMode;
     if (config.engine === 'mysql' && parsed.searchParams.has('ssl')) config.ssl = parsed.searchParams.get('ssl') === 'false' ? 'off' : 'on';
+    if (config.engine === 'sqlserver' && parsed.searchParams.has('encrypt')) config.ssl = parsed.searchParams.get('encrypt') === 'false' ? 'off' : 'on';
   }
 
   function toggleHttps(event: Event): void {
@@ -457,6 +458,17 @@
                 disabled={busy}
               />
               Use SSL
+            </label>
+          {:else if config.engine === 'sqlserver'}
+            <label class="flex items-center gap-2">
+              <input
+                type="checkbox"
+                class="checkbox checkbox-xs"
+                checked={config.ssl === 'on'}
+                onchange={(event) => (config.ssl = event.currentTarget.checked ? 'on' : 'off')}
+                disabled={busy}
+              />
+              Encrypt connection
             </label>
           {:else}
             <label class="flex items-center gap-2">

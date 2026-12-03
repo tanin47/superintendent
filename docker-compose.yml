@@ -27,6 +27,25 @@ services:
       interval: 2s
       retries: 60
 
+  # SQL Server has no init scripts, so the health check creates the databases and users. setup/sqlserver.sql is
+  # idempotent, and the container is healthy once it has run.
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    platform: linux/amd64
+    environment:
+      ACCEPT_EULA: Y
+      MSSQL_SA_PASSWORD: Super_admin1
+    ports:
+      - 51433:1433
+    volumes:
+      - ./setup/sqlserver.sql:/setup/sqlserver.sql:ro
+    healthcheck:
+      test: /opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa -P Super_admin1 -i /setup/sqlserver.sql
+      interval: 60s
+      start_period: 120s
+      start_interval: 2s
+      retries: 3
+
   clickhouse:
     image: clickhouse/clickhouse-server:25.10
     environment:

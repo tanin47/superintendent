@@ -89,6 +89,16 @@ export interface MysqlConnectionConfig {
   ssl: boolean
 }
 
+export interface SqlServerConnectionConfig {
+  kind: 'sqlserver'
+  host: string
+  port: number
+  database: string
+  user: string
+  password: string
+  encrypt: boolean
+}
+
 export type SnowflakeAuth = 'token' | 'keypair'
 
 export interface SnowflakeConnectionConfig {
@@ -106,7 +116,7 @@ export interface SnowflakeConnectionConfig {
   schema: string
 }
 
-export type DatabaseConnection = PostgresConnectionConfig | SqliteConnectionConfig | ClickhouseConnectionConfig | SnowflakeConnectionConfig | MysqlConnectionConfig
+export type DatabaseConnection = PostgresConnectionConfig | SqliteConnectionConfig | ClickhouseConnectionConfig | SnowflakeConnectionConfig | MysqlConnectionConfig | SqlServerConnectionConfig
 
 export function isSqliteConnection(connection: DatabaseConnection): connection is SqliteConnectionConfig {
   return 'file' in connection
@@ -124,7 +134,11 @@ export function isMysqlConnection(connection: DatabaseConnection): connection is
   return 'kind' in connection && connection.kind === 'mysql'
 }
 
-export type DatabaseEngine = 'postgresql' | 'sqlite' | 'mysql' | 'snowflake' | 'clickhouse'
+export function isSqlServerConnection(connection: DatabaseConnection): connection is SqlServerConnectionConfig {
+  return 'kind' in connection && connection.kind === 'sqlserver'
+}
+
+export type DatabaseEngine = 'postgresql' | 'sqlite' | 'mysql' | 'sqlserver' | 'snowflake' | 'clickhouse'
 
 export interface SavedDatabase {
   id: string

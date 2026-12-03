@@ -1,8 +1,8 @@
 import path from 'node:path'
 import { $, browser, expect } from '@wdio/globals'
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { CSV_DIR, mcpPort } from '../paths.ts'
+import type { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { CSV_DIR } from '../paths.ts'
+import { callTool, closeDialog, connect, setEnabled, readToken, url } from '../pageobjects/mcp.ts'
 import { addPostgres, CONNECTION, withPostgres } from '../pageobjects/postgres.ts'
 import { addMysql, MYSQL, mysqlRows, withMysql } from '../pageobjects/mysql.ts'
 import { activeTopTab, expectTable, queryTab, restartFresh, resultTab } from '../pageobjects/workspace.ts'
@@ -12,43 +12,6 @@ const OTHER_DATABASE = 'other_pg'
 const MYSQL_DATABASE = 'test_mysql'
 const OTHER_USER = 'mcp_other_user'
 const SECRET = 'Sekret_Value_42'
-
-type ToolResult = { isError?: boolean; text: string }
-
-function url(): string {
-    return `http://127.0.0.1:${mcpPort()}/mcp`
-}
-
-async function openAgentsDialog(): Promise<void> {
-    if (!(await $('[data-testid="claude-panel"]').isExisting())) await $('[data-testid="claude-toggle"]').click()
-    await $('[data-testid="mcp-server"]').click()
-    await expect($('dialog[open]').$('h3')).toHaveText('MCP server')
-}
-
-async function closeDialog(): Promise<void> {
-    await $('dialog[open]').$('button=Close').click()
-    await expect($('dialog[open]')).not.toBeExisting()
-}
-
-async function setEnabled(enabled: boolean): Promise<void> {
-    await openAgentsDialog()
-    const toggle = $('[data-testid="mcp-toggle"]')
-    await expect(toggle).toBeEnabled()
-    if ((await toggle.isSelected()) !== enabled) await toggle.click()
-    if (enabled) await expect($('[data-testid="mcp-status"]')).toHaveText(`Listening on ${url()}`)
-    else await expect($('[data-testid="mcp-status"]')).not.toBeExisting()
-}
-
-async function readToken(): Promise<string> {
-    const snippet = await $('[data-testid="mcp-snippet-Claude Code"]').getValue()
-    return snippet.match(/Bearer ([\w-]+)/)![1]
-}
-
-async function connect(token: string): Promise<Client> {
-    const client = new Client({ name: 'e2e', version: '1.0.0' })
-    await client.connect(new StreamableHTTPClientTransport(new URL(url()), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }))
-    return client
-}
 
 function sidebarItem(name: string) {
     return $('[data-testid="sidebar"]').$(`div[title="${name}"]`)
@@ -63,12 +26,6 @@ async function callJson(client: Client, name: string, args: Record<string, unkno
     const result = await callTool(client, name, args)
     if (result.isError) throw new Error(`${name} failed: ${result.text}`)
     return JSON.parse(result.text)
-}
-
-async function callTool(client: Client, name: string, args: Record<string, unknown> = {}): Promise<ToolResult> {
-    const result = await client.callTool({ name, arguments: args })
-    const [content] = result.content as { type: string; text: string }[]
-    return { isError: result.isError === true, text: content.text }
 }
 
 describe('MCP server', () => {
