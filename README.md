@@ -56,7 +56,7 @@ No. Query results are pulled into a local workspace and SQL runs there. Nothing 
 
 **Does Superintendent track me?**
 
-Only anonymous usage patterns, like which features get used, through [Aptabase](https://aptabase.com). We don't collect anything that identifies you, and none of your data, queries, or files are ever sent.
+Only anonymous usage patterns, like which features get used, and the types of errors that happen, like an error code when a query fails, through [Aptabase](https://aptabase.com). We don't collect anything that identifies you, and none of your data, queries, files, or error messages are ever sent.
 
 **Do edits in the grid change my database?**
 

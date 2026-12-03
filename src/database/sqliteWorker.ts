@@ -545,6 +545,7 @@ parentPort!.on('message', ({op, params, ack}: {op: SqliteOperation, params: any,
     const value = op === 'streamRows' ? streamRows(params, send) : (handlers[op] as (params: any) => unknown)(params)
     parentPort!.postMessage({type: 'result', value})
   } catch (error) {
-    parentPort!.postMessage({type: 'error', message: describeError(error)})
+    const errcode = (error as {errcode?: unknown}).errcode
+    parentPort!.postMessage({type: 'error', message: describeError(error), code: typeof errcode === 'number' ? `SQLITE_${errcode}` : undefined})
   }
 })

@@ -145,7 +145,7 @@ function describeError(error: unknown): Error {
   const lines = [error.message]
   if (detail) lines.push(`DETAIL: ${detail}`)
   if (hint) lines.push(`HINT: ${hint}`)
-  return new Error(lines.join('\n'))
+  return Object.assign(new Error(lines.join('\n')), {code: (error as Error & {code?: string}).code})
 }
 
 export async function loadTables({connection}: {connection: PostgresConnectionConfig}): Promise<DatabaseTableInfo[]> {

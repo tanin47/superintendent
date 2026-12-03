@@ -1,4 +1,6 @@
 import {initialize, trackEvent} from '@aptabase/electron/main';
+import {app} from 'electron';
+import {errorDetails} from '../common/errorDetails';
 
 declare const APTABASE_APP_KEY: string;
 
@@ -14,4 +16,21 @@ export function initializeTracking(): void {
 export function track(eventName: string, props?: TrackingProps): void {
   if (!enabled) return;
   trackEvent(eventName, props).catch((error) => console.error('Failed to track an event', error));
+}
+
+// A process that is killed or exits cleanly, like the database process of a closed window, didn't crash.
+const CRASH_REASONS = new Set(['abnormal-exit', 'crashed', 'oom', 'launch-failed', 'integrity-failure'])
+
+export function trackCrashes(): void {
+  process.on('uncaughtExceptionMonitor', (error) => track('crash', {process: 'main', kind: 'uncaught_exception', ...errorDetails(error)}));
+  process.on('unhandledRejection', (reason) => {
+    console.error('Unhandled rejection', reason);
+    track('crash', {process: 'main', kind: 'unhandled_rejection', ...errorDetails(reason)});
+  });
+  app.on('render-process-gone', (_event, _webContents, details) => {
+    if (CRASH_REASONS.has(details.reason)) track('crash', {process: 'renderer', kind: details.reason, code: String(details.exitCode)});
+  });
+  app.on('child-process-gone', (_event, details) => {
+    if (CRASH_REASONS.has(details.reason)) track('crash', {process: details.type, kind: details.reason, code: String(details.exitCode)});
+  });
 }

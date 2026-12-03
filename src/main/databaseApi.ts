@@ -2,9 +2,20 @@ import {MessageChannelMain, MessagePortMain, utilityProcess, UtilityProcess} fro
 import * as path from 'node:path';
 import type {CsvImportOptions} from '../common/csv';
 import {redactSecrets} from '../common/redact';
+import {engineOf, type ErrorDetails} from '../common/errorDetails';
+import {track} from './tracking';
 import type {ClipboardContent, CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, ProjectManifest} from "../common/types";
 
-type Pending = { resolve: (value: any) => void; reject: (reason: Error) => void; onProgress?: (done: number) => void }
+type Pending = { method: string; source: string; resolve: (value: any) => void; reject: (reason: Error) => void; onProgress?: (done: number) => void }
+
+const UNTRACKED_ERRORS = new Set(['Canceled', 'The window was closed.'])
+
+function sourceOf(params: object | null): string {
+  const {connection, source} = (params ?? {}) as {connection?: DatabaseConnection, source?: CsvExportSource}
+  if (connection) return engineOf(connection)
+  if (source?.kind === 'database') return engineOf(source.connection)
+  return 'workspace'
+}
 
 export class DatabaseApi {
   private channel: MessageChannelMain | null = null
@@ -16,7 +27,7 @@ export class DatabaseApi {
     if (!this.databaseProcess) throw new Error('The window was closed.')
     const id = this.requestId++
     const promise = new Promise<T>((resolve, reject) => {
-      this.waitResult.set(id, {resolve, reject, onProgress})
+      this.waitResult.set(id, {method, source: sourceOf(params), resolve, reject, onProgress})
     })
     this.databaseProcess!.postMessage({id, method, params}, port ? [port] : undefined)
     return promise
@@ -36,6 +47,8 @@ export class DatabaseApi {
       }
       this.waitResult.delete(e.data.id)
       if (e.data.error) {
+        const details = e.data.details as ErrorDetails | undefined
+        if (!UNTRACKED_ERRORS.has(e.data.error)) track('error', {where: pending.method, source: pending.source, ...details})
         pending.reject(new Error(e.data.error))
       } else {
         pending.resolve(e.data.result)
