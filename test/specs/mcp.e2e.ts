@@ -4,10 +4,12 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { CSV_DIR, mcpPort } from '../paths.ts'
 import { addPostgres, CONNECTION, withPostgres } from '../pageobjects/postgres.ts'
+import { addMysql, MYSQL, mysqlRows, withMysql } from '../pageobjects/mysql.ts'
 import { activeTopTab, expectTable, queryTab, restartFresh, resultTab } from '../pageobjects/workspace.ts'
 
 const DATABASE = 'test_pg'
 const OTHER_DATABASE = 'other_pg'
+const MYSQL_DATABASE = 'test_mysql'
 const OTHER_USER = 'mcp_other_user'
 const SECRET = 'Sekret_Value_42'
 
@@ -81,9 +83,15 @@ describe('MCP server', () => {
             await pg.query(`DROP ROLE IF EXISTS ${OTHER_USER}`)
             await pg.query(`CREATE ROLE ${OTHER_USER} LOGIN PASSWORD '${SECRET}'`)
         })
+        await withMysql(async (client) => {
+            await client.query('DROP TABLE IF EXISTS mcp_mysql_rows, mcp_created')
+            await client.query('CREATE TABLE mcp_mysql_rows (id int PRIMARY KEY, name varchar(100) NOT NULL)')
+            await client.query(`INSERT INTO mcp_mysql_rows VALUES (1, 'Har'), (2, 'Joy')`)
+        })
         await restartFresh()
         await addPostgres(DATABASE)
         await addPostgres(OTHER_DATABASE, { user: OTHER_USER, password: SECRET })
+        await addMysql(MYSQL_DATABASE)
         await setEnabled(true)
         token = await readToken()
         await closeDialog()
@@ -99,6 +107,7 @@ describe('MCP server', () => {
             await pg.query('DROP TABLE IF EXISTS mcp_employees')
             await pg.query(`DROP ROLE IF EXISTS ${OTHER_USER}`)
         })
+        await withMysql((client) => client.query('DROP TABLE IF EXISTS mcp_mysql_rows, mcp_created'))
     })
 
     it('rejects requests without the token or from a web page', async () => {
@@ -116,6 +125,7 @@ describe('MCP server', () => {
         expect(sources.databases).toEqual([
             { name: DATABASE, engine: 'PostgreSQL', host: CONNECTION.host, port: CONNECTION.port, database: CONNECTION.database },
             { name: OTHER_DATABASE, engine: 'PostgreSQL', host: CONNECTION.host, port: CONNECTION.port, database: CONNECTION.database },
+            { name: MYSQL_DATABASE, engine: 'MySQL', host: MYSQL.host, port: MYSQL.port, database: MYSQL.database },
         ])
         expect(result.text).not.toContain(SECRET)
         expect(result.text).not.toContain('password')
@@ -281,6 +291,18 @@ describe('MCP server', () => {
         expect(result.text).toContain('open_query_tab')
         const remaining = await withPostgres((pg) => pg.query('SELECT count(*)::int AS count FROM mcp_employees'))
         expect(remaining.rows[0].count).toBe(2)
+    })
+
+    it('runs MySQL queries read-only, including DDL', async () => {
+        for (const sql of ['DELETE FROM mcp_mysql_rows', 'CREATE TABLE mcp_created (x int)', 'DROP TABLE mcp_mysql_rows']) {
+            const result = await callTool(client, 'run_query', { database: MYSQL_DATABASE, sql })
+            expect(result.isError).toBe(true)
+            expect(result.text).toContain('READ ONLY transaction')
+        }
+        const rows = await mysqlRows('SELECT count(*) AS count FROM mcp_mysql_rows')
+        expect(rows).toEqual([{ count: 2 }])
+        const created = await mysqlRows("SHOW TABLES LIKE 'mcp_created'")
+        expect(created).toEqual([])
     })
 
     it('shows query errors in the tab and hides saved secrets in them', async () => {
