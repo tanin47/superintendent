@@ -68,19 +68,30 @@ function core(client: Connection): CoreConnection {
   return (client as unknown as {connection: CoreConnection}).connection
 }
 
-async function connect(config: MysqlConnectionConfig): Promise<Connection> {
-  const connection = await mysql.createConnection({
+// Without "Use SSL", TLS is still preferred, like the mysql client's default. MySQL 8's caching_sha2_password can't log in
+// over plain TCP until the server has cached the password, so plain TCP is only the fallback for servers without TLS.
+async function open(config: MysqlConnectionConfig): Promise<Connection> {
+  const options = {
     host: config.host,
     port: config.port,
     database: config.database || undefined,
     user: config.user || undefined,
     password: config.password,
-    ssl: config.ssl ? {rejectUnauthorized: false} : undefined,
     connectTimeout: CONNECTION_TIMEOUT_MS,
     dateStrings: true,
     supportBigNumbers: true,
     multipleStatements: false,
-  })
+  }
+  try {
+    return await mysql.createConnection({...options, ssl: {rejectUnauthorized: false}})
+  } catch (error) {
+    if (config.ssl || (error as {code?: string}).code !== 'HANDSHAKE_NO_SSL_SUPPORT') throw error
+    return mysql.createConnection(options)
+  }
+}
+
+async function connect(config: MysqlConnectionConfig): Promise<Connection> {
+  const connection = await open(config)
   try {
     // Timestamps are shown and edited in UTC, like Postgres, so TIMESTAMP columns are read and written in UTC.
     await connection.query(`SET time_zone = '+00:00'`)
@@ -284,6 +295,11 @@ async function findKeyColumns(client: Connection, table: TableRef): Promise<stri
 
 type ColumnInfo = Pick<QueryColumn, 'nullable' | 'defaultValue' | 'generated'>
 
+// MariaDB reports a column without a default as the text NULL rather than a NULL value.
+function mariadbNull(value: string | null): string | null {
+  return value === 'NULL' ? null : value
+}
+
 async function loadColumns(client: Connection, table: TableRef): Promise<Map<string, ColumnInfo>> {
   const [rows] = await client.query<mysql.RowDataPacket[]>(`
     SELECT COLUMN_NAME AS name, IS_NULLABLE AS nullable, COLUMN_DEFAULT AS column_default, EXTRA AS extra, GENERATION_EXPRESSION AS expression
@@ -296,7 +312,7 @@ async function loadColumns(client: Connection, table: TableRef): Promise<Map<str
     const generated = /\b(VIRTUAL|STORED) GENERATED\b/.exec(extra)?.[1]
     return [row.name, {
       nullable: row.nullable === 'YES',
-      defaultValue: generated ? `GENERATED ALWAYS AS (${row.expression}) ${generated}` : extra.includes('AUTO_INCREMENT') ? 'AUTO_INCREMENT' : row.column_default,
+      defaultValue: generated ? `GENERATED ALWAYS AS (${row.expression}) ${generated}` : extra.includes('AUTO_INCREMENT') ? 'AUTO_INCREMENT' : mariadbNull(row.column_default),
       generated: generated !== undefined,
     }]
   }))

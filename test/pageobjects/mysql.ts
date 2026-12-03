@@ -11,7 +11,11 @@ export const MYSQL = {
 }
 
 export async function withMysql<T>(action: (client: mysql.Connection) => Promise<T>): Promise<T> {
-    const client = await mysql.createConnection({ ...MYSQL, dateStrings: true, timezone: 'Z' })
+    const options = { ...MYSQL, dateStrings: true, timezone: 'Z' }
+    const client = await mysql.createConnection({ ...options, ssl: { rejectUnauthorized: false } }).catch((error) => {
+        if (error.code !== 'HANDSHAKE_NO_SSL_SUPPORT') throw error
+        return mysql.createConnection(options)
+    })
     try {
         return await action(client)
     } finally {
