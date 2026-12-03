@@ -63,7 +63,9 @@ export const config: WebdriverIO.Config = {
         'wdio:electronServiceOptions': {
             appBinaryPath: process.platform === 'darwin'
                 ? path.join(__dirname, 'out', `Superintendent-darwin-${process.arch}`, 'Superintendent.app', 'Contents', 'MacOS', 'Superintendent')
-                : undefined,
+                : process.platform === 'linux'
+                    ? path.join(__dirname, 'out', `Superintendent-linux-${process.arch}`, 'Superintendent')
+                    : undefined,
             appArgs: []
         }
     }],
