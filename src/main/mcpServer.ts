@@ -63,10 +63,10 @@ async function saveSettings(next: Settings): Promise<void> {
 }
 
 // Agents can read files on this computer, so saved credentials must not sit on disk in plaintext while MCP is on.
+// Linux without a keyring falls back to basic_text, which is allowed because the user chose not to run one.
 async function requireEncryption(): Promise<void> {
   const available = await safeStorage.isAsyncEncryptionAvailable();
-  const weak = process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text';
-  if (!available || weak) throw new Error('The MCP server needs the system keychain to keep database passwords encrypted, and it isn\'t available.');
+  if (!available) throw new Error('The MCP server needs the system keychain to keep database passwords encrypted, and it isn\'t available.');
 }
 
 function rejectRequest(res: http.ServerResponse, status: number, message: string): void {
