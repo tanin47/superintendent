@@ -1,4 +1,5 @@
 import {MessageEvent, MessagePortMain} from 'electron';
+import {errorDetails} from '../common/errorDetails'
 import {DuckDBAppender, DuckDBArrayType, DuckDBConnection, DuckDBInstance, DuckDBResultReader, DuckDBTimestampValue, DuckDBTypeId, timestampValue} from "@duckdb/node-api";
 import {CSV_DELIMITERS, type CsvImportOptions} from "../common/csv";
 import {redactSecrets} from "../common/redact";
@@ -115,7 +116,7 @@ async function reply(id: number, fn: () => Promise<unknown>): Promise<void> {
     port!.postMessage({id, result: await fn()})
   } catch (error) {
     console.error(error)
-    port!.postMessage({id, error: error instanceof Error ? error.message : String(error)})
+    port!.postMessage({id, error: error instanceof Error ? error.message : String(error), details: errorDetails(error)})
   }
 }
 

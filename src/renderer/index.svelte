@@ -3,6 +3,9 @@
   import './assets/phosphor/regular/style.css';
   import './app.css';
   import Index from './index.svelte';
+  import { trackCrashes } from './tracking';
+
+  trackCrashes();
 
   // This file is the webpack entry, so it mounts itself via a self-import. Module-script code
   // runs before the component's template is initialized, so mounting is deferred until the

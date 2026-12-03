@@ -6,7 +6,7 @@ import type {SqliteOperation} from './sqliteWorker'
 
 type WorkerMessage =
   | {type: 'result', value: unknown}
-  | {type: 'error', message: string}
+  | {type: 'error', message: string, code?: string}
   | {type: 'columns', columns: StreamColumn[]}
   | {type: 'rows', rows: (string | null)[][]}
 
@@ -34,7 +34,7 @@ function call<T>(op: SqliteOperation, params: object, signal?: AbortSignal, onEv
       if (message.type === 'result') {
         void events.then(() => finish(() => resolve(message.value as T)))
       } else if (message.type === 'error') {
-        finish(() => reject(new Error(message.message)))
+        finish(() => reject(Object.assign(new Error(message.message), {code: message.code})))
       } else {
         events = events
           .then(() => onEvent!(message))

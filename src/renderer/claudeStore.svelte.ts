@@ -163,7 +163,7 @@ export abstract class AgentChat {
   handle(event: AgentChatEvent): void {
     if (event.type === 'exit') {
       if (this.running && !this.interrupted && event.code !== 0) {
-        this.pushError(event.error ?? `${agentInfo(this.agent).label} stopped unexpectedly (exit code ${event.code}).`);
+        this.pushError(event.error ?? `${agentInfo(this.agent).label} stopped unexpectedly (exit code ${event.code}).`, false, `EXIT_${event.code}`);
       }
       this.running = false;
       return;
@@ -173,8 +173,9 @@ export abstract class AgentChat {
 
   protected abstract handleEvent(event: Exclude<AgentChatEvent, { type: 'exit' }>): void;
 
-  protected pushError(text: string, isAuthError = false): void {
+  protected pushError(text: string, isAuthError = false, code = isAuthError ? 'UNAUTHORIZED' : 'AGENT_ERROR'): void {
     this.items.push({ kind: 'error', text });
+    window.electron.track('error', { where: 'agent_chat', source: this.agent, error: 'AgentError', code });
     noteAgentError(this.agent, text, isAuthError);
   }
 

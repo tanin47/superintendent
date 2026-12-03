@@ -9,7 +9,7 @@ import {initializeAgents} from "./agentBackend";
 import {claudeCodeBackend} from "./claudeCode";
 import {codexBackend} from "./codex";
 import {handleSquirrelEvent} from "./squirrel";
-import {initializeTracking, track, type TrackingProps} from "./tracking";
+import {initializeTracking, track, trackCrashes, type TrackingProps} from "./tracking";
 import {checkForUpdatesFromMenu, initializeUpdater, updatesSupported} from "./updater";
 import {addWindow, allWindows, bringToFront, lastFocusedWindow, removeWindow, windowFor, type AppWindow} from "./windows";
 import type {CsvImportOptions} from "../common/csv";
@@ -401,7 +401,10 @@ function buildMenu(): Menu {
   return Menu.buildFromTemplate(template);
 }
 
-if (!exiting) initializeTracking();
+if (!exiting) {
+  initializeTracking();
+  trackCrashes();
+}
 
 app.whenReady().then(() => {
   if (exiting) return;
