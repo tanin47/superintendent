@@ -137,3 +137,41 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
         shell: bash
         run: gh release upload "$TAG" out/make/squirrel.windows/x64/*-Setup.exe out/make/squirrel.windows/x64/*-full.nupkg out/make/squirrel.windows/x64/RELEASES --clobber
+
+  linux:
+    needs: validate
+    name: linux ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install the packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm fakeroot dpkg
+
+      - run: npm ci
+
+      - name: Build the deb and rpm packages
+        env:
+          APTABASE_APP_KEY: ${{ secrets.APTABASE_APP_KEY }}
+        run: npx electron-forge make --platform=linux --arch=${{ matrix.arch }} --targets @electron-forge/maker-deb,@electron-forge/maker-rpm
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" out/make/deb/*/*.deb out/make/rpm/*/*.rpm --clobber

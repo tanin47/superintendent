@@ -30,6 +30,14 @@ const version: string = JSON.parse(fs.readFileSync('package.json', 'utf8')).vers
 
 const windowsSign = { hookModulePath: path.resolve('scripts/windows-sign.cjs') };
 
+// The installers look for an executable named after package.json's name, but the packaged one is named after productName.
+const linuxPackageOptions = {
+  bin: 'Superintendent',
+  icon: 'assets/icon.png',
+  homepage: 'https://superintendent.app',
+  categories: ['Development' as const, 'Office' as const],
+};
+
 const osxNotarize = process.env.APPLE_EMAIL
   ? { appleId: process.env.APPLE_EMAIL, appleIdPassword: process.env.APPLE_APP_SPECIFIC_PASSWORD ?? '', teamId: 'S6482XAL5E' }
   : { keychainProfile: 'superintendent-notary' };
@@ -138,8 +146,8 @@ const config: ForgeConfig = {
     new MakerZIP({}, ['darwin']),
     // A per-arch volume name keeps the arm64 and x64 builds from racing over /Volumes/Superintendent.
     new MakerDMG((arch) => ({ format: 'ULFO', icon: 'assets/icon.icns', title: `Superintendent-${arch}` })),
-    new MakerDeb({}),
-    new MakerRpm({}),
+    new MakerDeb({ options: linuxPackageOptions }),
+    new MakerRpm({ options: linuxPackageOptions }),
   ],
   plugins: [
     new AutoUnpackNativesPlugin({}),

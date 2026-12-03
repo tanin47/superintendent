@@ -1,0 +1,144 @@
+name: Test (Linux)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    timeout-minutes: 60
+    services:
+      clickhouse:
+        image: clickhouse/clickhouse-server:25.10
+        env:
+          CLICKHOUSE_USER: super_test_user
+          CLICKHOUSE_PASSWORD: test
+          CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+        ports:
+          - 8123:8123
+        options: >-
+          --health-cmd "wget -qO- http://127.0.0.1:8123/ping"
+          --health-interval 2s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install Xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+
+      # Ubuntu blocks unprivileged user namespaces, which Electron's sandbox needs.
+      - name: Allow the Electron sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Start Postgres
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -d postgres -a < setup/db.sql
+
+      - name: Restore Electron downloads
+        id: electron-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: electron-${{ runner.os }}-
+
+      - run: npm ci
+
+      - run: npm run typecheck
+
+      - run: npm run package
+
+      - name: Save Electron downloads
+        if: steps.electron-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Restore test results from earlier runs
+        uses: actions/cache/restore@v6
+        with:
+          path: .wdio/timings
+          key: test-results-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: test-results-linux-
+
+      - name: Run the tests
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" node test/run-shard.mts ${{ matrix.shard }}/6
+
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-linux-${{ matrix.shard }}
+          path: .wdio/junit
+          if-no-files-found: ignore
+
+      - name: Upload screenshots of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots-linux-${{ matrix.shard }}
+          path: .wdio/screenshots
+          if-no-files-found: ignore
+
+  report:
+    needs: test
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      checks: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: test-results-linux-*
+          path: .wdio/results
+
+      - uses: mikepenz/action-junit-report@v6
+        with:
+          report_paths: .wdio/results/**/*.xml
+          check_name: Linux test results
+          transformers: '[{"searchValue":"::","replaceValue":"/"},{"searchValue":"\\\\","replaceValue":"/"},{"searchValue":"file://\\./","replaceValue":""}]'
+          detailed_summary: true
+          failed_summary_logs: true
+          include_time_in_summary: true
+          skip_success_summary: true
+          require_tests: true
+
+  save-test-results:
+    needs: test
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: test-results-linux-*
+          path: .wdio/timings
+
+      - name: Save test results for later runs
+        uses: actions/cache/save@v6
+        with:
+          path: .wdio/timings
+          key: test-results-linux-${{ github.run_id }}-${{ github.run_attempt }}
