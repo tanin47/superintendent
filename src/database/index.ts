@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/electron/utility';
 import {MessageEvent, MessagePortMain} from 'electron';
 import {errorDetails} from '../common/errorDetails'
 import {DuckDBAppender, DuckDBArrayType, DuckDBConnection, DuckDBInstance, DuckDBResultReader, DuckDBTimestampValue, DuckDBTypeId, timestampValue} from "@duckdb/node-api";
@@ -13,6 +14,8 @@ import * as os from "node:os";
 import * as remote from "./remote";
 import {buildInsertValues} from "../common/insert";
 import {ClipboardBuilder, selectColumns} from "./clipboard";
+
+Sentry.init();
 
 console.log('The database process is starting...')
 

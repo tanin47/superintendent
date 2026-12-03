@@ -9,6 +9,7 @@ import {initializeAgents} from "./agentBackend";
 import {claudeCodeBackend} from "./claudeCode";
 import {codexBackend} from "./codex";
 import {handleSquirrelEvent} from "./squirrel";
+import {initializeErrorReporting} from "./errorReporting";
 import {initializeTracking, track, trackCrashes, type TrackingProps} from "./tracking";
 import {checkForUpdatesFromMenu, initializeUpdater, updatesSupported} from "./updater";
 import {addWindow, allWindows, bringToFront, lastFocusedWindow, removeWindow, windowFor, type AppWindow} from "./windows";
@@ -16,6 +17,8 @@ import type {CsvImportOptions} from "../common/csv";
 import type {MenuCommand} from "../preload";
 import type {CopySelection, CsvExportSource, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResultType, QueryRowId, Preferences, ProjectManifest, SavedDatabase, Sort, SqliteConnectionConfig} from "../common/types";
 import {PROJECT_EXTENSION} from "../common/types";
+
+initializeErrorReporting();
 
 // On macOS the system routes opened files to the running app. Elsewhere each opened file starts a new process, which
 // hands its files to the first one and quits.
