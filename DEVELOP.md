@@ -1,7 +1,7 @@
 How to develop
 ==============
 
-1. Run `docker compose up -d --wait` to start Postgres, MySQL and ClickHouse with the dev and test databases.
+1. Run `docker compose up -d --wait` to start Postgres, MySQL, SQL Server and ClickHouse with the dev and test databases.
 2. Run `npm install`
 3. Run `npm start` to start the app in the dev mode where the frontend is hot-reloaded. The backend isn't tho.
 4. Run `npm run wdio` to run the app tests
@@ -16,6 +16,7 @@ Local databases
 |---|---|---|---|---|---|
 | PostgreSQL 16 | `localhost` | 55432 | `super_dev` / `super_dev_user` / `dev` | `super_test` / `super_test_user` / `test` | `postgres` / `postgres` |
 | MySQL 8.4 | `localhost` | 53306 | `super_dev` / `super_dev_user` / `dev` | `super_test` / `super_test_user` / `test` | `root` / `root` |
+| SQL Server 2022 | `localhost` | 51433 | `super_dev` / `super_dev_user` / `dev` | `super_test` / `super_test_user` / `test` | `sa` / `Super_admin1` |
 | ClickHouse 25.10 (HTTP) | `localhost` | 58123 | `super_dev` / `super_dev_user` / `dev` | `super_test` / `super_test_user` / `test` | `super_test_user` / `test` |
 
 Connection URLs, which you can paste into the URL field of the Add database dialog:
@@ -44,6 +45,18 @@ MySQL test:
 mysql://super_test_user:test@localhost:53306/super_test
 ```
 
+SQL Server dev:
+
+```
+sqlserver://super_dev_user:dev@localhost:51433/super_dev
+```
+
+SQL Server test:
+
+```
+sqlserver://super_test_user:test@localhost:51433/super_test
+```
+
 ClickHouse dev:
 
 ```
@@ -56,9 +69,9 @@ ClickHouse test:
 http://super_test_user:test@localhost:58123/super_test
 ```
 
-The users and databases are created from `setup/postgres.sql`, `setup/mysql.sql` and `setup/clickhouse.sql` the first time the containers start. Run `docker compose down -v` to delete the containers and their data. The next `up` starts fresh.
+The users and databases are created from `setup/postgres.sql`, `setup/mysql.sql` and `setup/clickhouse.sql` the first time the containers start. SQL Server has no init scripts, so its health check runs `setup/sqlserver.sql`, which is safe to run again. The SQL Server image is x64 only. On Apple Silicon, turn on "Use Rosetta for x86_64/amd64 emulation on Apple Silicon" in Docker Desktop → Settings → General, or SQL Server crashes on start. Run `docker compose down -v` to delete the containers and their data. The next `up` starts fresh.
 
-To run the tests against databases on other ports, set `POSTGRES_PORT`, `MYSQL_PORT` or `CLICKHOUSE_PORT`. CI does this to use the standard ports.
+To run the tests against databases on other ports, set `POSTGRES_PORT`, `MYSQL_PORT`, `SQLSERVER_PORT` or `CLICKHOUSE_PORT`. CI does this to use the standard ports. Set `SKIP_SQLSERVER=1` to skip the SQL Server tests. CI runs them only on Linux, since SQL Server doesn't run on the Mac runners and installing it on Windows is slow.
 
 
 How to build the Mac app

@@ -1,4 +1,4 @@
-import {isClickhouseConnection, isMysqlConnection, isSnowflakeConnection, isSqliteConnection, type DatabaseConnection, type DatabaseEngine} from './types'
+import {isClickhouseConnection, isMysqlConnection, isSnowflakeConnection, isSqliteConnection, isSqlServerConnection, type DatabaseConnection, type DatabaseEngine} from './types'
 
 export type ErrorDetails = {error: string, code: string}
 
@@ -26,5 +26,6 @@ export function engineOf(connection: DatabaseConnection): DatabaseEngine {
   if (isClickhouseConnection(connection)) return 'clickhouse'
   if (isSnowflakeConnection(connection)) return 'snowflake'
   if (isMysqlConnection(connection)) return 'mysql'
+  if (isSqlServerConnection(connection)) return 'sqlserver'
   return 'postgresql'
 }

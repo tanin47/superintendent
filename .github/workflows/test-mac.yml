@@ -93,6 +93,7 @@ jobs:
           POSTGRES_PORT: 5432
           MYSQL_PORT: 3306
           CLICKHOUSE_PORT: 8123
+          SKIP_SQLSERVER: 1
         run: node test/run-shard.mts ${{ matrix.shard }}/6
 
       - name: Upload test results

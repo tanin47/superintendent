@@ -45,6 +45,17 @@ jobs:
           --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -proot"
           --health-interval 2s
           --health-retries 60
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: Super_admin1
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Super_admin1 -Q 'SELECT 1'"
+          --health-interval 2s
+          --health-retries 60
     steps:
       - uses: actions/checkout@v7
 
@@ -66,6 +77,11 @@ jobs:
         run: |
           sudo systemctl start postgresql.service
           sudo -u postgres psql -d postgres -a < setup/postgres.sql
+
+      - name: Set up SQL Server
+        run: |
+          docker cp setup/sqlserver.sql ${{ job.services.sqlserver.id }}:/tmp/sqlserver.sql
+          docker exec ${{ job.services.sqlserver.id }} /opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa -P Super_admin1 -i /tmp/sqlserver.sql
 
       - name: Restore Electron downloads
         id: electron-cache
@@ -99,6 +115,7 @@ jobs:
         env:
           POSTGRES_PORT: 5432
           MYSQL_PORT: 3306
+          SQLSERVER_PORT: 1433
           CLICKHOUSE_PORT: 8123
         run: xvfb-run -a --server-args="-screen 0 1920x1080x24" node test/run-shard.mts ${{ matrix.shard }}/6
 

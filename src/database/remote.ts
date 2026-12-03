@@ -2,8 +2,9 @@ import * as clickhouse from './clickhouse'
 import * as mysql from './mysql'
 import * as postgres from './postgres'
 import * as snowflake from './snowflake'
+import * as sqlserver from './sqlserver'
 import * as sqlite from './sqlite'
-import {isClickhouseConnection, isMysqlConnection, isSnowflakeConnection, isSqliteConnection, type DatabaseConnection, type DatabaseQueryResult, type DatabaseSource, type DatabaseTableInfo, type Filter, type InsertValues, type QueryRow, type QueryRowId, type Sort, type TableRef} from '../common/types'
+import {isClickhouseConnection, isMysqlConnection, isSnowflakeConnection, isSqliteConnection, isSqlServerConnection, type DatabaseConnection, type DatabaseQueryResult, type DatabaseSource, type DatabaseTableInfo, type Filter, type InsertValues, type QueryRow, type QueryRowId, type Sort, type TableRef} from '../common/types'
 
 export type {StreamColumn} from './postgres'
 
@@ -12,6 +13,7 @@ export function loadTables({connection}: {connection: DatabaseConnection}): Prom
   if (isClickhouseConnection(connection)) return clickhouse.loadTables({connection})
   if (isSnowflakeConnection(connection)) return snowflake.loadTables({connection})
   if (isMysqlConnection(connection)) return mysql.loadTables({connection})
+  if (isSqlServerConnection(connection)) return sqlserver.loadTables({connection})
   return postgres.loadTables({connection})
 }
 
@@ -20,6 +22,7 @@ export function runQuery({connection, ...params}: {connection: DatabaseConnectio
   if (isClickhouseConnection(connection)) return clickhouse.runQuery({connection, ...params})
   if (isSnowflakeConnection(connection)) return snowflake.runQuery({connection, ...params})
   if (isMysqlConnection(connection)) return mysql.runQuery({connection, ...params})
+  if (isSqlServerConnection(connection)) return sqlserver.runQuery({connection, ...params})
   return postgres.runQuery({connection, ...params})
 }
 
@@ -28,6 +31,7 @@ export function viewTable({connection, ...params}: {connection: DatabaseConnecti
   if (isClickhouseConnection(connection)) return clickhouse.viewTable({connection, ...params})
   if (isSnowflakeConnection(connection)) return snowflake.viewTable({connection, ...params})
   if (isMysqlConnection(connection)) return mysql.viewTable({connection, ...params})
+  if (isSqlServerConnection(connection)) return sqlserver.viewTable({connection, ...params})
   return postgres.viewTable({connection, ...params})
 }
 
@@ -36,6 +40,7 @@ export function updateCell({connection, ...params}: {connection: DatabaseConnect
   if (isClickhouseConnection(connection)) return clickhouse.updateCell()
   if (isSnowflakeConnection(connection)) return snowflake.updateCell()
   if (isMysqlConnection(connection)) return mysql.updateCell({connection, ...params})
+  if (isSqlServerConnection(connection)) return sqlserver.updateCell({connection, ...params})
   return postgres.updateCell({connection, ...params})
 }
 
@@ -44,6 +49,7 @@ export function insertRow({connection, ...params}: {connection: DatabaseConnecti
   if (isClickhouseConnection(connection)) return clickhouse.insertRow()
   if (isSnowflakeConnection(connection)) return snowflake.insertRow()
   if (isMysqlConnection(connection)) return mysql.insertRow({connection, ...params})
+  if (isSqlServerConnection(connection)) return sqlserver.insertRow({connection, ...params})
   return postgres.insertRow({connection, ...params})
 }
 
@@ -52,6 +58,7 @@ export function deleteRow({connection, ...params}: {connection: DatabaseConnecti
   if (isClickhouseConnection(connection)) return clickhouse.deleteRow()
   if (isSnowflakeConnection(connection)) return snowflake.deleteRow()
   if (isMysqlConnection(connection)) return mysql.deleteRow({connection, ...params})
+  if (isSqlServerConnection(connection)) return sqlserver.deleteRow({connection, ...params})
   return postgres.deleteRow({connection, ...params})
 }
 
@@ -63,5 +70,6 @@ export function streamRows({connection, ...params}: StreamParams): Promise<void>
   if (isClickhouseConnection(connection)) return clickhouse.streamRows({connection, ...params})
   if (isSnowflakeConnection(connection)) return snowflake.streamRows({connection, ...params})
   if (isMysqlConnection(connection)) return mysql.streamRows({connection, ...params})
+  if (isSqlServerConnection(connection)) return sqlserver.streamRows({connection, ...params})
   return postgres.streamRows({connection, ...params})
 }
