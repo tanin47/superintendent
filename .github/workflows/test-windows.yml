@@ -103,7 +103,7 @@ jobs:
       - name: Start Postgres
         run: |
           Get-Service -Name 'postgresql*' | Set-Service -Status Running -StartupType Automatic
-          & "$env:PGBIN\psql.exe" -d postgres -a -f setup/db.sql
+          & "$env:PGBIN\psql.exe" -d postgres -a -f setup/postgres.sql
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Start MySQL
@@ -166,6 +166,9 @@ jobs:
           restore-keys: test-results-windows-
 
       - name: Run the tests
+        env:
+          POSTGRES_PORT: 5432
+          MYSQL_PORT: 3306
         run: node test/run-shard.mts ${{ matrix.shard }}/6
 
       - name: Upload test results
