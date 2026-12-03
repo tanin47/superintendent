@@ -63,7 +63,10 @@ export const mainConfig: Configuration = {
     },
   ],
   plugins: [
-    new DefinePlugin({ APTABASE_APP_KEY: JSON.stringify(process.env.APTABASE_APP_KEY ?? '') }),
+    new DefinePlugin({
+      APTABASE_APP_KEY: JSON.stringify(process.env.APTABASE_APP_KEY ?? ''),
+      SENTRY_ENVIRONMENT: JSON.stringify(process.env.SENTRY_ENVIRONMENT ?? 'development'),
+    }),
     new DuckdbNativePlugin(),
     new IgnorePlugin({ resourceRegExp: /\.node$/, contextRegExp: /node_modules[\\/]@duckdb$/ }),
   ],

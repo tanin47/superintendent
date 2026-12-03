@@ -1,0 +1,73 @@
+import * as Sentry from '@sentry/electron/main';
+import type {ErrorEvent} from '@sentry/electron/main';
+import {app} from 'electron';
+
+declare const SENTRY_ENVIRONMENT: string;
+
+const REMOVED_INTEGRATIONS = new Set([
+  'SentryMinidump',
+  // GlitchTip doesn't support sessions
+  'MainProcessSession',
+  'Console',
+  'LocalVariables',
+  'LocalVariablesAsync',
+  'ElectronNet',
+  'NodeFetch',
+]);
+
+const KEPT_BREADCRUMB_CATEGORIES = new Set(['electron', 'child-process']);
+
+export function maskText(text: string): string {
+  return text.replace(/[A-Za-z0-9]|[^\x00-\x7F]/gu, (char) => {
+    if (/[A-Z]/.test(char)) return 'A';
+    if (/[a-z]/.test(char)) return 'a';
+    if (/\p{Nd}/u.test(char)) return '0';
+    if (/\p{Lu}|\p{Lt}/u.test(char)) return 'U';
+    return 'u';
+  });
+}
+
+function maskPath(path: string): string {
+  return path.startsWith('app:///') || path.startsWith('node:') ? path : maskText(path);
+}
+
+function scrub(event: ErrorEvent): ErrorEvent {
+  if (event.message) event.message = maskText(event.message);
+  for (const exception of event.exception?.values ?? []) {
+    if (exception.value) exception.value = maskText(exception.value);
+    for (const frame of exception.stacktrace?.frames ?? []) {
+      delete frame.vars;
+      if (frame.filename) frame.filename = maskPath(frame.filename);
+      if (frame.abs_path) frame.abs_path = maskPath(frame.abs_path);
+    }
+  }
+  event.breadcrumbs = event.breadcrumbs?.filter((breadcrumb) => KEPT_BREADCRUMB_CATEGORIES.has(breadcrumb.category ?? ''));
+  delete event.extra;
+  delete event.request;
+  delete event.user;
+  delete event.server_name;
+  return event;
+}
+
+export function initializeErrorReporting(): void {
+  Sentry.init({
+    enabled: !app.commandLine.hasSwitch('e2e-machine-file'),
+    environment: SENTRY_ENVIRONMENT,
+    dsn: 'https://6efad08f7d3a4a5ba5b63f9d7906090c@g.superintendent.app/1',
+    includeServerName: false,
+    dataCollection: {
+      userInfo: false,
+      cookies: false,
+      httpHeaders: false,
+      httpBodies: [],
+      urlQueryParams: false,
+      graphQL: {document: false, variables: false},
+      genAI: {inputs: false, outputs: false},
+      mcp: {inputs: false, outputs: false},
+      databaseQueryData: false,
+      queues: false,
+    },
+    integrations: (defaults) => defaults.filter((integration) => !REMOVED_INTEGRATIONS.has(integration.name)),
+    beforeSend: scrub,
+  });
+}

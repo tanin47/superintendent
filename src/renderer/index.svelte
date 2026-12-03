@@ -1,10 +1,12 @@
 <script module lang="ts">
+  import * as Sentry from '@sentry/electron/renderer';
   import { mount } from 'svelte';
   import './assets/phosphor/regular/style.css';
   import './app.css';
   import Index from './index.svelte';
   import { trackCrashes } from './tracking';
 
+  Sentry.init();
   trackCrashes();
 
   // This file is the webpack entry, so it mounts itself via a self-import. Module-script code

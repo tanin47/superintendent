@@ -90,5 +90,8 @@
     "svelte-virtual-table-by-tanin": "1.4.1",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2"
+  },
+  "dependencies": {
+    "@sentry/electron": "^8.5.0"
   }
 }
