@@ -78,6 +78,7 @@
     "events": "3.3.0",
     "expect-webdriverio": "^8.1.0",
     "markdown-it": "15.0.3",
+    "mysql2": "3.26.0",
     "pg": "^8.23.1",
     "pg-cursor": "^2.22.1",
     "postcss": "8.5.33",

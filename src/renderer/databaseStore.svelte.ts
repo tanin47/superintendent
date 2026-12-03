@@ -1,5 +1,5 @@
-import { isClickhouseConnection, isSnowflakeConnection, isSqliteConnection } from '../common/types';
-import type { ClickhouseConnectionConfig, ColumnType, CopySelection, DatabaseConnection, DatabaseEngine, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, DatabaseSource, SavedDatabase, PostgresSslMode, SnowflakeAuth, SnowflakeConnectionConfig, TableRef, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort } from '../common/types';
+import { isClickhouseConnection, isMysqlConnection, isSnowflakeConnection, isSqliteConnection } from '../common/types';
+import type { ClickhouseConnectionConfig, MysqlConnectionConfig, ColumnType, CopySelection, DatabaseConnection, DatabaseEngine, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, DatabaseSource, SavedDatabase, PostgresSslMode, SnowflakeAuth, SnowflakeConnectionConfig, TableRef, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort } from '../common/types';
 import { getRandomName } from '../database/randomName';
 import { queries } from './queryStore.svelte';
 import { csvTables, saveCsvTable } from './tableStore.svelte';
@@ -13,7 +13,7 @@ export type EngineInfo = { label: string; icon: string; description: string; por
 export const ENGINES: Record<DatabaseEngine, EngineInfo> = {
   postgresql: { label: 'PostgreSQL', icon: 'ph-database', description: 'Also Supabase, Neon and CockroachDB', port: 5432, urlScheme: 'postgres', supported: true, editable: true },
   sqlite: { label: 'SQLite', icon: 'ph-file', description: 'A database file on this computer', port: null, urlScheme: null, supported: true, editable: true },
-  mysql: { label: 'MySQL', icon: 'ph-database', description: 'Also MariaDB and PlanetScale', port: 3306, urlScheme: 'mysql', supported: false, editable: true },
+  mysql: { label: 'MySQL', icon: 'ph-database', description: 'Also MariaDB and PlanetScale', port: 3306, urlScheme: 'mysql', supported: true, editable: true },
   snowflake: { label: 'Snowflake', icon: 'ph-snowflake', description: 'Cloud data warehouse', port: null, urlScheme: null, supported: true, editable: false },
   clickhouse: { label: 'ClickHouse', icon: 'ph-lightning', description: 'Self-hosted or ClickHouse Cloud', port: 8443, urlScheme: 'https', supported: true, editable: false },
 };
@@ -101,6 +101,18 @@ function toClickhouseConnection(config: ConnectionConfig): ClickhouseConnectionC
   };
 }
 
+function toMysqlConnection(config: ConnectionConfig): MysqlConnectionConfig {
+  return {
+    kind: 'mysql',
+    host: config.host.trim(),
+    port: parsePort(config),
+    database: config.database.trim(),
+    user: config.user.trim(),
+    password: config.password,
+    ssl: config.ssl === 'on',
+  };
+}
+
 function toSnowflakeConnection(config: ConnectionConfig): SnowflakeConnectionConfig {
   const account = config.account.trim();
   if (account === '') throw new Error('Enter the Snowflake account identifier.');
@@ -125,6 +137,7 @@ function toSnowflakeConnection(config: ConnectionConfig): SnowflakeConnectionCon
 function toConnection(config: ConnectionConfig): DatabaseConnection {
   if (config.engine === 'snowflake') return toSnowflakeConnection(config);
   if (config.engine === 'clickhouse') return toClickhouseConnection(config);
+  if (config.engine === 'mysql') return toMysqlConnection(config);
   if (config.engine !== 'sqlite') return toPostgresConnection(config);
   const file = config.file.trim();
   if (file === '') throw new Error('Choose a SQLite database file.');
@@ -134,6 +147,7 @@ function toConnection(config: ConnectionConfig): DatabaseConnection {
 function defaultSchemas(connection: DatabaseConnection): string[] {
   if (isClickhouseConnection(connection)) return [connection.database || 'default'];
   if (isSnowflakeConnection(connection)) return [(connection.schema || 'PUBLIC').toUpperCase()];
+  if (isMysqlConnection(connection)) return connection.database ? [connection.database] : [];
   return ['public', 'main'];
 }
 
@@ -200,7 +214,8 @@ async function runRemote(db: Database, name: string, source: RemoteSource, filte
   };
 }
 
-function quoteIdentifier(name: string): string {
+function quoteIdentifier(name: string, engine?: DatabaseEngine): string {
+  if (engine === 'mysql') return `\`${name.replaceAll('`', '``')}\``;
   return `"${name.replaceAll('"', '""')}"`;
 }
 
@@ -231,8 +246,9 @@ export function toConnectionConfig(db: Database): ConnectionConfig {
   const sqlite = isSqliteConnection(connection) ? connection : null;
   const clickhouse = isClickhouseConnection(connection) ? connection : null;
   const snowflake = isSnowflakeConnection(connection) ? connection : null;
-  const postgres = isSqliteConnection(connection) || isClickhouseConnection(connection) || isSnowflakeConnection(connection) ? null : connection;
-  const server = postgres ?? clickhouse;
+  const mysql = isMysqlConnection(connection) ? connection : null;
+  const postgres = isSqliteConnection(connection) || isClickhouseConnection(connection) || isSnowflakeConnection(connection) || isMysqlConnection(connection) ? null : connection;
+  const server = postgres ?? clickhouse ?? mysql;
   return {
     engine: db.engine,
     name: db.name,
@@ -242,7 +258,7 @@ export function toConnectionConfig(db: Database): ConnectionConfig {
     database: server?.database ?? snowflake?.database ?? '',
     user: server?.user ?? snowflake?.user ?? '',
     password: server?.password ?? '',
-    ssl: clickhouse ? (clickhouse.secure ? 'on' : 'off') : postgres?.ssl ?? '',
+    ssl: clickhouse ? (clickhouse.secure ? 'on' : 'off') : mysql ? (mysql.ssl ? 'on' : 'off') : postgres?.ssl ?? '',
     account: snowflake?.account ?? '',
     warehouse: snowflake?.warehouse ?? '',
     schema: snowflake?.schema ?? '',
@@ -507,7 +523,7 @@ export async function openDatabaseTable(database: string, table: string): Promis
 }
 
 function referencedTables(sql: string): string[] {
-  return [...sql.matchAll(/\b(?:from|join)\s+"?(\w+)"?/gi)].map((match) => match[1]);
+  return [...sql.matchAll(/\b(?:from|join)\s+["`]?(\w+)["`]?/gi)].map((match) => match[1]);
 }
 
 function workspaceTableNames(): string[] {
@@ -710,7 +726,7 @@ function toDatabaseSource(remote: RemoteSource): DatabaseSource {
 
 function savedRemoteSource(db: Database, name: string): RemoteSource | undefined {
   const table = db.tables.find((candidate) => candidate.name === name)?.source;
-  if (table) return { kind: 'table', sql: `SELECT * FROM ${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)}`, table: { schema: table.schema, name: table.name } };
+  if (table) return { kind: 'table', sql: `SELECT * FROM ${quoteIdentifier(table.schema, db.engine)}.${quoteIdentifier(table.name, db.engine)}`, table: { schema: table.schema, name: table.name } };
   const query = db.queries.find((candidate) => candidate.name === name);
   return query ? { kind: 'query', sql: query.sql } : undefined;
 }

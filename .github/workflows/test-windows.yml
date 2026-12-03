@@ -106,6 +106,13 @@ jobs:
           & "$env:PGBIN\psql.exe" -d postgres -a -f setup/db.sql
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Start MySQL
+        run: |
+          choco install mysql --no-progress -y
+          $mysql = Get-ChildItem 'C:\tools\mysql' -Recurse -Filter mysql.exe | Select-Object -First 1 -ExpandProperty FullName
+          Get-Content setup/mysql.sql | & $mysql -uroot
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Restore Electron downloads
         id: electron-cache
         uses: actions/cache/restore@v6

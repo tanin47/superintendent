@@ -32,6 +32,19 @@ jobs:
           --health-cmd "wget -qO- http://127.0.0.1:8123/ping"
           --health-interval 2s
           --health-retries 30
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: super_test
+          MYSQL_USER: super_test_user
+          MYSQL_PASSWORD: test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval 2s
+          --health-retries 60
     steps:
       - uses: actions/checkout@v7
 

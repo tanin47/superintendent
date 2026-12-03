@@ -27,12 +27,12 @@ jobs:
           node-version: 26
           cache: npm
 
-      - name: Install Postgres and ClickHouse
+      - name: Install Postgres, MySQL and ClickHouse
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
           HOMEBREW_NO_INSTALL_CLEANUP: 1
         run: |
-          brew install postgresql@16
+          brew install postgresql@16 mysql@8.4
           brew install --cask clickhouse
 
       - name: Start Postgres
@@ -42,6 +42,13 @@ jobs:
           "$PG_BIN/initdb" -D "$RUNNER_TEMP/pgdata" --auth-local=trust --auth-host=scram-sha-256
           "$PG_BIN/pg_ctl" -D "$RUNNER_TEMP/pgdata" -l "$RUNNER_TEMP/postgres.log" -w start
           PATH="$PG_BIN:$PATH" ./setup/setup_db.sh
+
+      - name: Start MySQL
+        run: |
+          MYSQL_BIN="$(brew --prefix mysql@8.4)/bin"
+          brew services start mysql@8.4
+          for i in $(seq 1 60); do "$MYSQL_BIN/mysqladmin" ping -uroot --silent && break; sleep 1; done
+          "$MYSQL_BIN/mysql" -uroot < setup/mysql.sql
 
       - name: Start ClickHouse
         run: |
