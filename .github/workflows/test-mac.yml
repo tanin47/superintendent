@@ -89,6 +89,10 @@ jobs:
           restore-keys: test-results-mac-
 
       - name: Run the tests
+        env:
+          POSTGRES_PORT: 5432
+          MYSQL_PORT: 3306
+          CLICKHOUSE_PORT: 8123
         run: node test/run-shard.mts ${{ matrix.shard }}/6
 
       - name: Upload test results

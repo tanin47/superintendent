@@ -4,7 +4,7 @@ import { queryTab } from './workspace.ts'
 
 export const CONNECTION = {
     host: 'localhost',
-    port: 5432,
+    port: Number(process.env.POSTGRES_PORT ?? 55432),
     database: 'super_test',
     user: 'super_test_user',
     password: 'test',

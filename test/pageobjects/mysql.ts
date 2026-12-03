@@ -4,7 +4,7 @@ import { field } from './postgres.ts'
 
 export const MYSQL = {
     host: process.env.MYSQL_HOST ?? '127.0.0.1',
-    port: Number(process.env.MYSQL_PORT ?? 3306),
+    port: Number(process.env.MYSQL_PORT ?? 53306),
     database: 'super_test',
     user: 'super_test_user',
     password: 'test',

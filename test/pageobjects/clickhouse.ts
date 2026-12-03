@@ -3,7 +3,7 @@ import { field } from './postgres.ts'
 
 export const CLICKHOUSE = {
     host: process.env.CLICKHOUSE_HOST ?? 'localhost',
-    port: Number(process.env.CLICKHOUSE_PORT ?? 8123),
+    port: Number(process.env.CLICKHOUSE_PORT ?? 58123),
     https: process.env.CLICKHOUSE_HTTPS === '1',
     database: 'super_test',
     user: 'super_test_user',

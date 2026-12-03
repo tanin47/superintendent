@@ -1,11 +1,64 @@
 How to develop
 ==============
 
-1. Run `./setup/setup_db.sh` to set up the dev and test database. 
-  - Modify the command to use the right user with `-U` if needed. 
+1. Run `docker compose up -d --wait` to start Postgres, MySQL and ClickHouse with the dev and test databases.
 2. Run `npm install`
 3. Run `npm start` to start the app in the dev mode where the frontend is hot-reloaded. The backend isn't tho.
 4. Run `npm run wdio` to run the app tests
+
+
+Local databases
+---------------
+
+`docker-compose.yml` runs the databases on non-default ports, so they don't collide with other databases on your machine. The tests use these ports by default.
+
+| Database | Host | Port | Dev database / user / password | Test database / user / password | Admin user / password |
+|---|---|---|---|---|---|
+| PostgreSQL 16 | `localhost` | 55432 | `super_dev` / `super_dev_user` / `dev` | `super_test` / `super_test_user` / `test` | `postgres` / `postgres` |
+| MySQL 8.4 | `localhost` | 53306 | `super_dev` / `super_dev_user` / `dev` | `super_test` / `super_test_user` / `test` | `root` / `root` |
+| ClickHouse 25.10 (HTTP) | `localhost` | 58123 | `super_dev` / `super_dev_user` / `dev` | `super_test` / `super_test_user` / `test` | `super_test_user` / `test` |
+
+Connection URLs, which you can paste into the URL field of the Add database dialog:
+
+PostgreSQL dev:
+
+```
+postgres://super_dev_user:dev@localhost:55432/super_dev?sslmode=disable
+```
+
+PostgreSQL test:
+
+```
+postgres://super_test_user:test@localhost:55432/super_test?sslmode=disable
+```
+
+MySQL dev:
+
+```
+mysql://super_dev_user:dev@localhost:53306/super_dev
+```
+
+MySQL test:
+
+```
+mysql://super_test_user:test@localhost:53306/super_test
+```
+
+ClickHouse dev:
+
+```
+http://super_dev_user:dev@localhost:58123/super_dev
+```
+
+ClickHouse test:
+
+```
+http://super_test_user:test@localhost:58123/super_test
+```
+
+The users and databases are created from `setup/postgres.sql`, `setup/mysql.sql` and `setup/clickhouse.sql` the first time the containers start. Run `docker compose down -v` to delete the containers and their data. The next `up` starts fresh.
+
+To run the tests against databases on other ports, set `POSTGRES_PORT`, `MYSQL_PORT` or `CLICKHOUSE_PORT`. CI does this to use the standard ports.
 
 
 How to build the Mac app
@@ -42,10 +95,42 @@ To see the MAS UI (no AI agent) without building it, run `FAKE_MAS=1 npm start`.
 To try the sandboxed app locally without waiting for notarization, run `SIGN=1 NOTARIZE=0 npx electron-forge package --platform=mas --arch=arm64` and open `out/Superintendent-mas-arm64/Superintendent.app`.
 
 
+How to build the Windows app
+----------------------------
+
+Build on Windows. DuckDB's native bindings come from `npm install` for the platform it runs on, so the app can't be cross-built from a Mac or Linux.
+
+The installer is signed with an SSL.com code signing certificate through [CodeSignTool](https://www.ssl.com/guide/esigner-codesigntool-command-guide/), called from `scripts/windows-sign.cjs`.
+
+Unsigned build:
+
+1. Run `npx electron-forge make --platform=win32 --arch=x64 --targets squirrel`.
+2. The installer is at `out/make/squirrel.windows/x64/Superintendent-<version>-Setup.exe`, next to the `*-full.nupkg` and `RELEASES` files that auto-update reads.
+
+Signed build:
+
+1. Download CodeSignTool and unzip it.
+2. Set `SIGN=1`, `CODESIGN_TOOL_DIR` (the unzipped folder), `SSL_COM_USERNAME`, `SSL_COM_PASSWORD` and `SSL_COM_TOTP_SECRET`.
+3. Run the same `make` command. Check the signature with `Get-AuthenticodeSignature out/make/squirrel.windows/x64/*-Setup.exe`. Its status should be `Valid`.
+
+
+How to build the Linux app
+--------------------------
+
+Build on Linux, for the same reason as Windows: x64 on an x64 machine and arm64 on an arm64 machine. The packages aren't signed.
+
+1. Install the packaging tools: `sudo apt-get install -y rpm fakeroot dpkg` on Debian or Ubuntu.
+2. Run `npx electron-forge make --platform=linux --arch=x64 --targets @electron-forge/maker-deb,@electron-forge/maker-rpm`, or `--arch=arm64`.
+3. The packages are under `out/make/deb/` and `out/make/rpm/`, named like `superintendent_<version>_amd64.deb` and `superintendent-<version>-1.x86_64.rpm`.
+4. Install one to try it: `sudo apt install ./out/make/deb/*/*.deb` on Debian or Ubuntu, or `sudo dnf install ./out/make/rpm/*/*.rpm` on Fedora.
+
+The app doesn't auto-update on Linux, so users download new versions from the GitHub release.
+
+
 How to release a new version
 ----------------------------
 
 1. Bump the version in `package.json` and merge.
 2. Create a release on GitHub with the tag `vX.Y.Z`.
-3. The Release GitHub Action is triggered automatically.
+3. The Release GitHub Action is triggered automatically. It builds the signed and notarized Mac DMGs and zips, the signed Windows installer, and the Linux deb and rpm packages for x64 and arm64, and uploads them all to the release.
 4. Trigger the "Publish to TestFlight (Mac)" workflow on `vX.Y.Z`. It uses 100 + the workflow run number as the build number (`CFBundleVersion`), so each upload is higher than the last. Re-running a run that already uploaded reuses its build number, so start a new run instead.
