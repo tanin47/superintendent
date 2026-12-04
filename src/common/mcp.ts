@@ -29,7 +29,7 @@ function activateArg(tabs = 'the tab') {
 const TITLES: Record<string, string> = {
   list_sources: 'List sources',
   list_tables: 'List tables',
-  import_csv: 'Import CSV',
+  import_file: 'Import file',
   rename_table: 'Rename table',
   delete_table: 'Delete table',
   download_to_workspace: 'Download to Workspace',
@@ -70,10 +70,10 @@ export const MCP_TOOLS = [
     {database: DATABASE_ARG},
   ),
   tool(
-    'import_csv',
-    'Import a CSV file on this computer into the Workspace as a table, and open it in a result tab. The user is asked to allow each import.',
+    'import_file',
+    'Import a CSV or Parquet file on this computer into the Workspace as a table, and open it in a result tab. A file ending in .parquet is read as Parquet, and the delimiter and header options are ignored. The user is asked to allow each import.',
     {
-      path: {type: 'string', description: 'The absolute path of the CSV file.'},
+      path: {type: 'string', description: 'The absolute path of the CSV or Parquet file.'},
       delimiter: {type: 'string', description: 'The column delimiter. Defaults to a comma.'},
       with_header: {type: 'boolean', description: 'Whether the first row holds the column names. Defaults to true.'},
       replace_table: {type: 'string', description: 'The name of a Workspace table to replace with this file. Omit it to create a new table.'},

@@ -377,7 +377,7 @@ function buildMenu(): Menu {
         {label: 'Save Project', accelerator: 'CmdOrCtrl+S', click: () => sendMenuCommand('save')},
         {label: 'Save Project As…', accelerator: 'CmdOrCtrl+Shift+S', click: () => sendMenuCommand('save-as')},
         {type: 'separator'},
-        {label: 'Import CSV…', accelerator: 'CmdOrCtrl+P', click: () => sendMenuCommand('import-csv')},
+        {label: 'Import CSV or Parquet…', accelerator: 'CmdOrCtrl+P', click: () => sendMenuCommand('import-csv')},
         {type: 'separator'},
         isMac ? {role: 'close'} : {role: 'quit'},
       ],

@@ -13,12 +13,14 @@ export function resultTab() {
 }
 
 export async function importCsv(file: string, { delimiter, withHeader = true }: ImportOptions = {}): Promise<void> {
-    await $('input[type="file"][accept=".csv,text/csv"]').addValue(path.join(CSV_DIR, file))
+    await $('input[type="file"][accept=".csv,text/csv,.parquet"]').addValue(path.join(CSV_DIR, file))
 
     const dialog = $('dialog[open]')
-    await expect(dialog.$('h3')).toHaveText('Import CSV files')
-    if (!withHeader) await dialog.$('label=Without header').click()
-    await dialog.$('select.select-sm').selectByVisibleText(delimiter ?? 'Comma (,)')
+    await expect(dialog.$('h3')).toHaveText('Import files')
+    if (!file.endsWith('.parquet')) {
+        if (!withHeader) await dialog.$('label=Without header').click()
+        await dialog.$('select.select-sm').selectByVisibleText(delimiter ?? 'Comma (,)')
+    }
     await dialog.$('button=Import').click()
     await expect(dialog).not.toBeDisplayed()
 }
@@ -181,8 +183,8 @@ export function pinnedWarning() {
 }
 
 export async function openImportDialog(file: string): Promise<void> {
-    await $('input[type="file"][accept=".csv,text/csv"]').addValue(path.join(CSV_DIR, file))
-    await expect($('dialog[open] h3')).toHaveText('Import CSV files')
+    await $('input[type="file"][accept=".csv,text/csv,.parquet"]').addValue(path.join(CSV_DIR, file))
+    await expect($('dialog[open] h3')).toHaveText('Import files')
 }
 
 export async function openExportDialog(): Promise<void> {

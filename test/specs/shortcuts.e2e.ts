@@ -30,7 +30,7 @@ describe('Shortcuts', () => {
         const [mod, alt, enter, join] = process.platform === 'darwin' ? ['⌘', '⌥', '↵', ''] : ['Ctrl', 'Alt', 'Enter', '+']
         await expect(queryTab().$('button=Run').parentElement()).toHaveAttribute('data-tip', `Run (${mod}${join}${enter})`)
         await expect(queryTab().$('button=Format').parentElement()).toHaveAttribute('data-tip', `Format (${alt}${join}${enter})`)
-        await expect($('button=Import CSV').parentElement()).toHaveAttribute('data-tip', `Import CSV (${mod}${join}P)`)
+        await expect($('button=Import file').parentElement()).toHaveAttribute('data-tip', `Import CSV or Parquet (${mod}${join}P)`)
         await expect($('[data-testid="new-query"]').parentElement()).toHaveAttribute('data-tip', `New query (${mod}${join}T)`)
     })
 })

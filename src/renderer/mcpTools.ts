@@ -117,7 +117,7 @@ function describeColumns(result: QueryResult): unknown {
   return result.columns.map((column) => ({ name: column.name, type: column.tpe }));
 }
 
-async function importCsv(args: Args): Promise<unknown> {
+async function importFile(args: Args): Promise<unknown> {
   const path = requiredString(args, 'path');
   const replacing = optionalString(args, 'replace_table');
   if (replacing !== null) requireWorkspaceTable(replacing);
@@ -520,7 +520,7 @@ function closeTab(args: Args): unknown {
 const TOOLS: Record<string, (args: Args) => unknown> = {
   list_sources: listSources,
   list_tables: listTables,
-  import_csv: importCsv,
+  import_file: importFile,
   rename_table: renameTable,
   delete_table: deleteTable,
   download_to_workspace: downloadToWorkspaceTool,

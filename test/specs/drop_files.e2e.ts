@@ -8,7 +8,7 @@ const NORMAL = { columns: ['firstname', 'last_quote_name', 'email'], rows: [['Ha
 
 async function importFromDialog(files: string[]): Promise<void> {
     const dialog = $('dialog[open]')
-    await expect(dialog.$('h3')).toHaveText('Import CSV files')
+    await expect(dialog.$('h3')).toHaveText('Import files')
     expect(await dialog.$$('ul input[readonly]').map((input) => input.getValue())).toEqual(files)
     await dialog.$('button=Import').click()
     await expect(dialog).not.toBeDisplayed()
