@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import {DatabaseApi} from "./databaseApi";
 import {accessBookmark, accessProjectBookmarks, fillDatabaseSecrets, loadOpenProjects, loadRecentProjects, saveOpenProjects, saveProjectBookmark, saveRecentProjects, storeDatabaseSecrets, stripDatabaseSecrets} from "./machineStore";
 import {loadPreferences, savePreferences} from "./preferences";
+import {changeHistory, loadHistory} from "./history";
 import {initializeMcpServer} from "./mcpServer";
 import {initializeAgents} from "./agentBackend";
 import {claudeCodeBackend} from "./claudeCode";
@@ -15,7 +16,7 @@ import {checkForUpdatesFromMenu, initializeUpdater, updatesSupported} from "./up
 import {addWindow, allWindows, bringToFront, lastFocusedWindow, removeWindow, windowFor, type AppWindow} from "./windows";
 import type {CsvImportOptions} from "../common/csv";
 import type {MenuCommand} from "../preload";
-import type {CopySelection, CsvExportSource, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResultType, QueryRowId, Preferences, ProjectManifest, SavedDatabase, Sort, SqliteConnectionConfig} from "../common/types";
+import type {CopySelection, CsvExportSource, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResultType, QueryRowId, Preferences, ProjectManifest, HistoryChange, SavedDatabase, Sort, SqliteConnectionConfig} from "../common/types";
 import {PROJECT_EXTENSION} from "../common/types";
 
 initializeErrorReporting();
@@ -527,6 +528,13 @@ app.whenReady().then(() => {
     await savePreferences(preferences);
     for (const entry of allWindows()) {
       if (entry.webContents !== event.sender && !entry.webContents.isDestroyed()) entry.webContents.send('preferences-changed', preferences);
+    }
+  });
+  ipcMain.handle('load-history', () => loadHistory());
+  ipcMain.handle('change-history', async (_event, change: HistoryChange) => {
+    await changeHistory(change);
+    for (const entry of allWindows()) {
+      if (!entry.webContents.isDestroyed()) entry.webContents.send('history-changed', change);
     }
   });
   ipcMain.handle('database-load-tables', (event, connection: DatabaseConnection) => databaseApiFor(event).databaseLoadTables(connection));

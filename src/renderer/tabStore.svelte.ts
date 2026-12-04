@@ -3,12 +3,14 @@ import type { QueryResult } from '../common/types';
 export type TabKind = 'query' | 'csv' | 'result';
 export type SelectionRange = { start: number; end: number };
 export type TabSelection = { selectedRowRange: SelectionRange | null; selectedColRange: SelectionRange | null };
-type TabInit = { result?: QueryResult; sql?: string; queryName?: string; database?: string | null };
+type TabInit = { result?: QueryResult; sql?: string; executedSql?: string; queryName?: string; database?: string | null };
 
 export class Tab {
   title = $state('');
   result = $state.raw<QueryResult | undefined>();
   sql = $state('');
+  executedSql = $state('');
+  historyIds = $state<string[]>([]);
   queryName: string | null;
   database = $state<string | null>(null);
   running = $state(false);
@@ -28,8 +30,13 @@ export class Tab {
     this.title = title;
     this.result = init.result;
     this.sql = init.sql ?? '';
+    this.executedSql = init.executedSql ?? '';
     this.queryName = init.queryName ?? null;
     this.database = init.database ?? null;
+  }
+
+  get dirty(): boolean {
+    return this.kind === 'query' && this.sql.trim() !== this.executedSql.trim();
   }
 }
 

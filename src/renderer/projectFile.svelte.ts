@@ -5,6 +5,7 @@ import { bottomTabs, topTabs } from './tabStore.svelte';
 import { csvTables } from './tableStore.svelte';
 import { project, projectName } from './projectStore.svelte';
 import { toDelimiter } from './preferencesStore.svelte';
+import { moveProjectHistory } from './historyStore.svelte';
 
 function buildManifest(): ProjectManifest {
   return {
@@ -28,6 +29,7 @@ function isPermissionError(error: unknown): boolean {
 async function saveProjectTo(path: string): Promise<boolean> {
   const changes = project.changes;
   await window.electron.saveProject(path, buildManifest());
+  if (project.path === null) moveProjectHistory(null, path);
   project.path = path;
   if (project.changes === changes) project.dirty = false;
   return true;

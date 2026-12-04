@@ -3,7 +3,7 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'ele
 import type { CsvImportOptions } from './common/csv';
 import type { McpStatus } from './common/mcp';
 import type { Agent, AgentChatEvent, AgentChatOptions, AgentModel, AgentStatus, AgentUsage } from './common/agent';
-import type {CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, SqliteConnectionConfig, DatabaseSource, TableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, ProjectManifest} from "./common/types";
+import type {CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, SqliteConnectionConfig, DatabaseSource, TableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, ProjectManifest, HistoryChange, HistoryEntry} from "./common/types";
 
 export type MenuCommand = 'save' | 'save-as' | 'import-csv' | 'toggle-claude' | 'toggle-sidebar' | 'new-query';
 
@@ -42,6 +42,13 @@ const electron = {
     const listener = (_event: IpcRendererEvent, preferences: Preferences): void => callback(preferences);
     ipcRenderer.on('preferences-changed', listener);
     return () => ipcRenderer.off('preferences-changed', listener);
+  },
+  loadHistory: (): Promise<HistoryEntry[]> => ipcRenderer.invoke('load-history'),
+  changeHistory: (change: HistoryChange): Promise<void> => ipcRenderer.invoke('change-history', change),
+  onHistoryChanged: (callback: (change: HistoryChange) => void): (() => void) => {
+    const listener = (_event: IpcRendererEvent, change: HistoryChange): void => callback(change);
+    ipcRenderer.on('history-changed', listener);
+    return () => ipcRenderer.off('history-changed', listener);
   },
   databaseLoadTables: (connection: DatabaseConnection): Promise<DatabaseTableInfo[]> =>
     ipcRenderer.invoke('database-load-tables', connection),

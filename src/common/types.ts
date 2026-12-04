@@ -218,3 +218,29 @@ export interface ProjectManifest {
   importDelimiter?: string
   exportDelimiter?: string
 }
+
+export interface HistoryEntry {
+  id: string
+  sql: string
+  database: string | null
+  queryName: string | null
+  projectPath: string | null
+  ranAt: number
+  durationMs: number
+  rows: number | null
+  error: string | null
+  agent: boolean
+}
+
+export interface HistoryScope {
+  projectPath?: string | null
+  database?: string | null
+  queryName?: string | null
+  ids?: string[]
+}
+
+export type HistoryChange =
+  | {kind: 'add', entry: HistoryEntry}
+  | {kind: 'remove', scope: HistoryScope}
+  | {kind: 'rename', scope: HistoryScope, queryName: string}
+  | {kind: 'move-project', from: string | null, to: string}

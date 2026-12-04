@@ -22,6 +22,10 @@ export function machineFile(cid: string = process.env.WDIO_WORKER_ID!): string {
     return path.join(DATABASES_DIR, `${cid}.machine.json`)
 }
 
+export function historyFile(cid: string = process.env.WDIO_WORKER_ID!): string {
+    return path.join(DATABASES_DIR, `${cid}.history.json`)
+}
+
 export function mcpFile(cid: string = process.env.WDIO_WORKER_ID!): string {
     return path.join(DATABASES_DIR, `${cid}.mcp.json`)
 }

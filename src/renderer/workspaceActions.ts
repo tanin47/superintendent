@@ -12,6 +12,8 @@ import { deleteQuery, renameQuery } from './queryStore.svelte';
 import { deleteCsvTable, renameCsvTable, saveCsvTable } from './tableStore.svelte';
 import { bottomTabs, topTabs, type Tab } from './tabStore.svelte';
 import { sourceOf, track } from './tracking';
+import { renameHistory } from './historyStore.svelte';
+import { project } from './projectStore.svelte';
 
 export type ItemKind = 'table' | 'query' | 'database';
 export type Item = { kind: ItemKind; name: string; database: string | null };
@@ -27,6 +29,8 @@ export async function renameItem({ kind, database }: Item, from: string, to: str
       renameQuery(from, to);
     }
   }
+
+  renameHistory({ projectPath: project.path, database, queryName: from }, to);
 
   const queryTab = topTabs.tabs.find((tab) => tab.kind === 'query' && tab.queryName === from && tab.database === database);
   if (queryTab) {
@@ -82,7 +86,7 @@ export function openQueryTab(name: string, sql: string, database: string | null,
     topTabs.activate(queryTab.id, activate);
     return queryTab;
   }
-  return topTabs.add('query', name, { sql, queryName: name, database }, activate);
+  return topTabs.add('query', name, { sql, executedSql: sql, queryName: name, database }, activate);
 }
 
 function openedResult(name: string, database: string | null, activate: boolean): Tab | null {

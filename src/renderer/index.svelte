@@ -22,6 +22,7 @@
   import ClaudePanel from './ClaudePanel.svelte';
   import LeftPanel from './LeftPanel.svelte';
   import Tabs from './Tabs.svelte';
+  import HistoryDialog from './HistoryDialog.svelte';
   import logo from './assets/logo.png';
   import { shortcutLabel } from './shortcuts';
   import { startProject } from './projectFile.svelte';
@@ -29,6 +30,7 @@
   import { refreshMcpStatus } from './mcpStore.svelte';
   import { listenForPreferenceChanges, restorePreferences } from './preferencesStore.svelte';
   import { bottomTabs, topTabs } from './tabStore.svelte';
+  import { listenForHistoryChanges, restoreHistory } from './historyStore.svelte';
   import { claude, listenForAgentChatEvents, refreshAgentStatus } from './claudeStore.svelte';
 
   const MIN_LEFT_WIDTH = 150;
@@ -42,9 +44,11 @@
   let rightWidth = $state(380);
   let bottomHeight = $state(Math.round(window.innerHeight * 0.7));
   let resizing = $state<'left' | 'right' | 'bottom' | null>(null);
+  let historyOpen = $state(false);
 
   startProject().catch((error) => console.error('Failed to start the project', error));
   restorePreferences().catch((error) => console.error('Failed to load the preferences', error));
+  restoreHistory().catch((error) => console.error('Failed to load the query history', error));
   refreshMcpStatus().catch((error) => console.error('Failed to load the MCP server settings', error));
   const agentsEnabled = window.electron.agentsEnabled;
   if (agentsEnabled) refreshAgentStatus(claude.agent).catch((error) => console.error('Failed to check Claude Code', error));
@@ -52,6 +56,7 @@
   $effect(() => window.electron.onFullScreenChange((fullScreen) => document.documentElement.classList.toggle('fullscreen', fullScreen)));
   $effect(() => listenForMcpCalls());
   $effect(() => listenForPreferenceChanges());
+  $effect(() => listenForHistoryChanges());
   $effect(() => listenForAgentChatEvents());
   $effect(() =>
     window.electron.onMenuCommand((command) => {
@@ -142,6 +147,11 @@
               <i class="ph ph-plus text-sm"></i>
             </button>
           </div>
+          <div class="tooltip tooltip-bottom z-30 shrink-0 self-center" data-tip="Query history">
+            <button class="btn btn-ghost btn-xs btn-square" onclick={() => (historyOpen = true)} data-testid="history">
+              <i class="ph ph-clock-counter-clockwise text-sm"></i>
+            </button>
+          </div>
           {#if !claude.open}
             <div class="window-controls-space ml-auto flex shrink-0 self-center pr-1">
               <div class="tooltip tooltip-left z-30" data-tip="AI Agent ({shortcutLabel('Mod', 'L')})">
@@ -190,3 +200,7 @@
     </aside>
   {/if}
 </div>
+
+{#if historyOpen}
+  <HistoryDialog onclose={() => (historyOpen = false)} />
+{/if}
