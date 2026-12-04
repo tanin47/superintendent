@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import type { TabStore } from './tabStore.svelte';
+  import type { Tab, TabStore } from './tabStore.svelte';
+  import ConfirmDialog from './ConfirmDialog.svelte';
   import QueryTab from './tabs/QueryTab.svelte';
   import ResultTab from './tabs/ResultTab.svelte';
   import { findDatabase } from './databaseStore.svelte';
@@ -41,6 +42,13 @@
     updateFades();
   });
 
+  let closing = $state<Tab | null>(null);
+
+  function requestClose(tab: Tab): void {
+    if (tab.dirty) closing = tab;
+    else store.close(tab.id);
+  }
+
   function tooltip(title: string, database: string | null): string {
     return database === null ? title : `${title} · ${database}`;
   }
@@ -77,7 +85,7 @@
             if (tab.kind === 'query') tab.focusEditor = true;
           }}
           onkeydown={(event) => event.key === 'Enter' && (store.activeId = tab.id)}
-          onauxclick={(event) => event.button === 1 && store.close(tab.id)}
+          onauxclick={(event) => event.button === 1 && requestClose(tab)}
         >
           {#if tab.kind === 'result' && tab.result}
             <i
@@ -92,13 +100,19 @@
           {/if}
           <span class="min-w-0 flex-1 truncate">{tab.title}</span>
           <button
-            class="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-xs"
+            class="group/close flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-xs"
+            data-testid="tab-close"
             onclick={(event) => {
               event.stopPropagation();
-              store.close(tab.id);
+              requestClose(tab);
             }}
           >
-            <i class="ph ph-x text-xs"></i>
+            {#if tab.dirty}
+              <span class="size-2 rounded-full bg-base-content/60 group-hover/close:hidden" data-testid="tab-dirty"></span>
+              <i class="ph ph-x hidden text-xs group-hover/close:inline"></i>
+            {:else}
+              <i class="ph ph-x text-xs"></i>
+            {/if}
           </button>
         </div>
       {/each}
@@ -135,3 +149,17 @@
     {/if}
   </div>
 </div>
+
+{#if closing}
+  {@const tab = closing}
+  <ConfirmDialog
+    title={`Close "${tab.title}"?`}
+    message={tab.executedSql === '' ? "This SQL hasn't run yet, so it isn't saved anywhere. Closing the tab discards it." : "The SQL changed since it last ran. Closing the tab discards the changes."}
+    confirmLabel="Discard and close"
+    onconfirm={() => {
+      store.close(tab.id);
+      closing = null;
+    }}
+    onclose={() => (closing = null)}
+  />
+{/if}

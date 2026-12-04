@@ -8,7 +8,8 @@ services:
     ports:
       - 55432:5432
     volumes:
-      - ./setup/postgres.sql:/docker-entrypoint-initdb.d/postgres.sql:ro
+      - ./setup/postgres.sql:/docker-entrypoint-initdb.d/1_postgres.sql:ro
+      - ./setup/dev_data/postgres.sql:/docker-entrypoint-initdb.d/2_dev_data.sql:ro
     healthcheck:
       test: pg_isready -U postgres
       interval: 2s
@@ -21,14 +22,15 @@ services:
     ports:
       - 53306:3306
     volumes:
-      - ./setup/mysql.sql:/docker-entrypoint-initdb.d/mysql.sql:ro
+      - ./setup/mysql.sql:/docker-entrypoint-initdb.d/1_mysql.sql:ro
+      - ./setup/dev_data/mysql.sql:/docker-entrypoint-initdb.d/2_dev_data.sql:ro
     healthcheck:
       test: mysqladmin ping -h 127.0.0.1 -uroot -proot
       interval: 2s
       retries: 60
 
-  # SQL Server has no init scripts, so the health check creates the databases and users. setup/sqlserver.sql is
-  # idempotent, and the container is healthy once it has run.
+  # SQL Server has no init scripts, so the health check creates the databases, users and dev data. Both scripts are
+  # idempotent, and the container is healthy once they have run.
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2022-latest
     platform: linux/amd64
@@ -39,8 +41,9 @@ services:
       - 51433:1433
     volumes:
       - ./setup/sqlserver.sql:/setup/sqlserver.sql:ro
+      - ./setup/dev_data/sqlserver.sql:/setup/dev_data.sql:ro
     healthcheck:
-      test: /opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa -P Super_admin1 -i /setup/sqlserver.sql
+      test: /opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa -P Super_admin1 -f 65001 -i /setup/sqlserver.sql,/setup/dev_data.sql
       interval: 60s
       start_period: 120s
       start_interval: 2s
@@ -56,7 +59,8 @@ services:
     ports:
       - 58123:8123
     volumes:
-      - ./setup/clickhouse.sql:/docker-entrypoint-initdb.d/clickhouse.sql:ro
+      - ./setup/clickhouse.sql:/docker-entrypoint-initdb.d/1_clickhouse.sql:ro
+      - ./setup/dev_data/clickhouse.sql:/docker-entrypoint-initdb.d/2_dev_data.sql:ro
     ulimits:
       nofile:
         soft: 262144

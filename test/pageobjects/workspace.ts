@@ -3,7 +3,7 @@ import { Key } from 'webdriverio'
 import path from 'node:path'
 import fs from 'node:fs'
 import { spawnSync } from 'node:child_process'
-import { CSV_DIR, exportDir, machineFile, projectFile, userDataDir } from '../paths.ts'
+import { CSV_DIR, exportDir, historyFile, machineFile, projectFile, userDataDir } from '../paths.ts'
 
 export type ImportOptions = { delimiter?: string; withHeader?: boolean }
 export type Table = { columns: string[]; rows: (string | null)[][] }
@@ -257,7 +257,7 @@ export async function restartFresh(): Promise<void> {
         Object.defineProperty(BeforeUnloadEvent.prototype, 'returnValue', { get: () => '', set: () => {}, configurable: true })
     }).catch(() => {})
     await restartApp(() => {
-        for (const file of [machineFile(), projectFile()]) fs.rmSync(file, { force: true })
+        for (const file of [machineFile(), projectFile(), historyFile()]) fs.rmSync(file, { force: true })
     })
 }
 

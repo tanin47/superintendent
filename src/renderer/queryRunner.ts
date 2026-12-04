@@ -3,6 +3,7 @@ import { cleanIpcError, crossSourceHint, runDatabaseQuery } from './databaseStor
 import { saveQuery } from './queryStore.svelte';
 import { bottomTabs, type Tab } from './tabStore.svelte';
 import { sourceOf, track } from './tracking';
+import { recordRun, renameHistory } from './historyStore.svelte';
 
 export async function runTabQuery(tab: Tab, sql: string, activateResult = true, name = tab.queryName, fromAgent = false): Promise<QueryResult> {
   if (tab.running) throw new Error('This query tab is already running a query.');
@@ -17,9 +18,16 @@ export async function runTabQuery(tab: Tab, sql: string, activateResult = true, 
       ? await window.electron.runQuery(sql, name, fromAgent)
       : await runDatabaseQuery(database, sql, name, controller.signal, fromAgent);
     track('execute_query', { source: sourceOf(database), rows: result.count, agent: fromAgent });
+    const rows = !result.hasMore || result.count > result.rows.length ? result.count : null;
+    recordRun(tab, { sql, database, queryName: result.name, rows, error: null, agent: fromAgent });
+    if (tab.historyIds.length > 0) {
+      renameHistory({ ids: tab.historyIds }, result.name);
+      tab.historyIds = [];
+    }
     tab.queryName = result.name;
     tab.title = result.name;
     tab.sql = sql;
+    tab.executedSql = sql;
     if (database === null) saveQuery(result.name, sql, result.columns.map((column) => column.name));
     bottomTabs.open('result', result.name, result, database, activateResult);
     return result;
@@ -32,7 +40,10 @@ export async function runTabQuery(tab: Tab, sql: string, activateResult = true, 
       const hint = database === null ? crossSourceHint(sql, null) : null;
       tab.error = hint ? `${message}\n\n${hint}` : message;
     }
-    throw cleanIpcError(new Error(tab.error));
+    const cleaned = cleanIpcError(new Error(tab.error));
+    const id = recordRun(tab, { sql, database, queryName: name, rows: null, error: cleaned.message, agent: fromAgent });
+    if (tab.queryName === null) tab.historyIds = [...tab.historyIds, id];
+    throw cleaned;
   } finally {
     tab.running = false;
     tab.controller = null;

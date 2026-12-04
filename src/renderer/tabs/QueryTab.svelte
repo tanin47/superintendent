@@ -20,6 +20,10 @@
   import QueryNameDialog from '../QueryNameDialog.svelte';
   import { cycleKeymap, preferences } from '../preferencesStore.svelte';
   import { shortcutLabel } from '../shortcuts';
+  import HistoryList from '../HistoryList.svelte';
+  import ConfirmDialog from '../ConfirmDialog.svelte';
+  import { removeHistory, tabHistory, tabHistoryScope } from '../historyStore.svelte';
+  import type { HistoryEntry } from '../../common/types';
 
   const editorSetup = [
     lineNumbers(),
@@ -160,10 +164,31 @@
     if (database === tab.database) return;
     tab.database = database;
     tab.error = null;
+    tab.executedSql = '';
     if (tab.queryName !== null) {
       tab.queryName = null;
       tab.title = 'New query';
     }
+  }
+
+  const runs = $derived(tabHistory(tab));
+  let clearingHistory = $state(false);
+  let historyPanel: HTMLDivElement;
+
+  function restoreFromHistory(entry: HistoryEntry): void {
+    historyPanel.hidePopover();
+    if (view.state.doc.toString() !== entry.sql) {
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: entry.sql } });
+    }
+    view.focus();
+  }
+
+  function clearHistory(): void {
+    clearingHistory = false;
+    const scope = tabHistoryScope(tab);
+    if (scope !== null) removeHistory(scope);
+    if (tab.historyIds.length > 0) removeHistory({ ids: tab.historyIds });
+    tab.historyIds = [];
   }
 
   function formatEditor(): void {
@@ -293,6 +318,40 @@
     <div class="tooltip tooltip-bottom" data-tip="Format ({shortcutLabel('Alt', 'Enter')})">
       <button class="btn btn-ghost btn-xs" onclick={formatEditor}><i class="ph ph-magic-wand text-sm"></i>Format</button>
     </div>
+    <button class="btn btn-ghost btn-xs" popovertarget="tab-history-{tab.id}" style:anchor-name="--tab-history-{tab.id}" data-testid="tab-history">
+      <i class="ph ph-clock-counter-clockwise text-sm"></i>History
+    </button>
+    <div
+      bind:this={historyPanel}
+      popover
+      id="tab-history-{tab.id}"
+      style:position-anchor="--tab-history-{tab.id}"
+      class="dropdown mt-1 h-[min(28rem,60vh)] w-[min(32rem,80vw)] flex-col gap-2 rounded-box bg-base-200 p-2 shadow open:flex"
+      data-testid="tab-history-panel"
+    >
+      <p class="px-1 text-xs opacity-60">Runs of {tab.queryName === null ? 'this tab' : `"${tab.queryName}"`}. Click one to put its SQL in the editor.</p>
+      <HistoryList entries={runs} showSource={false} onpick={restoreFromHistory} onremove={(entry) => removeHistory({ ids: [entry.id] })} />
+      <div class="flex shrink-0 justify-end">
+        <button
+          class="btn btn-ghost btn-xs"
+          disabled={runs.length === 0}
+          onclick={() => {
+            historyPanel.hidePopover();
+            clearingHistory = true;
+          }}
+          data-testid="tab-history-clear"
+        >
+          <i class="ph ph-trash text-sm"></i>Clear history for this query
+        </button>
+      </div>
+    </div>
+    {#if tab.dirty}
+      <div class="tooltip tooltip-bottom" data-tip={tab.executedSql === '' ? "This SQL hasn't run yet." : 'The SQL changed since it last ran. Run it to update the result.'}>
+        <span class="flex items-center gap-1 px-1 text-xs opacity-60" data-testid="query-dirty">
+          <span class="size-1.5 rounded-full bg-base-content/70"></span>{tab.executedSql === '' ? 'Not run' : 'Edited'}
+        </span>
+      </div>
+    {/if}
     <div class="tooltip tooltip-bottom tooltip-end ml-auto" data-tip="Keybindings in every query editor. Click to switch between Normal, Vim and Emacs.">
       <button
         class="btn btn-ghost btn-xs h-5 gap-1 px-1.5 text-[0.6875rem] font-normal {preferences.keymap !== 'normal' ? 'btn-active text-success' : ''}"
@@ -310,6 +369,16 @@
   {/if}
   <div bind:this={container} class="isolate min-h-0 flex-1"></div>
 </div>
+
+{#if clearingHistory}
+  <ConfirmDialog
+    title="Clear this query's history?"
+    message={`This removes ${runs.length.toLocaleString()} ${runs.length === 1 ? 'run' : 'runs'} of ${tab.queryName === null ? 'this tab' : `"${tab.queryName}"`} from the history. This can't be undone.`}
+    confirmLabel="Clear history"
+    onconfirm={clearHistory}
+    onclose={() => (clearingHistory = false)}
+  />
+{/if}
 
 {#if naming}
   <QueryNameDialog
