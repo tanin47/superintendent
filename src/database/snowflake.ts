@@ -50,7 +50,10 @@ function readPrivateKey(connection: SnowflakeConnectionConfig): crypto.KeyObject
     return crypto.createPrivateKey({key: connection.privateKey, format: 'pem', passphrase: connection.passphrase})
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code
-    if (code === 'ERR_OSSL_BAD_DECRYPT') {
+    // A wrong passphrase usually fails the padding check (BAD_DECRYPT), but about 1 in 300 times the garbage passes it
+    // and fails to decode instead, with an error code that differs between OpenSSL and Electron's BoringSSL.
+    const encrypted = connection.privateKey.includes('-----BEGIN ENCRYPTED PRIVATE KEY-----')
+    if (code === 'ERR_OSSL_BAD_DECRYPT' || (encrypted && code !== 'ERR_OSSL_PEM_NO_START_LINE')) {
       throw new Error(connection.passphrase === ''
         ? 'The private key is encrypted. Enter its passphrase.'
         : 'Couldn\'t decrypt the private key. Check its passphrase.')
