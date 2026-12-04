@@ -1,5 +1,5 @@
 import type { QueryResult } from '../common/types';
-import { cleanIpcError, crossSourceHint, runDatabaseQuery } from './databaseStore.svelte';
+import { cleanIpcError, crossSourceHint, HintedError, runDatabaseQuery } from './databaseStore.svelte';
 import { saveQuery } from './queryStore.svelte';
 import { bottomTabs, type Tab } from './tabStore.svelte';
 import { sourceOf, track } from './tracking';
@@ -11,6 +11,7 @@ export async function runTabQuery(tab: Tab, sql: string, activateResult = true, 
   const controller = new AbortController();
   tab.running = true;
   tab.error = null;
+  tab.errorHint = null;
   tab.startedAt = Date.now();
   tab.controller = controller;
   try {
@@ -36,9 +37,11 @@ export async function runTabQuery(tab: Tab, sql: string, activateResult = true, 
     if (controller.signal.aborted) {
       tab.error = 'Query canceled.';
     } else {
+      const hinted = error instanceof HintedError ? error : null;
+      const workspaceHint = database === null ? crossSourceHint(sql, null) : null;
       const message = error instanceof Error ? error.message : String(error);
-      const hint = database === null ? crossSourceHint(sql, null) : null;
-      tab.error = hint ? `${message}\n\n${hint}` : message;
+      tab.error = workspaceHint ? `${message}\n\n${workspaceHint}` : message;
+      tab.errorHint = hinted?.hint ?? workspaceHint;
     }
     const cleaned = cleanIpcError(new Error(tab.error));
     const id = recordRun(tab, { sql, database, queryName: name, rows: null, error: cleaned.message, agent: fromAgent });

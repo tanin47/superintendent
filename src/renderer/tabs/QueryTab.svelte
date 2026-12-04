@@ -165,6 +165,7 @@
     if (database === tab.database) return;
     tab.database = database;
     tab.error = null;
+    tab.errorHint = null;
     tab.executedSql = '';
     if (tab.queryName !== null) {
       tab.queryName = null;
@@ -178,11 +179,11 @@
   let errorLine = $state<HTMLPreElement>();
   let errorLineWidth = $state(0);
   let errorClipped = $state(false);
-  const errorFirstLine = $derived(tab.error?.split('\n')[0] ?? '');
+  const errorSummary = $derived(tab.errorHint ?? tab.error?.split('\n')[0] ?? '');
 
   $effect(() => {
     void errorLineWidth;
-    errorClipped = errorLine !== undefined && (errorFirstLine !== tab.error || errorLine.scrollWidth > errorLine.clientWidth);
+    errorClipped = errorLine !== undefined && (errorSummary !== tab.error || errorLine.scrollWidth > errorLine.clientWidth);
   });
   let historyPanel: HTMLDivElement;
 
@@ -208,12 +209,14 @@
     try {
       const formatted = formatSql(sql, tab.database);
       tab.error = null;
+      tab.errorHint = null;
       if (formatted !== sql) {
         view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: formatted } });
       }
     } catch (error) {
       console.error(error);
       tab.error = error instanceof Error ? error.message : String(error);
+      tab.errorHint = null;
     }
     view.focus();
   }
@@ -378,7 +381,7 @@
   {#if tab.error}
     <div class="flex shrink-0 items-center gap-2 border-y border-error/40 bg-error/20 px-2 py-1 text-xs text-error">
       <i class="ph ph-warning-circle shrink-0 text-base"></i>
-      <pre bind:this={errorLine} bind:clientWidth={errorLineWidth} class="min-w-0 flex-1 truncate font-mono text-error select-text">{errorFirstLine}</pre>
+      <pre bind:this={errorLine} bind:clientWidth={errorLineWidth} class="min-w-0 flex-1 truncate font-mono text-error select-text">{errorSummary}</pre>
       {#if errorClipped}
         <button class="btn btn-xs btn-outline btn-error shrink-0" onclick={() => (viewingError = true)} data-testid="query-error-more">
           <i class="ph ph-arrows-out-simple text-sm"></i>View full error
