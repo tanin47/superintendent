@@ -12,6 +12,12 @@ function dirtyLabel() {
     return queryTab().$('[data-testid="query-dirty"]')
 }
 
+// A short top pane can leave the editor too small for WebDriver to call it visible, so read the text directly.
+async function expectContent(element: ChainablePromiseElement, text: string): Promise<void> {
+    await browser.waitUntil(async () => String(await element.getProperty('textContent')).trim() === text, { timeoutMsg: `Never showed "${text}"` }).catch(() => {})
+    expect(String(await element.getProperty('textContent')).trim()).toBe(text)
+}
+
 async function typeInEditor(text: string): Promise<void> {
     await focusEditor()
     await browser.keys(text)
@@ -58,7 +64,7 @@ describe('Query history', () => {
         await expect(dirtyDot()).not.toBeExisting()
         await typeInEditor('SELECT 1 AS n')
         await expect(dirtyDot()).toBeExisting()
-        await expect(dirtyLabel()).toHaveText('Not run')
+        await expectContent(dirtyLabel(), 'Not run')
 
         await queryTab().$('button=Run').click()
         await nameQuery('one')
@@ -68,7 +74,7 @@ describe('Query history', () => {
 
         await typeInEditor(' + 1')
         await expect(dirtyDot()).toBeExisting()
-        await expect(dirtyLabel()).toHaveText('Edited')
+        await expectContent(dirtyLabel(), 'Edited')
 
         await browser.keys([Key.Backspace, Key.Backspace, Key.Backspace, Key.Backspace])
         await expect(dirtyDot()).not.toBeExisting()
@@ -114,8 +120,8 @@ describe('Query history', () => {
         await expect(panel.$$('[data-testid="history-entry"]')).toBeElementsArrayOfSize(3)
 
         await panel.$$('[data-testid="history-entry"]')[2].$('[data-testid="history-sql"]').click()
-        await expect(queryTab().$('.cm-content')).toHaveText('SELECT 1 AS n')
-        await expect(dirtyLabel()).toHaveText('Edited')
+        await expectContent(queryTab().$('.cm-content'), 'SELECT 1 AS n')
+        await expectContent(dirtyLabel(), 'Edited')
 
         await newQuery()
         await runQuery('SELECT 3 AS n', 'three')
@@ -149,8 +155,8 @@ describe('Query history', () => {
         await dialog.$$('[data-testid="history-entry"]')[1].$('[data-testid="history-sql"]').click()
         await expect($('[data-testid="history-dialog"]')).not.toBeExisting()
         await expect(activeTopTab()).toHaveText('New query')
-        await expect(queryTab().$('.cm-content')).toHaveText('SELECT 1 AS apples')
-        await expect(dirtyLabel()).toHaveText('Not run')
+        await expectContent(queryTab().$('.cm-content'), 'SELECT 1 AS apples')
+        await expectContent(dirtyLabel(), 'Not run')
 
         dialog = await openGlobalHistory()
         const first = dialog.$$('[data-testid="history-entry"]')[0]
