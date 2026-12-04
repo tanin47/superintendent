@@ -104,15 +104,17 @@ describe('Query history', () => {
     it('keeps the runs of each query tab, including failed ones', async () => {
         await runQuery('SELECT 1 AS n', 'numbers')
         await expectTable({ columns: ['n'], rows: [['1']] })
-        await runQuery('SELECT 2 AS n')
-        await expectTable({ columns: ['n'], rows: [['2']] })
         await runQuery('SELECT * FROM missing_table')
         await expect(queryTab().$('pre.text-error')).toBeDisplayed()
+        // The last run succeeds so the error goes away. On a small window it leaves no room for the editor.
+        await runQuery('SELECT 2 AS n')
+        await expectTable({ columns: ['n'], rows: [['2']] })
+        await expect(queryTab().$('pre.text-error')).not.toBeExisting()
 
         let panel = await openTabHistory()
         await expect(panel.$$('[data-testid="history-entry"]')).toBeElementsArrayOfSize(3)
-        expect(await historySql(panel)).toEqual(['SELECT * FROM missing_table', 'SELECT 2 AS n', 'SELECT 1 AS n'])
-        await expect(panel.$$('[data-testid="history-entry"]')[0]).toHaveText(expect.stringContaining('Failed'))
+        expect(await historySql(panel)).toEqual(['SELECT 2 AS n', 'SELECT * FROM missing_table', 'SELECT 1 AS n'])
+        await expect(panel.$$('[data-testid="history-entry"]')[1]).toHaveText(expect.stringContaining('Failed'))
 
         await search(panel, 'missing')
         await expect(panel.$$('[data-testid="history-entry"]')).toBeElementsArrayOfSize(1)
@@ -134,7 +136,7 @@ describe('Query history', () => {
         await expect(panel).toHaveText(expect.stringContaining('No queries have run yet.'))
 
         const dialog = await openGlobalHistory()
-        expect(await historySql(dialog)).toEqual(['SELECT * FROM missing_table', 'SELECT 2 AS n', 'SELECT 1 AS n'])
+        expect(await historySql(dialog)).toEqual(['SELECT 2 AS n', 'SELECT * FROM missing_table', 'SELECT 1 AS n'])
     })
 
     it('searches, reopens and clears the global history across restarts', async () => {
