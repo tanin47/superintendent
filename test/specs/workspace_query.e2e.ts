@@ -227,6 +227,23 @@ describe('Workspace query', () => {
         await browser.waitUntil(editorFocused, { timeoutMsg: 'The clicked query editor was not focused' })
     })
 
+    it('shows one line of a query error and the full error in a dialog', async () => {
+        await runQuery('SELECT * FROM missing_table')
+        const error = queryTab().$('pre.text-error')
+        await expect(error).toHaveText(expect.stringContaining('missing_table'))
+        expect(await error.getText()).not.toContain('\n')
+
+        await queryTab().$('[data-testid="query-error-more"]').click()
+        const dialog = $('[data-testid="query-error-dialog"]')
+        await expect(dialog).toBeDisplayed()
+        const full = String(await dialog.$('textarea.text-error').getValue())
+        expect(full).toContain(await error.getText())
+        expect(full).toContain('\n')
+
+        await dialog.$('button=Close').click()
+        await expect(dialog).not.toBeExisting()
+    })
+
     it('exports to CSV', async () => {
         expect(await exportCsv(await queryName(), 'No filters or sorts', 2)).toBe(
             'firstname,email,email_length\n' +

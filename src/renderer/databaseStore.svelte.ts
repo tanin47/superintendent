@@ -557,6 +557,12 @@ function sourceTableNames(database: string | null): string[] {
   return findDatabase(database)?.tables.map((table) => table.name) ?? [];
 }
 
+export class HintedError extends Error {
+  constructor(message: string, readonly hint: string) {
+    super(`${message}\n\n${hint}`);
+  }
+}
+
 export function crossSourceHint(sql: string, database: string | null): string | null {
   const available = sourceTableNames(database);
   for (const name of referencedTables(sql)) {
@@ -605,7 +611,7 @@ export async function runDatabaseQuery(database: string, sql: string, queryName:
     } catch (error) {
       const hint = signal?.aborted ? null : crossSourceHint(sql, database);
       if (!hint) throw error;
-      throw new Error(`${error instanceof Error ? error.message : String(error)}\n\n${hint}`);
+      throw new HintedError(error instanceof Error ? error.message : String(error), hint);
     }
     saveDatabaseQuery(db, name, sql, result.columns.map((column) => ({ name: column.name, tpe: column.tpe })));
     return result;
@@ -618,7 +624,8 @@ export async function runDatabaseQuery(database: string, sql: string, queryName:
   for (const table of tables) {
     if (!db.tables.some((candidate) => candidate.name === table)) {
       const hint = crossSourceHint(sql, database);
-      throw new Error(`relation "${table}" does not exist${hint ? `\n\n${hint}` : ''}`);
+      const message = `relation "${table}" does not exist`;
+      throw hint ? new HintedError(message, hint) : new Error(message);
     }
   }
 

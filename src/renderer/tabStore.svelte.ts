@@ -15,6 +15,7 @@ export class Tab {
   database = $state<string | null>(null);
   running = $state(false);
   error = $state<string | null>(null);
+  errorHint = $state<string | null>(null);
   startedAt = $state(0);
   selection = $state.raw<TabSelection | null>(null);
   revealSelection = $state(false);
