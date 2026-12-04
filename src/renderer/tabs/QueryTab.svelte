@@ -22,6 +22,7 @@
   import { shortcutLabel } from '../shortcuts';
   import HistoryList from '../HistoryList.svelte';
   import ConfirmDialog from '../ConfirmDialog.svelte';
+  import QueryErrorDialog from '../QueryErrorDialog.svelte';
   import { removeHistory, tabHistory, tabHistoryScope } from '../historyStore.svelte';
   import type { HistoryEntry } from '../../common/types';
 
@@ -173,6 +174,16 @@
 
   const runs = $derived(tabHistory(tab));
   let clearingHistory = $state(false);
+  let viewingError = $state(false);
+  let errorLine = $state<HTMLPreElement>();
+  let errorLineWidth = $state(0);
+  let errorClipped = $state(false);
+  const errorFirstLine = $derived(tab.error?.split('\n')[0] ?? '');
+
+  $effect(() => {
+    void errorLineWidth;
+    errorClipped = errorLine !== undefined && (errorFirstLine !== tab.error || errorLine.scrollWidth > errorLine.clientWidth);
+  });
   let historyPanel: HTMLDivElement;
 
   function restoreFromHistory(entry: HistoryEntry): void {
@@ -365,7 +376,15 @@
     </div>
   </div>
   {#if tab.error}
-    <pre class="max-h-24 shrink-0 overflow-auto border-b border-base-300 px-2 py-1 font-mono text-xs whitespace-pre text-error select-text">{tab.error}</pre>
+    <div class="flex shrink-0 items-center gap-2 border-y border-error/40 bg-error/20 px-2 py-1 text-xs text-error">
+      <i class="ph ph-warning-circle shrink-0 text-base"></i>
+      <pre bind:this={errorLine} bind:clientWidth={errorLineWidth} class="min-w-0 flex-1 truncate font-mono text-error select-text">{errorFirstLine}</pre>
+      {#if errorClipped}
+        <button class="btn btn-xs btn-outline btn-error shrink-0" onclick={() => (viewingError = true)} data-testid="query-error-more">
+          <i class="ph ph-arrows-out-simple text-sm"></i>View full error
+        </button>
+      {/if}
+    </div>
   {/if}
   <div bind:this={container} class="isolate min-h-0 flex-1"></div>
 </div>
@@ -378,6 +397,10 @@
     onconfirm={clearHistory}
     onclose={() => (clearingHistory = false)}
   />
+{/if}
+
+{#if viewingError && tab.error}
+  <QueryErrorDialog error={tab.error} onclose={() => (viewingError = false)} />
 {/if}
 
 {#if naming}

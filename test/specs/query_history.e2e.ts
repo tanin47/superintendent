@@ -106,7 +106,7 @@ describe('Query history', () => {
         await expectTable({ columns: ['n'], rows: [['1']] })
         await runQuery('SELECT * FROM missing_table')
         await expect(queryTab().$('pre.text-error')).toBeDisplayed()
-        // The last run succeeds so the error goes away. On a small window it leaves no room for the editor.
+        // The last run succeeds so the error goes away.
         await runQuery('SELECT 2 AS n')
         await expectTable({ columns: ['n'], rows: [['2']] })
         await expect(queryTab().$('pre.text-error')).not.toBeExisting()
