@@ -491,16 +491,16 @@
         <h3 class="text-xs font-medium uppercase tracking-wide opacity-50">Tables</h3>
       </div>
       <div class="pl-4 pr-2">
-        <div class="tooltip tooltip-bottom tooltip-start z-10 flex w-fit" data-tip="Import CSV ({shortcutLabel('Mod', 'P')})">
+        <div class="tooltip tooltip-bottom tooltip-start z-10 flex w-fit" data-tip="Import CSV or Parquet ({shortcutLabel('Mod', 'P')})">
           <button
             class="flex h-6 cursor-pointer items-center gap-1 text-xs text-success opacity-80 hover:opacity-100"
             onclick={() => fileInput.click()}
           >
             <i class="ph ph-plus text-xs"></i>
-            Import CSV
+            Import file
           </button>
         </div>
-        <input bind:this={fileInput} type="file" accept=".csv,text/csv" multiple hidden onchange={addCsvFiles} />
+        <input bind:this={fileInput} type="file" accept=".csv,text/csv,.parquet" multiple hidden onchange={addCsvFiles} />
         {#if filesToImport.length > 0}
           <CsvImportDialog
             files={filesToImport}

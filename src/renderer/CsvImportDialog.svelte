@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import type {QueryResult} from "../common/types";
-  import { CSV_DELIMITERS } from '../common/csv';
+  import { CSV_DELIMITERS, isParquetFile } from '../common/csv';
   import { preferredDelimiter, rememberDelimiter } from './preferencesStore.svelte';
 
   type Status = 'Not imported' | 'In progress' | 'Imported' | 'Failed';
@@ -43,6 +43,7 @@
   let dialog: HTMLDialogElement;
 
   const remaining = $derived(entries.filter((entry) => entry.status === 'Not imported' || entry.status === 'Failed'));
+  const hasCsv = $derived(entries.some((entry) => !isParquetFile(entry.path)));
 
   onMount(() => dialog.showModal());
 
@@ -99,22 +100,22 @@
   }}
 >
   <div class="modal-box flex max-w-2xl flex-col gap-4">
-    <h3 class="text-lg font-semibold">Import CSV files</h3>
+    <h3 class="text-lg font-semibold">Import files</h3>
 
     <ul class="flex max-h-48 flex-col gap-1 overflow-auto rounded-box bg-base-200 p-2">
       {#each entries as entry (entry)}
         <li class="flex flex-col gap-1 px-1 py-0.5 text-sm">
           <div class="flex items-center gap-2">
-            <i class="ph ph-file-csv shrink-0 text-base text-success"></i>
+            <i class="ph {isParquetFile(entry.path) ? 'ph-file' : 'ph-file-csv'} shrink-0 text-base text-success"></i>
             <input class="input input-xs min-w-0 flex-1" readonly value={fileName(entry.path)} />
             <select
               class="select select-xs w-48 shrink-0"
               bind:value={entry.replacing}
               disabled={importing || entry.status === 'Imported'}
             >
-              <option value={null}>New CSV</option>
+              <option value={null}>New table</option>
               {#each existingTables as table (table)}
-                <option value={table}>Replacing {table}.csv</option>
+                <option value={table}>Replacing {table}</option>
               {/each}
             </select>
             <span class="badge badge-sm shrink-0 gap-1 {STATUS_CLASSES[entry.status]}">
@@ -136,38 +137,40 @@
       {/each}
     </ul>
 
-    <fieldset class="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-3 text-sm" disabled={importing}>
-      <span class="opacity-70">Header</span>
-      <div class="flex gap-4">
-        <label class="flex cursor-pointer items-center gap-2">
-          <input type="radio" class="radio radio-sm" bind:group={withHeader} value={true} />
-          With header
-        </label>
-        <label class="flex cursor-pointer items-center gap-2">
-          <input type="radio" class="radio radio-sm" bind:group={withHeader} value={false} />
-          Without header
-        </label>
-      </div>
+    {#if hasCsv}
+      <fieldset class="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-3 text-sm" disabled={importing}>
+        <span class="opacity-70">Header</span>
+        <div class="flex gap-4">
+          <label class="flex cursor-pointer items-center gap-2">
+            <input type="radio" class="radio radio-sm" bind:group={withHeader} value={true} />
+            With header
+          </label>
+          <label class="flex cursor-pointer items-center gap-2">
+            <input type="radio" class="radio radio-sm" bind:group={withHeader} value={false} />
+            Without header
+          </label>
+        </div>
 
-      <span class="opacity-70">Column type</span>
-      <div class="flex gap-4">
-        <label class="flex cursor-pointer items-center gap-2">
-          <input type="radio" class="radio radio-sm" bind:group={autoDetectTypes} value={true} />
-          Auto-detect
-        </label>
-        <label class="flex cursor-pointer items-center gap-2">
-          <input type="radio" class="radio radio-sm" bind:group={autoDetectTypes} value={false} />
-          Everything as text
-        </label>
-      </div>
+        <span class="opacity-70">Column type</span>
+        <div class="flex gap-4">
+          <label class="flex cursor-pointer items-center gap-2">
+            <input type="radio" class="radio radio-sm" bind:group={autoDetectTypes} value={true} />
+            Auto-detect
+          </label>
+          <label class="flex cursor-pointer items-center gap-2">
+            <input type="radio" class="radio radio-sm" bind:group={autoDetectTypes} value={false} />
+            Everything as text
+          </label>
+        </div>
 
-      <span class="opacity-70">Delimiter</span>
-      <select class="select select-sm w-48" bind:value={delimiter}>
-        {#each CSV_DELIMITERS as option (option.value)}
-          <option value={option.value}>{option.label}</option>
-        {/each}
-      </select>
-    </fieldset>
+        <span class="opacity-70">Delimiter</span>
+        <select class="select select-sm w-48" bind:value={delimiter}>
+          {#each CSV_DELIMITERS as option (option.value)}
+            <option value={option.value}>{option.label}</option>
+          {/each}
+        </select>
+      </fieldset>
+    {/if}
 
     <div class="modal-action mt-0">
       <button class="btn btn-sm" onclick={close} disabled={importing}>{imported ? 'Close' : 'Cancel'}</button>

@@ -271,7 +271,7 @@ describe('MCP server', () => {
     })
 
     it('imports, renames and deletes a Workspace table', async () => {
-        const imported = await callJson(client, 'import_csv', { path: path.join(CSV_DIR, 'normal.csv') })
+        const imported = await callJson(client, 'import_file', { path: path.join(CSV_DIR, 'normal.csv') })
         expect(imported.totalRows).toBe(2)
         await expect(sidebarItem(imported.name)).toBeDisplayed()
         await expect(resultTab()).toBeDisplayed()

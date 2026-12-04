@@ -99,6 +99,16 @@ describe('Import CSV', () => {
         await expectImported('normal.csv', {}, { columns: QUOTE_HEADER, rows: quoteRows(',') })
     })
 
+    it('import: types.parquet', async () => {
+        await expectImported('types.parquet', {}, {
+            columns: ['tiny', 'int', 'big', 'flt', 'dec', 'dbl', 'bool', 'text', 'day', 'ts_ms', 'ts_tz', 'list', 'struct', 'blob', 'rowid_2', 'super_id'],
+            rows: [
+                ['1', '10', '100', '1.5', '2.25', '3.5', 'true', 'alpha', '2024-02-01T00:00:00.000Z', '2024-02-01T11:22:33.000Z', '2024-02-01T11:22:33.000Z', '1,2', "{'a': 1}", 'ab', '7', '8'],
+                [null, null, null, null, null, null, 'false', null, null, null, null, null, null, null, null, null],
+            ],
+        })
+    })
+
     it('import: null_padding_quote_new_line.csv', async () => {
         await expectImported('null_padding_quote_new_line.csv', {}, {
             columns: ['name', 'address', 'something'],

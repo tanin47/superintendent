@@ -2,7 +2,7 @@ import * as Sentry from '@sentry/electron/utility';
 import {MessageEvent, MessagePortMain} from 'electron';
 import {errorDetails} from '../common/errorDetails'
 import {DuckDBAppender, DuckDBArrayType, DuckDBConnection, DuckDBInstance, DuckDBResultReader, DuckDBTimestampValue, DuckDBTypeId, timestampValue} from "@duckdb/node-api";
-import {CSV_DELIMITERS, type CsvImportOptions} from "../common/csv";
+import {CSV_DELIMITERS, isParquetFile, type CsvImportOptions} from "../common/csv";
 import {redactSecrets} from "../common/redact";
 import * as fs from "node:fs";
 import {Parser} from "csv-parse";
@@ -142,6 +142,7 @@ function quoteString(value: string): string {
 
 async function importCsv(options: CsvImportOptions): Promise<QueryResult> {
   const tableName = options.replaceTableName ?? await getUniqueTableName(sanitizeName(path.parse(options.path).name))
+  if (isParquetFile(options.path)) return await importParquet(options.path, tableName, options.replaceTableName !== null)
 
   const detectionResult = await detectColumns(options.path, options.withHeader, options.delimiter, options.autoDetectTypes)
   const columnsParam = `{${detectionResult.columns.map((c) => `'${c.name}': '${c.tpe}'`).join(', ')}}`
@@ -176,6 +177,17 @@ async function importCsv(options: CsvImportOptions): Promise<QueryResult> {
   await removeLastNullLine(tableName, detectionResult.columns)
   await detectAndChangeMoreColumns(tableName)
 
+  return await queryAllFromTable(tableName, 'csv', [], [])
+}
+
+async function importParquet(filePath: string, tableName: string, replace: boolean): Promise<QueryResult> {
+  const source = `read_parquet(${quoteString(filePath)})`
+  const reader = await connection!.runAndReadAll(`SELECT * FROM ${source} LIMIT 0`)
+  const originalNames = reader.columnNames()
+  const names = uniqueColumnNames(originalNames)
+  const columns = originalNames.map((name, index) => `${quoteIdentifier(name)} AS ${quoteIdentifier(names[index])}`)
+  const create = replace ? 'CREATE OR REPLACE TABLE' : 'CREATE TABLE'
+  await connection!.run(`${create} ${quoteIdentifier(tableName)} AS SELECT ${SUPER_ID_SELECT}, ${columns.join(', ')} FROM ${source}`)
   return await queryAllFromTable(tableName, 'csv', [], [])
 }
 
@@ -502,9 +514,9 @@ async function maybeFixColumnTypes (table: string, result: DuckDBResultReader): 
 
   let fix = false
 
-  const intTypes = new Set([DuckDBTypeId.SMALLINT, DuckDBTypeId.INTEGER])
+  const intTypes = new Set([DuckDBTypeId.TINYINT, DuckDBTypeId.SMALLINT, DuckDBTypeId.INTEGER, DuckDBTypeId.UTINYINT, DuckDBTypeId.USMALLINT, DuckDBTypeId.UINTEGER])
   const doubleTypes = new Set([DuckDBTypeId.DECIMAL, DuckDBTypeId.FLOAT])
-  const timestampTypes = new Set([DuckDBTypeId.TIME, DuckDBTypeId.DATE])
+  const timestampTypes = new Set([DuckDBTypeId.TIME, DuckDBTypeId.DATE, DuckDBTypeId.TIMESTAMP_S, DuckDBTypeId.TIMESTAMP_MS, DuckDBTypeId.TIMESTAMP_NS])
   const bigIntTypes = new Set([DuckDBTypeId.HUGEINT, DuckDBTypeId.UHUGEINT, DuckDBTypeId.UBIGINT])
 
   for await (const [index, columnType] of columnTypes.entries()) {
@@ -528,7 +540,7 @@ async function maybeFixColumnTypes (table: string, result: DuckDBResultReader): 
       const arrayType = columnType as DuckDBArrayType
       await execChangeColumnType(table, columnNames[index], `${arrayType.valueType.toString()}[]`)
     } else {
-      throw new Error(`Unable to normalize the data type: ${columnType.toString()} of the column ${columnNames[index]} in the table ${table}`)
+      await execChangeColumnType(table, columnNames[index], 'VARCHAR')
     }
 
     fix = true
