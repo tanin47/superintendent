@@ -171,7 +171,7 @@ jobs:
         env:
           APTABASE_APP_KEY: ${{ secrets.APTABASE_APP_KEY }}
           SENTRY_ENVIRONMENT: production
-        run: npx electron-forge make --platform=linux --arch=${{ matrix.arch }} --targets @electron-forge/maker-deb,@electron-forge/maker-rpm
+        run: npx electron-forge make --platform=linux --arch=${{ matrix.arch }} --targets deb,rpm
 
       - name: Upload to the release
         env:
