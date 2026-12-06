@@ -44,6 +44,7 @@ const TITLES: Record<string, string> = {
   open_query_tab: 'Open query tab',
   open_result_tab: 'Open result tab',
   move_tab: 'Move tab',
+  set_tab_pinned: 'Pin tab',
   close_tab: 'Close tab',
   show_window: 'Show window',
   list_windows: 'List windows',
@@ -158,7 +159,8 @@ export const MCP_TOOLS = [
   tool(
     'list_tabs',
     'List the open tabs in order: query tabs, which hold SQL editors, and result tabs, which show tables and query results. ' +
-      'Each tab has an id that the other tab tools take. A query tab is unsaved when its SQL has edits that haven\'t been run, which closing the tab discards.',
+      'Each tab has an id that the other tab tools take. A query tab is unsaved when its SQL has edits that haven\'t been run, which closing the tab discards. ' +
+      'A pinned tab is one the user or you chose to keep: it stays ahead of the other tabs and can\'t be closed until it is unpinned.',
   ),
   tool(
     'open_query_tab',
@@ -230,11 +232,17 @@ export const MCP_TOOLS = [
   ),
   tool(
     'move_tab',
-    'Move a tab to a new position among the tabs of its kind. Position 0 is the leftmost.',
+    'Move a tab to a new position among the tabs of its kind. Position 0 is the leftmost. Tabs the user pinned stay ahead of the other tabs.',
     {id: TAB_ID_ARG, index: {type: 'integer', minimum: 0}},
     ['id', 'index'],
   ),
-  tool('close_tab', 'Close a query tab or a result tab.', {id: TAB_ID_ARG}, ['id']),
+  tool(
+    'set_tab_pinned',
+    'Pin a query tab or a result tab so it stays open, or unpin it. A pinned tab moves ahead of the tabs that aren\'t pinned, and close_tab and the user\'s Close all tabs and Close other tabs leave it open.',
+    {id: TAB_ID_ARG, pinned: {type: 'boolean', description: 'Whether the tab is pinned. Defaults to true.'}},
+    ['id'],
+  ),
+  tool('close_tab', 'Close a query tab or a result tab. It fails for a pinned tab.', {id: TAB_ID_ARG}, ['id']),
   tool('show_window', 'Bring the Superintendent window to the front, restoring it if it\'s minimized, so the user can see what you did.'),
 ]
 

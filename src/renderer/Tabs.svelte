@@ -42,17 +42,46 @@
     updateFades();
   });
 
-  let closing = $state<Tab | null>(null);
+  let closing = $state<Tab[]>([]);
+  const unsaved = $derived(closing.filter((tab) => tab.dirty));
 
-  function requestClose(tab: Tab): void {
-    if (tab.dirty) closing = tab;
-    else store.close(tab.id);
+  function closeTabs(tabs: Tab[]): void {
+    for (const tab of tabs) store.close(tab.id);
+  }
+
+  function requestClose(tabs: Tab[]): void {
+    if (tabs.some((tab) => tab.dirty)) closing = tabs;
+    else closeTabs(tabs);
+  }
+
+  let menu = $state<{ tab: Tab; x: number; y: number } | null>(null);
+  let menuElement = $state<HTMLUListElement>();
+  const closable = $derived(store.tabs.filter((tab) => !tab.pinned));
+  const others = $derived(closable.filter((tab) => tab.id !== menu?.tab.id));
+
+  $effect(() => {
+    if (!menu || !menuElement) return;
+    const { width, height } = menuElement.getBoundingClientRect();
+    menuElement.style.left = `${Math.max(0, Math.min(menu.x, window.innerWidth - width - 4))}px`;
+    menuElement.style.top = `${menu.y + height > window.innerHeight ? Math.max(0, menu.y - height) : menu.y}px`;
+  });
+
+  function choose(action: (tab: Tab) => void): void {
+    const tab = menu?.tab;
+    menu = null;
+    if (tab) action(tab);
+  }
+
+  function closeMenuOnOutsideClick(event: MouseEvent): void {
+    if (menu && !menuElement?.contains(event.target as Node)) menu = null;
   }
 
   function tooltip(title: string, database: string | null): string {
     return database === null ? title : `${title} · ${database}`;
   }
 </script>
+
+<svelte:window onmousedown={closeMenuOnOutsideClick} onkeydown={(event) => event.key === 'Escape' && (menu = null)} onblur={() => (menu = null)} onresize={() => (menu = null)} />
 
 <div
   class="flex h-full {placement === 'top'
@@ -67,7 +96,10 @@
       class="tab-scroller tabs tabs-sm min-w-0 flex-nowrap gap-2 pr-2 {placement === 'top' ? 'tab-scroller-flipped items-end' : 'items-start'}"
       class:tab-scroller-fade-left={fadeLeft}
       class:tab-scroller-fade-right={fadeRight}
-      onscroll={updateFades}
+      onscroll={() => {
+        menu = null;
+        updateFades();
+      }}
       onwheel={scrollWithWheel}
     >
       {#each store.tabs as tab (tab.id)}
@@ -76,7 +108,7 @@
           tabindex="0"
           data-tab-id={tab.id}
           title={tooltip(tab.title, tab.database)}
-          class="tab min-w-22.5 max-w-50 shrink justify-start gap-1 whitespace-nowrap border-0 py-0 text-xs [--tab-radius-limit:0] {tab.id === store.activeId ? 'bg-(--tab-surface)' : ''}"
+          class="tab min-w-22.5 shrink-0 justify-start gap-1 whitespace-nowrap border-0 py-0 text-xs [--tab-radius-limit:0] {tab.id === store.activeId ? 'bg-(--tab-surface)' : ''}"
           class:tab-active={tab.id === store.activeId}
           class:source-database={tab.database !== null}
           style:--source-hue={findDatabase(tab.database)?.hue}
@@ -85,7 +117,11 @@
             if (tab.kind === 'query') tab.focusEditor = true;
           }}
           onkeydown={(event) => event.key === 'Enter' && (store.activeId = tab.id)}
-          onauxclick={(event) => event.button === 1 && requestClose(tab)}
+          onauxclick={(event) => event.button === 1 && !tab.pinned && requestClose([tab])}
+          oncontextmenu={(event) => {
+            event.preventDefault();
+            menu = { tab, x: event.clientX, y: event.clientY };
+          }}
         >
           {#if tab.kind === 'result' && tab.result}
             <i
@@ -98,22 +134,38 @@
           {:else if tab.database !== null}
             <i class="ph ph-database shrink-0 text-sm text-source"></i>
           {/if}
-          <span class="min-w-0 flex-1 truncate">{tab.title}</span>
-          <button
-            class="group/close flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-xs"
-            data-testid="tab-close"
-            onclick={(event) => {
-              event.stopPropagation();
-              requestClose(tab);
-            }}
-          >
+          <span class="flex-1" data-testid="tab-title">{tab.title}</span>
+          {#if tab.pinned}
             {#if tab.dirty}
-              <span class="size-2 rounded-full bg-base-content/60 group-hover/close:hidden" data-testid="tab-dirty"></span>
-              <i class="ph ph-x hidden text-xs group-hover/close:inline"></i>
-            {:else}
-              <i class="ph ph-x text-xs"></i>
+              <span class="size-2 shrink-0 rounded-full bg-base-content/60" data-testid="tab-dirty"></span>
             {/if}
-          </button>
+            <button
+              class="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-xs opacity-60 hover:opacity-100"
+              data-testid="tab-unpin"
+              onclick={(event) => {
+                event.stopPropagation();
+                store.togglePin(tab.id);
+              }}
+            >
+              <i class="ph ph-push-pin text-xs"></i>
+            </button>
+          {:else}
+            <button
+              class="group/close flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-xs"
+              data-testid="tab-close"
+              onclick={(event) => {
+                event.stopPropagation();
+                requestClose([tab]);
+              }}
+            >
+              {#if tab.dirty}
+                <span class="size-2 rounded-full bg-base-content/60 group-hover/close:hidden" data-testid="tab-dirty"></span>
+                <i class="ph ph-x hidden text-xs group-hover/close:inline"></i>
+              {:else}
+                <i class="ph ph-x text-xs"></i>
+              {/if}
+            </button>
+          {/if}
         </div>
       {/each}
     </div>
@@ -150,16 +202,57 @@
   </div>
 </div>
 
-{#if closing}
-  {@const tab = closing}
+{#if menu}
+  <ul
+    bind:this={menuElement}
+    class="menu menu-sm fixed z-50 w-44 rounded-box border border-base-content/10 bg-base-200 p-1 shadow-lg"
+    data-testid="tab-menu"
+    oncontextmenu={(event) => event.preventDefault()}
+  >
+    <li>
+      <button onclick={() => choose((tab) => store.togglePin(tab.id))}>
+        <i class="ph {menu.tab.pinned ? 'ph-push-pin-slash' : 'ph-push-pin'} text-sm"></i>
+        {menu.tab.pinned ? 'Unpin tab' : 'Pin tab'}
+      </button>
+    </li>
+    <li class:menu-disabled={others.length === 0}>
+      <button
+        disabled={others.length === 0}
+        onclick={() =>
+          choose((tab) => {
+            store.activeId = tab.id;
+            requestClose(closable.filter((candidate) => candidate.id !== tab.id));
+          })}
+      >
+        <i class="ph ph-x text-sm"></i>
+        Close other tabs
+      </button>
+    </li>
+    <li class:menu-disabled={closable.length === 0}>
+      <button disabled={closable.length === 0} onclick={() => choose(() => requestClose(closable))}>
+        <i class="ph ph-x-circle text-sm"></i>
+        Close all tabs
+      </button>
+    </li>
+  </ul>
+{/if}
+
+{#if closing.length > 0}
+  {@const [tab] = closing}
   <ConfirmDialog
-    title={`Close "${tab.title}"?`}
-    message={tab.executedSql === '' ? "This SQL hasn't run yet, so it isn't saved anywhere. Closing the tab discards it." : "The SQL changed since it last ran. Closing the tab discards the changes."}
+    title={closing.length === 1 ? `Close "${tab.title}"?` : `Close ${closing.length} tabs?`}
+    message={closing.length > 1
+      ? unsaved.length === 1
+        ? `"${unsaved[0].title}" has SQL that hasn't run since it was last edited. Closing the tabs discards it.`
+        : `${unsaved.length} of these tabs have SQL that hasn't run since it was last edited. Closing the tabs discards it.`
+      : tab.executedSql === ''
+        ? "This SQL hasn't run yet, so it isn't saved anywhere. Closing the tab discards it."
+        : 'The SQL changed since it last ran. Closing the tab discards the changes.'}
     confirmLabel="Discard and close"
     onconfirm={() => {
-      store.close(tab.id);
-      closing = null;
+      closeTabs(closing);
+      closing = [];
     }}
-    onclose={() => (closing = null)}
+    onclose={() => (closing = [])}
   />
 {/if}

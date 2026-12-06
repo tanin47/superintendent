@@ -20,6 +20,7 @@ export class Tab {
   selection = $state.raw<TabSelection | null>(null);
   revealSelection = $state(false);
   focusEditor = $state(false);
+  pinned = $state(false);
   controller: AbortController | null = null;
 
   constructor(
@@ -85,7 +86,17 @@ export class TabStore {
     const from = this.tabs.findIndex((tab) => tab.id === id);
     if (from === -1) return;
     const [tab] = this.tabs.splice(from, 1);
-    this.tabs.splice(Math.max(0, Math.min(index, this.tabs.length)), 0, tab);
+    const pinned = this.tabs.filter((candidate) => candidate.pinned).length;
+    const [first, last] = tab.pinned ? [0, pinned] : [pinned, this.tabs.length];
+    this.tabs.splice(Math.max(first, Math.min(index, last)), 0, tab);
+  }
+
+  togglePin(id: number): void {
+    const from = this.tabs.findIndex((tab) => tab.id === id);
+    if (from === -1) return;
+    const [tab] = this.tabs.splice(from, 1);
+    tab.pinned = !tab.pinned;
+    this.tabs.splice(this.tabs.filter((candidate) => candidate.pinned).length, 0, tab);
   }
 
   add(kind: TabKind, title: string, init: TabInit = {}, activate = true): Tab {
