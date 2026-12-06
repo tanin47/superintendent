@@ -194,6 +194,80 @@ describe('Workspace query', () => {
         expect(await queryName()).toBe('first_names')
     })
 
+    it('shows the full name of a tab and scrolls the tab bar instead of cutting names', async () => {
+        const names = Array.from({ length: 8 }, (_, index) => `monthly_revenue_by_customer_segment_and_region_${index}`)
+        for (const name of names) {
+            await newQuery()
+            await runQuery('SELECT firstname FROM normal ORDER BY firstname', name)
+            await expectTable({ columns: ['firstname'], rows: [['Har'], ['Joy']] })
+        }
+
+        const cut = await browser.execute(() =>
+            [...document.querySelectorAll('[data-testid="tab-title"]')].filter((title) => title.scrollWidth > title.clientWidth).map((title) => title.textContent)
+        )
+        expect(cut).toEqual([])
+
+        const scroller = await $('main').$('[role="tablist"]')
+        expect(await browser.execute((element) => element.scrollWidth > element.clientWidth, scroller)).toBe(true)
+        await openTopTab(names[0])
+        await expect(activeTopTab()).toBeDisplayedInViewport()
+    })
+
+    it('pins a tab and closes the other tabs from the right-click menu', async () => {
+        const titles = () => $('main').$$('div[role="tab"]').map((tab) => tab.getText())
+        const choose = async (title: string, item: string) => {
+            const [tab] = await $('main').$$('div[role="tab"]').filter(async (candidate) => (await candidate.getText()) === title)
+            await tab.click({ button: 'right' })
+            await $('[data-testid="tab-menu"]').$(`button*=${item}`).click()
+            await expect($('[data-testid="tab-menu"]')).not.toBeExisting()
+        }
+        const [original] = await titles()
+        for (const name of ['first', 'second']) {
+            await newQuery()
+            await runQuery('SELECT firstname FROM normal ORDER BY firstname', name)
+            await expectTable({ columns: ['firstname'], rows: [['Har'], ['Joy']] })
+        }
+
+        await choose('second', 'Pin tab')
+        expect(await titles()).toEqual(['second', original, 'first'])
+        await expect(activeTopTab().$('[data-testid="tab-unpin"]')).toBeDisplayed()
+        await expect(activeTopTab().$('[data-testid="tab-close"]')).not.toBeExisting()
+
+        await choose('first', 'Close other tabs')
+        expect(await titles()).toEqual(['second', 'first'])
+        await expect(activeTopTab()).toHaveText('first')
+
+        await newQuery()
+        await focusEditor()
+        await browser.keys('SELECT 1')
+        await choose('first', 'Close all tabs')
+        const dialog = $('dialog[open]')
+        await expect(dialog.$('h3')).toHaveText('Close 2 tabs?')
+        await expect(dialog.$('p')).toHaveText('"New query" has SQL', { containing: true })
+        await dialog.$('button=Cancel').click()
+        expect(await titles()).toEqual(['second', 'first', 'New query'])
+
+        await choose('first', 'Close all tabs')
+        await $('dialog[open]').$('button=Discard and close').click()
+        expect(await titles()).toEqual(['second'])
+
+        await choose('second', 'Unpin tab')
+        await expect(activeTopTab().$('[data-testid="tab-close"]')).toBeDisplayed()
+    })
+
+    it('opens the right-click menu of a result tab inside the window and closes it on Escape', async () => {
+        await $('section.pane-bottom').$$('div[role="tab"]')[0].click({ button: 'right' })
+        const menu = $('[data-testid="tab-menu"]')
+        await expect(menu).toBeDisplayedInViewport()
+        const fits = await browser.execute((element) => {
+            const rect = element.getBoundingClientRect()
+            return rect.top >= 0 && rect.left >= 0 && rect.bottom <= window.innerHeight && rect.right <= window.innerWidth
+        }, await menu)
+        expect(fits).toBe(true)
+        await browser.keys(Key.Escape)
+        await expect(menu).not.toBeExisting()
+    })
+
     it('rejects a name that is already taken', async () => {
         await newQuery()
         await focusEditor()

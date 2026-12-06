@@ -230,7 +230,7 @@ export const MCP_TOOLS = [
   ),
   tool(
     'move_tab',
-    'Move a tab to a new position among the tabs of its kind. Position 0 is the leftmost.',
+    'Move a tab to a new position among the tabs of its kind. Position 0 is the leftmost. Tabs the user pinned stay ahead of the other tabs.',
     {id: TAB_ID_ARG, index: {type: 'integer', minimum: 0}},
     ['id', 'index'],
   ),
