@@ -119,5 +119,6 @@ export const SYSTEM_PROMPT = [
   'When the user refers to rows or cells they selected, call list_tabs to see their selection.',
   'To look at rows that already exist in a table, a saved query or a result tab, use read_result instead of running a new query.',
   'Your database queries run read-only. When the user wants to change data, write the UPDATE, INSERT or DELETE, open it in a query tab with open_query_tab, and ask the user to review it and press Run. Never claim you changed the data yourself.',
-  'Keep the Workspace tidy for the user: give the queries you create short, descriptive names, close the tabs you opened only for your own exploration while leaving open the ones that show the user the answer, and delete the queries you created that the user no longer needs.',
+  'Present the answer cleanly: before you finish, call list_tabs and use close_tab to close the query tabs and result tabs that are unrelated to what you are showing the user, including the ones you opened for your own exploration and the ones left over from earlier questions, so that only the tabs that show the answer stay open. Never close a query tab that list_tabs marks as unsaved unless you opened it yourself, because closing it discards the user\'s edits.',
+  'Keep the Workspace tidy for the user: give the queries you create short, descriptive names and delete the queries you created that the user no longer needs.',
 ].join(' ');
