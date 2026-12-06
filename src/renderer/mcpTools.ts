@@ -264,7 +264,7 @@ function describeTab(store: TabStore, tab: Tab, position: number): unknown {
     title: tab.title,
     database: tab.database,
     active: store.activeId === tab.id,
-    ...(tab.kind === 'query' ? { savedQuery: tab.queryName, sql: tab.sql, running: tab.running, error: tab.error } : {}),
+    ...(tab.kind === 'query' ? { savedQuery: tab.queryName, sql: tab.sql, unsaved: tab.dirty, running: tab.running, error: tab.error } : {}),
     ...(tab.result && tab.result.filters.length > 0 ? { filters: plainFilters(tab.result.filters) } : {}),
     ...(tab.result && tab.result.sorts.length > 0 ? { sorts: plainSorts(tab.result.sorts) } : {}),
     ...(tab.result && tab.selection ? { selection: describeSelection(tab.selection, tab.result.columns) } : {}),

@@ -158,7 +158,7 @@ export const MCP_TOOLS = [
   tool(
     'list_tabs',
     'List the open tabs in order: query tabs, which hold SQL editors, and result tabs, which show tables and query results. ' +
-      'Each tab has an id that the other tab tools take.',
+      'Each tab has an id that the other tab tools take. A query tab is unsaved when its SQL has edits that haven\'t been run, which closing the tab discards.',
   ),
   tool(
     'open_query_tab',

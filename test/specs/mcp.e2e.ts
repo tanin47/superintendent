@@ -355,7 +355,9 @@ describe('MCP server', () => {
         await expect(queryTab().$('.cm-content')).toHaveText('SELECT 42')
 
         await callJson(client, 'move_tab', { id: opened.id, index: 0 })
-        expect((await callJson(client, 'list_tabs')).queryTabs[0].id).toBe(opened.id)
+        const listed = (await callJson(client, 'list_tabs')).queryTabs[0]
+        expect(listed.id).toBe(opened.id)
+        expect(listed.unsaved).toBe(true)
         await callJson(client, 'close_tab', { id: opened.id })
         expect((await callJson(client, 'list_tabs')).queryTabs.map((tab: { id: number }) => tab.id)).not.toContain(opened.id)
 
