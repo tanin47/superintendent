@@ -117,7 +117,7 @@
             if (tab.kind === 'query') tab.focusEditor = true;
           }}
           onkeydown={(event) => event.key === 'Enter' && (store.activeId = tab.id)}
-          onauxclick={(event) => event.button === 1 && requestClose([tab])}
+          onauxclick={(event) => event.button === 1 && !tab.pinned && requestClose([tab])}
           oncontextmenu={(event) => {
             event.preventDefault();
             menu = { tab, x: event.clientX, y: event.clientY };

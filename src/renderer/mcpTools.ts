@@ -264,7 +264,7 @@ function describeTab(store: TabStore, tab: Tab, position: number): unknown {
     title: tab.title,
     database: tab.database,
     active: store.activeId === tab.id,
-    ...(tab.pinned ? { pinned: true } : {}),
+    pinned: tab.pinned,
     ...(tab.kind === 'query' ? { savedQuery: tab.queryName, sql: tab.sql, unsaved: tab.dirty, running: tab.running, error: tab.error } : {}),
     ...(tab.result && tab.result.filters.length > 0 ? { filters: plainFilters(tab.result.filters) } : {}),
     ...(tab.result && tab.result.sorts.length > 0 ? { sorts: plainSorts(tab.result.sorts) } : {}),
@@ -512,8 +512,15 @@ function moveTab(args: Args): unknown {
   return describeTabIn(store, tab);
 }
 
+function setTabPinned(args: Args): unknown {
+  const { store, tab } = findTab(args);
+  if (tab.pinned !== optionalBoolean(args, 'pinned', true)) store.togglePin(tab.id);
+  return describeTabIn(store, tab);
+}
+
 function closeTab(args: Args): unknown {
   const { store, tab } = findTab(args);
+  if (tab.pinned) throw new Error(`The tab "${tab.title}" is pinned, so it stays open. Leave it open unless the user asks to close it, in which case unpin it with set_tab_pinned first.`);
   store.close(tab.id);
   return { closed: tab.id };
 }
@@ -536,6 +543,7 @@ const TOOLS: Record<string, (args: Args) => unknown> = {
   open_query_tab: openQueryTabTool,
   open_result_tab: openResultTab,
   move_tab: moveTab,
+  set_tab_pinned: setTabPinned,
   close_tab: closeTab,
 };
 

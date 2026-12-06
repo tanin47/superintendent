@@ -22,6 +22,10 @@ async function tabTitles(pane: 'top' | 'bottom'): Promise<string[]> {
     return tabs.map((tab) => tab.getText())
 }
 
+function resultTabs() {
+    return $('section.pane-bottom').$$('div[role="tab"]')
+}
+
 async function callJson(client: Client, name: string, args: Record<string, unknown> = {}): Promise<any> {
     const result = await callTool(client, name, args)
     if (result.isError) throw new Error(`${name} failed: ${result.text}`)
@@ -363,11 +367,38 @@ describe('MCP server', () => {
 
         const shown = await callJson(client, 'open_result_tab', { database: DATABASE, name: 'mcp_employees' })
         expect(shown.title).toBe('mcp_employees')
+        expect(shown.pinned).toBe(false)
         await expectTable({ columns: ['id', 'name', 'team'], rows: [['1', 'Har', 'eng'], ['2', 'Joy', 'ops']] })
         await callJson(client, 'move_tab', { id: shown.id, index: 0 })
         expect((await tabTitles('bottom'))[0]).toBe('mcp_employees')
         await callJson(client, 'close_tab', { id: shown.id })
         expect(await tabTitles('bottom')).not.toContain('mcp_employees')
+    })
+
+    it('pins a tab and refuses to close it until it is unpinned', async () => {
+        const first = await callJson(client, 'open_result_tab', { database: DATABASE, name: 'mcp_employees' })
+        const lucky = await callJson(client, 'run_query', { sql: 'SELECT 7 AS lucky' })
+        const second = (await callJson(client, 'list_tabs')).resultTabs.find((tab: { title: string }) => tab.title === lucky.name)
+
+        const pinned = await callJson(client, 'set_tab_pinned', { id: second.id })
+        expect(pinned.pinned).toBe(true)
+        expect(pinned.position).toBe(0)
+        await expect(resultTabs()[0].$('[data-testid="tab-unpin"]')).toBeDisplayed()
+        expect((await callJson(client, 'move_tab', { id: first.id, index: 0 })).position).toBe(1)
+        expect((await callJson(client, 'list_tabs')).resultTabs.slice(0, 2).map((tab: { pinned: boolean }) => tab.pinned)).toEqual([true, false])
+
+        const refused = await callTool(client, 'close_tab', { id: second.id })
+        expect(refused.isError).toBe(true)
+        expect(refused.text).toContain('is pinned')
+        expect(await tabTitles('bottom')).toContain(lucky.name)
+
+        await resultTabs()[0].click({ button: 'middle' })
+        expect(await tabTitles('bottom')).toContain(lucky.name)
+
+        expect((await callJson(client, 'set_tab_pinned', { id: second.id, pinned: false })).pinned).toBe(false)
+        for (const tab of (await callJson(client, 'list_tabs')).queryTabs) await callJson(client, 'close_tab', { id: tab.id })
+        for (const tab of [first, second]) await callJson(client, 'close_tab', { id: tab.id })
+        await callJson(client, 'delete_query', { name: lucky.name })
     })
 
     it('switches back to open tabs by opening them again', async () => {
