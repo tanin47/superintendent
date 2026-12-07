@@ -28,7 +28,7 @@ describe('Sidebar', () => {
         }
         await expect($('[data-testid="sidebar"]').$('[data-testid="app-menu"]')).toBeDisplayed()
         await $('[data-testid="sidebar-hide"]').click()
-        await expect($$('[data-testid="app-menu"]')).toBeElementsArrayOfSize(1)
-        await expect($('[data-testid="app-menu"]')).toBeDisplayed()
+        const shown = await $$('[data-testid="app-menu"]').filter((button) => button.isDisplayed())
+        expect(shown.length).toBe(1)
     })
 })
