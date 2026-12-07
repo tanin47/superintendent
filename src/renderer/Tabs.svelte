@@ -135,7 +135,7 @@
   <div
     bind:this={bar}
     class="relative z-20 flex min-h-8 shrink-0 bg-(--tab-bar) {placement === 'top' ? 'items-end' : 'items-start'}"
-    class:app-drag={titleBar}
+    class:app-drag={titleBar && !dragging}
     ondragover={dragOver}
     ondragleave={(event) => !bar.contains(event.relatedTarget as Node) && (dropIndex = null)}
     ondrop={drop}
