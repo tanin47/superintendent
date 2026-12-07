@@ -76,6 +76,50 @@
     if (menu && !menuElement?.contains(event.target as Node)) menu = null;
   }
 
+  const TAB_DRAG_TYPE = 'application/x-super-tab';
+  let dragging = $state<Tab | null>(null);
+  let dropIndex = $state<number | null>(null);
+  const showDrop = $derived.by(() => {
+    if (!dragging || dropIndex === null) return null;
+    const from = store.tabs.indexOf(dragging);
+    return dropIndex === from || dropIndex === from + 1 ? null : dropIndex;
+  });
+
+  function startDrag(event: DragEvent, tab: Tab): void {
+    if (!event.dataTransfer) return;
+    event.dataTransfer.setData(TAB_DRAG_TYPE, String(tab.id));
+    event.dataTransfer.effectAllowed = 'move';
+    dragging = tab;
+    menu = null;
+  }
+
+  function dragOver(event: DragEvent): void {
+    if (!dragging || !event.dataTransfer?.types.includes(TAB_DRAG_TYPE)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    let index = 0;
+    for (const element of scroller.querySelectorAll<HTMLElement>('[data-tab-id]')) {
+      const rect = element.getBoundingClientRect();
+      if (event.clientX > rect.left + rect.width / 2) index++;
+    }
+    const pinned = store.tabs.filter((tab) => tab.pinned).length;
+    dropIndex = dragging.pinned ? Math.min(index, pinned) : Math.max(index, pinned);
+  }
+
+  function drop(event: DragEvent): void {
+    if (!dragging || dropIndex === null) return;
+    event.preventDefault();
+    const from = store.tabs.indexOf(dragging);
+    store.move(dragging.id, dropIndex > from ? dropIndex - 1 : dropIndex);
+    store.activeId = dragging.id;
+    endDrag();
+  }
+
+  function endDrag(): void {
+    dragging = null;
+    dropIndex = null;
+  }
+
   function tooltip(title: string, database: string | null): string {
     return database === null ? title : `${title} · ${database}`;
   }
@@ -101,17 +145,26 @@
         updateFades();
       }}
       onwheel={scrollWithWheel}
+      ondragover={dragOver}
+      ondragleave={(event) => !scroller.contains(event.relatedTarget as Node) && (dropIndex = null)}
+      ondrop={drop}
     >
-      {#each store.tabs as tab (tab.id)}
+      {#each store.tabs as tab, index (tab.id)}
         <div
           role="tab"
           tabindex="0"
+          draggable="true"
           data-tab-id={tab.id}
           title={tooltip(tab.title, tab.database)}
-          class="tab min-w-22.5 shrink-0 justify-start gap-1 whitespace-nowrap border-0 py-0 text-xs [--tab-radius-limit:0] {tab.id === store.activeId ? 'bg-(--tab-surface)' : ''}"
+          class="tab min-w-22.5 shrink-0 select-none justify-start gap-1 whitespace-nowrap border-0 py-0 text-xs [--tab-radius-limit:0] {tab.id === store.activeId ? 'bg-(--tab-surface)' : ''}"
           class:tab-active={tab.id === store.activeId}
           class:source-database={tab.database !== null}
+          class:opacity-40={dragging === tab}
+          class:tab-drop-before={showDrop === index}
+          class:tab-drop-after={showDrop === store.tabs.length && index === store.tabs.length - 1}
           style:--source-hue={findDatabase(tab.database)?.hue}
+          ondragstart={(event) => startDrag(event, tab)}
+          ondragend={endDrag}
           onclick={() => {
             store.activeId = tab.id;
             if (tab.kind === 'query') tab.focusEditor = true;

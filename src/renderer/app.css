@@ -113,6 +113,14 @@ label:has(> input[type="checkbox"], > input[type="radio"]) {
   background: color-mix(in oklch, currentColor 45%, transparent);
 }
 
+.tab-drop-before {
+  box-shadow: -2px 0 0 0 color-mix(in oklch, var(--color-base-content) 70%, transparent);
+}
+
+.tab-drop-after {
+  box-shadow: 2px 0 0 0 color-mix(in oklch, var(--color-base-content) 70%, transparent);
+}
+
 .visible-scrollbar {
   scrollbar-width: auto;
   scrollbar-color: auto;
