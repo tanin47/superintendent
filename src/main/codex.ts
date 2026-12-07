@@ -1,5 +1,5 @@
 import type {WebContents} from 'electron';
-import {spawn, type ChildProcess} from 'node:child_process';
+import type {ChildProcess} from 'node:child_process';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as readline from 'node:readline';
@@ -241,16 +241,6 @@ async function usage(): Promise<AgentUsage> {
   });
 }
 
-async function install(sender: WebContents): Promise<AgentStatus> {
-  const env = await currentEnvironment();
-  const child = spawn(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['install', '--global', '@openai/codex'], {env: childEnv(env), shell: process.platform === 'win32'});
-  streamOutput(child, sender);
-  await waitForExit(child).catch((error: Error) => {
-    throw (error as NodeJS.ErrnoException).code === 'ENOENT' ? new Error('Installing Codex CLI needs npm. Install Node.js first, or install Codex CLI another way.') : error;
-  });
-  return status(true);
-}
-
 async function logIn(sender: WebContents): Promise<AgentStatus> {
   const {codex, env} = await codexPath();
   const child = spawnCli(codex, ['login'], {env, stdio: ['ignore', 'pipe', 'pipe']});
@@ -376,7 +366,6 @@ export const codexBackend: AgentBackend = {
   status,
   models: listModels,
   usage,
-  install,
   logIn,
   logOut,
   send,

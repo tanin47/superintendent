@@ -6,7 +6,6 @@ export interface AgentBackend {
   status(fresh: boolean): Promise<AgentStatus>
   models(): Promise<AgentModel[]>
   usage(): Promise<AgentUsage>
-  install(sender: WebContents): Promise<AgentStatus>
   logIn(sender: WebContents): Promise<AgentStatus>
   logOut(): Promise<AgentStatus>
   send(sender: WebContents, chatId: number, text: string, options: AgentChatOptions): Promise<void>
@@ -70,7 +69,6 @@ export function initializeAgents(backends: Record<Agent, AgentBackend>): void {
   ipcMain.handle('agent-status', (_event, agent: Agent, fresh: boolean) => backends[agent].status(fresh));
   ipcMain.handle('agent-models', (_event, agent: Agent) => backends[agent].models());
   ipcMain.handle('agent-usage', (_event, agent: Agent) => backends[agent].usage());
-  ipcMain.handle('agent-install', (event, agent: Agent) => backends[agent].install(event.sender));
   ipcMain.handle('agent-log-in', (event, agent: Agent) => backends[agent].logIn(event.sender));
   ipcMain.handle('agent-log-out', (_event, agent: Agent) => backends[agent].logOut());
   ipcMain.handle('agent-chat-send', (event, agent: Agent, chatId: number, text: string, options: AgentChatOptions) =>

@@ -1,4 +1,6 @@
 import { $, browser, expect } from '@wdio/globals'
+import fs from 'node:fs'
+import { FAKE_CLAUDE } from '../paths.ts'
 import { restartApp } from '../pageobjects/workspace.ts'
 
 function chat() {
@@ -105,6 +107,24 @@ describe('Claude chat', () => {
         await expect(chat().$('[data-testid="claude-user-message"]')).toHaveText('expired')
         await ask('hello')
         await expect(assistantMessages()[0]).toHaveText('Echo (resumed fake-session): hello')
+    })
+
+    it('asks the user to install Claude Code themselves', async () => {
+        const hidden = `${FAKE_CLAUDE}.hidden`
+        try {
+            await restartApp(() => fs.renameSync(FAKE_CLAUDE, hidden))
+            await $('[data-testid="claude-toggle"]').click()
+            const setup = chat().$('[data-testid="claude-setup"]')
+            await expect(setup).toHaveText(expect.stringContaining("Claude Code isn't installed"))
+            await expect(setup).toHaveText(expect.stringContaining('Install Claude Code yourself, then click Check again.'))
+            await expect(setup.$('button*=Install')).not.toBeExisting()
+
+            fs.renameSync(hidden, FAKE_CLAUDE)
+            await setup.$('button=Check again').click()
+            await expect(chat().$('[data-testid="claude-input"]')).toBeDisplayed()
+        } finally {
+            if (fs.existsSync(hidden)) fs.renameSync(hidden, FAKE_CLAUDE)
+        }
     })
 
     it('logs out and back in', async () => {
