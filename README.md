@@ -10,7 +10,9 @@ Your SQL workspace for CSVs and databases.
 
 Open the app, import your CSV, and write your SQL. No scripts, no CSV cleanup, no terminal. Everything runs on your machine.
 
-Download the app from the [website](https://superintendent.app). Available for Mac and Windows.
+Import CSV and Parquet files, and connect to PostgreSQL, MySQL, SQL Server, SQLite, ClickHouse, and Snowflake.
+
+Download the app from the [website](https://superintendent.app). Available for Mac, Windows, and Linux (.deb and .rpm).
 
 [Demo](https://github.com/user-attachments/assets/b7a08a08-1786-44bd-880c-e17422940c42)
 
