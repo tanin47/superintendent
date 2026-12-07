@@ -348,6 +348,12 @@ function recentProjectsMenu(): MenuItemConstructorOptions[] {
   ];
 }
 
+async function showAbout(): Promise<void> {
+  const options = {type: 'info', title: 'About Superintendent', message: 'Superintendent', detail: `Version ${app.getVersion()}`} as const;
+  const window = BrowserWindow.getFocusedWindow();
+  await (window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options));
+}
+
 function buildMenu(): Menu {
   const isMac = process.platform === 'darwin';
   const template: MenuItemConstructorOptions[] = [
@@ -401,6 +407,13 @@ function buildMenu(): Menu {
       ],
     },
     {role: 'windowMenu'},
+    ...(isMac ? [] : [{
+      role: 'help',
+      submenu: [
+        {label: 'About Superintendent', click: () => void showAbout()},
+        ...(updatesSupported() ? [{label: 'Check for Updates…', click: () => checkForUpdatesFromMenu()}] : []),
+      ],
+    } as MenuItemConstructorOptions]),
   ];
   return Menu.buildFromTemplate(template);
 }
@@ -415,6 +428,10 @@ app.whenReady().then(() => {
   track('app_started');
   ipcMain.on('track', (_event, eventName: string, props?: TrackingProps) => track(eventName, props));
   ipcMain.handle('ping', () => 'pong');
+  ipcMain.on('show-app-menu', (event, x: number, y: number) => {
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (window) Menu.getApplicationMenu()?.popup({window, x, y});
+  });
   ipcMain.handle('import-csv', (event, options: CsvImportOptions) => databaseApiFor(event).importCsv(options));
   ipcMain.handle('delete-table', (event, name: string) => databaseApiFor(event).deleteTable(name));
   ipcMain.handle('rename-table', (event, from: string, to: string) => databaseApiFor(event).renameTable(from, to));

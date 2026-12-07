@@ -23,7 +23,7 @@
   import LeftPanel from './LeftPanel.svelte';
   import Tabs from './Tabs.svelte';
   import HistoryDialog from './HistoryDialog.svelte';
-  import logo from './assets/logo.png';
+  import AppMenuButton from './AppMenuButton.svelte';
   import { shortcutLabel } from './shortcuts';
   import { startProject } from './projectFile.svelte';
   import { listenForMcpCalls } from './mcpTools';
@@ -106,8 +106,7 @@
   <aside class="flex shrink-0 flex-col bg-base-200" class:hidden={!sidebarOpen} style:width="{leftWidth}px" data-testid="sidebar">
     <div class="app-drag traffic-light-space flex h-8 shrink-0 items-center gap-1.5 pr-1 pl-3">
       {#if window.electron.platform !== 'darwin'}
-        <img src={logo} alt="" class="size-5 shrink-0" draggable="false" />
-        <span class="truncate text-xs font-semibold opacity-70">Superintendent</span>
+        <AppMenuButton showName />
       {/if}
       <div class="tooltip tooltip-bottom tooltip-end z-30 ml-auto shrink-0" data-tip="Hide sidebar ({shortcutLabel('Mod', 'B')})">
         <button class="btn btn-ghost btn-xs btn-square" onclick={() => (sidebarOpen = false)} data-testid="sidebar-hide">
@@ -132,7 +131,10 @@
       <Tabs store={topTabs} titleBar>
         {#snippet leading()}
           {#if !sidebarOpen}
-            <div class="traffic-light-space flex shrink-0 self-center pl-1">
+            <div class="traffic-light-space flex shrink-0 items-center gap-1 self-center pl-1">
+              {#if window.electron.platform !== 'darwin'}
+                <AppMenuButton />
+              {/if}
               <div class="tooltip tooltip-right z-30" data-tip="Show sidebar ({shortcutLabel('Mod', 'B')})">
                 <button class="btn btn-ghost btn-xs btn-square" onclick={() => (sidebarOpen = true)} data-testid="sidebar-show">
                   <i class="ph ph-sidebar-simple text-base"></i>

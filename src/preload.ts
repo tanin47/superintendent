@@ -107,6 +107,7 @@ const electron = {
     ipcRenderer.send('listen-mcp-calls');
     return () => ipcRenderer.off('mcp-call', listener);
   },
+  showAppMenu: (x: number, y: number): void => ipcRenderer.send('show-app-menu', x, y),
   getAgentStatus: (agent: Agent, fresh = false): Promise<AgentStatus> => ipcRenderer.invoke('agent-status', agent, fresh),
   logInToAgent: (agent: Agent): Promise<AgentStatus> => ipcRenderer.invoke('agent-log-in', agent),
   logOutOfAgent: (agent: Agent): Promise<AgentStatus> => ipcRenderer.invoke('agent-log-out', agent),
