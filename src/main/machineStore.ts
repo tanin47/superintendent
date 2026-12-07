@@ -7,7 +7,9 @@ type Connection = {[key: string]: unknown};
 
 type StoredValues = {[key: string]: unknown};
 
-type MachineFile = {version: 1, openProjects: string[], recentProjects: string[], projectBookmarks: {[path: string]: string}, databases: {[id: string]: StoredValues}};
+type MachineFile = {version: 1, openProjects: string[], recentProjects: string[], projectBookmarks: {[path: string]: string}, databases: {[id: string]: StoredValues}, updateReminder?: UpdateReminder};
+
+export type UpdateReminder = {version: string, at: number};
 
 // Passwords and SQLite bookmarks belong to this computer, so project files leave them out and this file keeps them.
 function machineFilePath(): string {
@@ -96,6 +98,12 @@ function readOpenProjects(content: {openProjects?: unknown, lastProject?: unknow
   return typeof content.lastProject === 'string' ? [content.lastProject] : [];
 }
 
+function readUpdateReminder(value: unknown): UpdateReminder | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const {version, at} = value as {version?: unknown, at?: unknown};
+  return typeof version === 'string' && typeof at === 'number' ? {version, at} : undefined;
+}
+
 async function readMachineFile(): Promise<MachineFile> {
   try {
     const content = JSON.parse(await fs.readFile(machineFilePath(), 'utf8'));
@@ -105,6 +113,7 @@ async function readMachineFile(): Promise<MachineFile> {
       recentProjects: readStrings(content.recentProjects),
       projectBookmarks: readBookmarks(content.projectBookmarks),
       databases: content.databases ?? {},
+      updateReminder: readUpdateReminder(content.updateReminder),
     };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error('Failed to read the machine settings', error);
@@ -181,6 +190,16 @@ export function saveOpenProjects(projectPaths: string[]): Promise<void> {
 
 export async function loadRecentProjects(): Promise<string[]> {
   return (await readSettled()).recentProjects;
+}
+
+export async function loadUpdateReminder(): Promise<UpdateReminder | undefined> {
+  return (await readSettled()).updateReminder;
+}
+
+export function saveUpdateReminder(reminder: UpdateReminder): Promise<void> {
+  return updateMachineFile((file) => {
+    file.updateReminder = reminder;
+  });
 }
 
 export function saveRecentProjects(projectPaths: string[]): Promise<void> {

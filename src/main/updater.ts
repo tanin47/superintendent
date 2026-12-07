@@ -1,8 +1,12 @@
-import {app, autoUpdater, BrowserWindow, dialog, type MessageBoxOptions} from 'electron';
+import {app, autoUpdater, BrowserWindow, dialog, net, shell, type MessageBoxOptions} from 'electron';
+import {loadUpdateReminder, saveUpdateReminder} from './machineStore';
 
 const FEED_REPOSITORY = 'tanin47/superintendent';
 const STARTUP_DELAY = 10 * 1000;
 const CHECK_INTERVAL = 4 * 60 * 60 * 1000;
+const RELEASES_URL = `https://github.com/${FEED_REPOSITORY}/releases/latest`;
+const LATEST_RELEASE_API_URL = `https://api.github.com/repos/${FEED_REPOSITORY}/releases/latest`;
+const REMINDER_INTERVAL = 14 * 24 * 60 * 60 * 1000;
 
 type UpdateState = 'idle' | 'checking' | 'downloading' | 'downloaded';
 
@@ -14,6 +18,14 @@ let beforeRestart: () => void = () => undefined;
 // The Mac App Store updates its build itself, and Linux packages can't update themselves.
 export function updatesSupported(): boolean {
   return (process.platform === 'darwin' || process.platform === 'win32') && !process.mas && app.isPackaged && !app.commandLine.hasSwitch('e2e-machine-file');
+}
+
+export function updateRemindersSupported(): boolean {
+  return process.platform === 'linux' && app.isPackaged && !app.commandLine.hasSwitch('e2e-machine-file');
+}
+
+function openReleases(): void {
+  void shell.openExternal(RELEASES_URL);
 }
 
 function showMessage(options: MessageBoxOptions): Promise<Electron.MessageBoxReturnValue> {
@@ -42,8 +54,76 @@ function checkForUpdates(manual: boolean): void {
   autoUpdater.checkForUpdates();
 }
 
+function parseVersion(version: string): number[] {
+  return version.replace(/^v/, '').split(/[.-]/).slice(0, 3).map((part) => Number.parseInt(part, 10) || 0);
+}
+
+function isNewerVersion(latest: string, current: string): boolean {
+  const a = parseVersion(latest);
+  const b = parseVersion(current);
+  for (let i = 0; i < 3; i++) {
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  }
+  return false;
+}
+
+async function fetchLatestVersion(): Promise<string> {
+  const response = await net.fetch(LATEST_RELEASE_API_URL, {headers: {Accept: 'application/vnd.github+json'}});
+  if (!response.ok) throw new Error(`GitHub responded with ${response.status}`);
+  const {tag_name: tag} = await response.json() as {tag_name?: unknown};
+  if (typeof tag !== 'string') throw new Error('The latest release has no tag');
+  return tag.replace(/^v/, '');
+}
+
+async function promptDownload(version: string): Promise<void> {
+  const {response} = await showMessage({
+    type: 'info',
+    message: `Superintendent ${version} is available`,
+    detail: `You're on version ${app.getVersion()}. Superintendent can't update itself on Linux, so please download and install the new package.`,
+    buttons: ['Download', 'Later'],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (response === 0) openReleases();
+}
+
+async function remindToUpdate(): Promise<void> {
+  const latest = await fetchLatestVersion();
+  if (!isNewerVersion(latest, app.getVersion())) return;
+  const reminder = await loadUpdateReminder();
+  const now = Date.now();
+  if (reminder?.version === latest && now - reminder.at < REMINDER_INTERVAL) return;
+  await saveUpdateReminder({version: latest, at: now});
+  await promptDownload(latest);
+}
+
+async function checkForUpdatesManually(): Promise<void> {
+  let latest: string;
+  try {
+    latest = await fetchLatestVersion();
+  } catch (error) {
+    console.error('Failed to check for updates', error);
+    await showMessage({type: 'warning', message: 'Couldn\'t check for updates', detail: (error as Error).message});
+    return;
+  }
+  if (isNewerVersion(latest, app.getVersion())) {
+    await saveUpdateReminder({version: latest, at: Date.now()});
+    await promptDownload(latest);
+  } else {
+    await showMessage({type: 'info', message: 'Superintendent is up to date', detail: `Version ${app.getVersion()} is the latest version.`});
+  }
+}
+
+function initializeUpdateReminders(): void {
+  const remind = () => void remindToUpdate().catch((error) => console.error('Failed to check for updates', error));
+  setTimeout(remind, STARTUP_DELAY);
+  setInterval(remind, CHECK_INTERVAL);
+}
+
 export function checkForUpdatesFromMenu(): void {
-  if (state === 'downloaded') {
+  if (updateRemindersSupported()) {
+    void checkForUpdatesManually();
+  } else if (state === 'downloaded') {
     void promptRestart();
   } else if (state === 'downloading') {
     void showMessage({type: 'info', message: 'An update is downloading', detail: 'You\'ll be asked to restart when it\'s ready.'});
@@ -53,6 +133,7 @@ export function checkForUpdatesFromMenu(): void {
 }
 
 export function initializeUpdater(options: {beforeRestart: () => void}): void {
+  if (updateRemindersSupported()) initializeUpdateReminders();
   if (!updatesSupported()) return;
   beforeRestart = options.beforeRestart;
 

@@ -12,7 +12,7 @@ import {codexBackend} from "./codex";
 import {handleSquirrelEvent} from "./squirrel";
 import {initializeErrorReporting} from "./errorReporting";
 import {initializeTracking, track, trackCrashes, type TrackingProps} from "./tracking";
-import {checkForUpdatesFromMenu, initializeUpdater, updatesSupported} from "./updater";
+import {checkForUpdatesFromMenu, initializeUpdater, updateRemindersSupported, updatesSupported} from "./updater";
 import {addWindow, allWindows, bringToFront, lastFocusedWindow, removeWindow, windowFor, type AppWindow} from "./windows";
 import type {CsvImportOptions} from "../common/csv";
 import type {MenuCommand} from "../preload";
@@ -361,7 +361,7 @@ function buildMenu(): Menu {
       label: app.name,
       submenu: [
         {role: 'about'},
-        ...(updatesSupported() ? [{label: 'Check for Updates…', click: () => checkForUpdatesFromMenu()}] : []),
+        ...(updatesSupported() || updateRemindersSupported() ? [{label: 'Check for Updates…', click: () => checkForUpdatesFromMenu()}] : []),
         {type: 'separator'},
         {role: 'services'},
         {type: 'separator'},
@@ -411,7 +411,7 @@ function buildMenu(): Menu {
       role: 'help',
       submenu: [
         {label: 'About Superintendent', click: () => void showAbout()},
-        ...(updatesSupported() ? [{label: 'Check for Updates…', click: () => checkForUpdatesFromMenu()}] : []),
+        ...(updatesSupported() || updateRemindersSupported() ? [{label: 'Check for Updates…', click: () => checkForUpdatesFromMenu()}] : []),
       ],
     } as MenuItemConstructorOptions]),
   ];
