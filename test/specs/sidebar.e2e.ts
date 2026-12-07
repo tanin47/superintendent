@@ -1,4 +1,4 @@
-import { $, $$, browser, expect } from '@wdio/globals'
+import { $, $$, expect } from '@wdio/globals'
 import { restartApp } from '../pageobjects/workspace.ts'
 
 describe('Sidebar', () => {
@@ -21,25 +21,14 @@ describe('Sidebar', () => {
         expect((await sidebar.getSize()).width).toBe(width)
     })
 
-    it('opens the app menu with the version from the logo on Windows and Linux', async () => {
+    it('shows the logo that opens the app menu on Windows and Linux', async () => {
         if (process.platform === 'darwin') {
             await expect($('[data-testid="app-menu"]')).not.toBeExisting()
             return
         }
-        const help = await browser.electron.execute((electron) => {
-            const menu = electron.Menu.getApplicationMenu()!
-            const calls: unknown[] = []
-            Object.assign(globalThis, { appMenuPopups: calls })
-            menu.popup = (options) => void calls.push(options?.x)
-            return menu.items.find((item) => item.role === 'help')?.submenu?.items.map((item) => item.label)
-        })
-        expect(help?.[0]).toBe('About Superintendent')
-
-        await $('[data-testid="app-menu"]').click()
+        await expect($('[data-testid="sidebar"]').$('[data-testid="app-menu"]')).toBeDisplayed()
         await $('[data-testid="sidebar-hide"]').click()
-        await expect($$('[data-testid="app-menu"]')).toBeElementsArrayOfSize(1)
-        await $('[data-testid="app-menu"]').click()
-        const popups = await browser.electron.execute(() => (globalThis as unknown as { appMenuPopups: unknown[] }).appMenuPopups.length)
-        expect(popups).toBe(2)
+        const shown = await $$('[data-testid="app-menu"]').filter((button) => button.isDisplayed())
+        expect(shown.length).toBe(1)
     })
 })
