@@ -255,6 +255,40 @@ describe('Workspace query', () => {
         await expect(activeTopTab().$('[data-testid="tab-close"]')).toBeDisplayed()
     })
 
+    it('reorders query tabs and result tabs by dragging them', async () => {
+        const tabsIn = (pane: string) => $(pane).$$('div[role="tab"]')
+        const titles = (pane: string) => tabsIn(pane).map((tab) => tab.getText())
+        // WebDriver can't start a native HTML drag, so dispatch the drag events in the page.
+        const drag = async (pane: string, from: string, to: string) => {
+            const [source] = await tabsIn(pane).filter(async (tab) => (await tab.getText()) === from)
+            const [target] = await tabsIn(pane).filter(async (tab) => (await tab.getText()) === to)
+            await browser.execute((source, target) => {
+                const dataTransfer = new DataTransfer()
+                const rect = target.getBoundingClientRect()
+                const at = { bubbles: true, cancelable: true, dataTransfer, clientX: rect.left + 2, clientY: rect.top + rect.height / 2 }
+                source.dispatchEvent(new DragEvent('dragstart', at))
+                target.dispatchEvent(new DragEvent('dragover', at))
+                target.dispatchEvent(new DragEvent('drop', at))
+                source.dispatchEvent(new DragEvent('dragend', at))
+            }, await source, await target)
+        }
+        const [original] = await titles('main')
+        for (const name of ['first', 'second']) {
+            await newQuery()
+            await runQuery('SELECT firstname FROM normal ORDER BY firstname', name)
+            await expectTable({ columns: ['firstname'], rows: [['Har'], ['Joy']] })
+        }
+
+        await drag('main', 'second', original)
+        expect(await titles('main')).toEqual(['second', original, 'first'])
+        await expect(activeTopTab()).toHaveText('second')
+
+        const bottom = await titles('section.pane-bottom')
+        const last = bottom[bottom.length - 1]
+        await drag('section.pane-bottom', last, bottom[0])
+        expect(await titles('section.pane-bottom')).toEqual([last, ...bottom.slice(0, -1)])
+    })
+
     it('opens the right-click menu of a result tab inside the window and closes it on Escape', async () => {
         await $('section.pane-bottom').$$('div[role="tab"]')[0].click({ button: 'right' })
         const menu = $('[data-testid="tab-menu"]')
