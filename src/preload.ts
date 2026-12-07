@@ -108,7 +108,6 @@ const electron = {
     return () => ipcRenderer.off('mcp-call', listener);
   },
   getAgentStatus: (agent: Agent, fresh = false): Promise<AgentStatus> => ipcRenderer.invoke('agent-status', agent, fresh),
-  installAgent: (agent: Agent): Promise<AgentStatus> => ipcRenderer.invoke('agent-install', agent),
   logInToAgent: (agent: Agent): Promise<AgentStatus> => ipcRenderer.invoke('agent-log-in', agent),
   logOutOfAgent: (agent: Agent): Promise<AgentStatus> => ipcRenderer.invoke('agent-log-out', agent),
   onAgentSetupOutput: (callback: (text: string) => void): (() => void) => {

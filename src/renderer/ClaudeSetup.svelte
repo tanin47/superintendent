@@ -6,7 +6,7 @@
   let { agent }: { agent: Agent } = $props();
 
   let outputBox = $state<HTMLPreElement>();
-  let busy = $state<'checking' | 'installing' | 'logging-in' | null>(null);
+  let busy = $state<'checking' | 'logging-in' | null>(null);
   let output = $state('');
   let errorMessage = $state<string | null>(null);
   let stopListening: (() => void) | null = null;
@@ -29,7 +29,7 @@
     return (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
   }
 
-  async function step(kind: 'checking' | 'installing' | 'logging-in', action: () => Promise<unknown>): Promise<void> {
+  async function step(kind: 'checking' | 'logging-in', action: () => Promise<unknown>): Promise<void> {
     busy = kind;
     errorMessage = null;
     try {
@@ -40,11 +40,6 @@
     } finally {
       busy = null;
     }
-  }
-
-  function install(): Promise<void> {
-    output = '';
-    return step('installing', async () => setAgentStatus(agent, await window.electron.installAgent(agent)));
   }
 
   function logIn(): Promise<void> {
@@ -76,11 +71,7 @@
   {:else if !status.installed}
     <i class="ph ph-download-simple text-3xl opacity-60"></i>
     <p class="font-medium">{name} isn't installed</p>
-    {#if agent === 'codex'}
-      <p class="text-xs opacity-60">Chats run Codex CLI on this computer. Installing runs <code>npm install --global @openai/codex</code>.</p>
-    {:else}
-      <p class="text-xs opacity-60">Chats run Claude Code on this computer. Installing runs the official installer from claude.ai.</p>
-    {/if}
+    <p class="text-xs opacity-60">Chats run {name} on this computer. Install {name} yourself, then click Check again.</p>
   {:else}
     <i class="ph ph-sign-in text-3xl opacity-60"></i>
     <p class="font-medium">{loginError === null ? `${name} isn't logged in` : `Log in to ${name} again`}</p>
@@ -100,12 +91,7 @@
 
   {#if status === null || status.supported || loadError !== null}
     <div class="flex flex-wrap justify-center gap-2">
-      {#if status?.supported && !status.installed}
-        <button type="button" class="btn btn-sm" onclick={install} disabled={busy !== null}>
-          {#if busy === 'installing'}<span class="loading loading-spinner loading-xs"></span>{/if}
-          Install {name}
-        </button>
-      {:else if status?.supported && !status.loggedIn}
+      {#if status?.supported && status.installed && !status.loggedIn}
         <button type="button" class="btn btn-sm" onclick={logIn} disabled={busy !== null}>
           {#if busy === 'logging-in'}<span class="loading loading-spinner loading-xs"></span>{/if}
           Log in

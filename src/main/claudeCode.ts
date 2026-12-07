@@ -1,5 +1,5 @@
 import type {WebContents} from 'electron';
-import {spawn, type ChildProcess} from 'node:child_process';
+import type {ChildProcess} from 'node:child_process';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as readline from 'node:readline';
@@ -151,15 +151,6 @@ function listModels(): Promise<AgentModel[]> {
   return models;
 }
 
-async function install(sender: WebContents): Promise<AgentStatus> {
-  const child = process.platform === 'win32'
-    ? spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', 'irm https://claude.ai/install.ps1 | iex'])
-    : spawn('/bin/bash', ['-c', 'curl -fsSL https://claude.ai/install.sh | bash']);
-  streamOutput(child, sender);
-  await waitForExit(child);
-  return status(true);
-}
-
 async function logIn(sender: WebContents): Promise<AgentStatus> {
   const {claude, env} = await claudePath();
   const child = spawnCli(claude, ['auth', 'login'], {env, stdio: ['ignore', 'pipe', 'pipe']});
@@ -276,7 +267,6 @@ export const claudeCodeBackend: AgentBackend = {
   status,
   models: listModels,
   usage,
-  install,
   logIn,
   logOut,
   send,
