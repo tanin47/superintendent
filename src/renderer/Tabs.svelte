@@ -16,6 +16,7 @@
   }: { store: TabStore; placement?: 'top' | 'bottom'; leading?: Snippet; actions?: Snippet; empty?: Snippet; titleBar?: boolean } = $props();
 
   let scroller: HTMLDivElement;
+  let bar: HTMLDivElement;
   let fadeLeft = $state(false);
   let fadeRight = $state(false);
 
@@ -111,7 +112,6 @@
     event.preventDefault();
     const from = store.tabs.indexOf(dragging);
     store.move(dragging.id, dropIndex > from ? dropIndex - 1 : dropIndex);
-    store.activeId = dragging.id;
     endDrag();
   }
 
@@ -132,7 +132,14 @@
     ? 'flex-col'
     : 'flex-col-reverse'}"
 >
-  <div class="relative z-20 flex min-h-8 shrink-0 bg-(--tab-bar) {placement === 'top' ? 'items-end' : 'items-start'}" class:app-drag={titleBar}>
+  <div
+    bind:this={bar}
+    class="relative z-20 flex min-h-8 shrink-0 bg-(--tab-bar) {placement === 'top' ? 'items-end' : 'items-start'}"
+    class:app-drag={titleBar}
+    ondragover={dragOver}
+    ondragleave={(event) => !bar.contains(event.relatedTarget as Node) && (dropIndex = null)}
+    ondrop={drop}
+  >
     {@render leading?.()}
     <div
       bind:this={scroller}
@@ -145,9 +152,6 @@
         updateFades();
       }}
       onwheel={scrollWithWheel}
-      ondragover={dragOver}
-      ondragleave={(event) => !scroller.contains(event.relatedTarget as Node) && (dropIndex = null)}
-      ondrop={drop}
     >
       {#each store.tabs as tab, index (tab.id)}
         <div

@@ -114,11 +114,11 @@ label:has(> input[type="checkbox"], > input[type="radio"]) {
 }
 
 .tab-drop-before {
-  box-shadow: -2px 0 0 0 color-mix(in oklch, var(--color-base-content) 70%, transparent);
+  box-shadow: inset 2px 0 0 0 color-mix(in oklch, var(--color-base-content) 70%, transparent);
 }
 
 .tab-drop-after {
-  box-shadow: 2px 0 0 0 color-mix(in oklch, var(--color-base-content) 70%, transparent);
+  box-shadow: inset -2px 0 0 0 color-mix(in oklch, var(--color-base-content) 70%, transparent);
 }
 
 .visible-scrollbar {
