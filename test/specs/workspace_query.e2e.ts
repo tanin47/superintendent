@@ -255,7 +255,7 @@ describe('Workspace query', () => {
         await expect(activeTopTab().$('[data-testid="tab-close"]')).toBeDisplayed()
     })
 
-    it('reorders query tabs and result tabs by dragging them', async () => {
+    it('reorders query tabs and result tabs by dragging them and keeps the selected tab', async () => {
         const tabsIn = (pane: string) => $(pane).$$('div[role="tab"]')
         const titles = (pane: string) => tabsIn(pane).map((tab) => tab.getText())
         // WebDriver can't start a native HTML drag, so dispatch the drag events in the page.
@@ -279,14 +279,52 @@ describe('Workspace query', () => {
             await expectTable({ columns: ['firstname'], rows: [['Har'], ['Joy']] })
         }
 
-        await drag('main', 'second', original)
-        expect(await titles('main')).toEqual(['second', original, 'first'])
+        await expect(activeTopTab()).toHaveText('second')
+        await drag('main', 'first', original)
+        expect(await titles('main')).toEqual(['first', original, 'second'])
+        await expect(activeTopTab()).toHaveText('second')
+        await drag('main', 'second', 'first')
+        expect(await titles('main')).toEqual(['second', 'first', original])
         await expect(activeTopTab()).toHaveText('second')
 
+        const activeBottomTab = () => $('section.pane-bottom').$('div[role="tab"].tab-active')
         const bottom = await titles('section.pane-bottom')
-        const last = bottom[bottom.length - 1]
-        await drag('section.pane-bottom', last, bottom[0])
-        expect(await titles('section.pane-bottom')).toEqual([last, ...bottom.slice(0, -1)])
+        const active = await activeBottomTab().getText()
+        const moved = bottom.find((title) => title !== active && title !== bottom[0])!
+        await drag('section.pane-bottom', moved, bottom[0])
+        expect(await titles('section.pane-bottom')).toEqual([moved, ...bottom.filter((title) => title !== moved)])
+        await expect(activeBottomTab()).toHaveText(active)
+    })
+
+    it('shows where a dragged tab will land before the first tab and after the last tab', async () => {
+        for (const name of ['first', 'second']) {
+            await newQuery()
+            await runQuery('SELECT firstname FROM normal ORDER BY firstname', name)
+            await expectTable({ columns: ['firstname'], rows: [['Har'], ['Joy']] })
+        }
+        for (const pane of ['main', 'section.pane-bottom']) {
+            const indicators = await browser.execute(async (tablist) => {
+                const tabs = [...tablist.querySelectorAll('[role="tab"]')]
+                const bar = tablist.parentElement!
+                const dataTransfer = new DataTransfer()
+                const over = async (element: Element, clientX: number) => {
+                    const rect = element.getBoundingClientRect()
+                    element.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer, clientX, clientY: rect.top + rect.height / 2 }))
+                    await new Promise((resolve) => setTimeout(resolve))
+                }
+                const marked = () => tabs.map((tab) => [tab.classList.contains('tab-drop-before'), tab.classList.contains('tab-drop-after')])
+                tabs[1].dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer }))
+                await over(tabs[0], tabs[0].getBoundingClientRect().left + 2)
+                const first = marked()
+                await over(bar, bar.getBoundingClientRect().right - 2)
+                const last = marked()
+                tabs[1].dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer }))
+                return { count: tabs.length, first, last }
+            }, await $(pane).$('[role="tablist"]'))
+            const none = Array.from({ length: indicators.count }, () => [false, false])
+            expect(indicators.first).toEqual(none.map((marks, index) => (index === 0 ? [true, false] : marks)))
+            expect(indicators.last).toEqual(none.map((marks, index) => (index === indicators.count - 1 ? [false, true] : marks)))
+        }
     })
 
     it('opens the right-click menu of a result tab inside the window and closes it on Escape', async () => {
