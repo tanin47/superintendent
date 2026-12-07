@@ -32,3 +32,4 @@
 
 - Don't use the local `main` branch. Always use `origin/main` instead (e.g. branch from `origin/main`, diff against `origin/main`, rebase onto `origin/main`). Run `git fetch origin` first so it's up to date.
 - After a branch is merged, delete the local branch. PRs are squash-merged, so `git branch -d` refuses; confirm the branch matches `origin/main` (e.g. `git diff <branch> origin/main` is empty) and use `git branch -D`.
+- When merging a PR without checks (`gh pr merge --admin`), cancel the PR's GitHub Actions runs afterwards: list them with `gh run list --branch <branch>` and stop each queued or in-progress one with `gh run cancel <id>`.
