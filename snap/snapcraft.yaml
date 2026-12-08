@@ -1,0 +1,40 @@
+name: superintendent
+title: Superintendent
+summary: A local workspace for all your data
+description: |
+  A local workspace for all your data: CSVs, Parquets, Postgres, MySQL, ClickHouse, Snowflake, SQL Server, SQLite, and more.
+website: https://superintendent.app
+source-code: https://github.com/tanin47/superintendent
+issues: https://github.com/tanin47/superintendent/issues
+license: MIT
+icon: assets/icon.png
+adopt-info: superintendent
+base: core24
+grade: stable
+# Classic, because the app runs the user's claude and codex CLIs and opens data files anywhere on disk.
+confinement: classic
+
+platforms:
+  amd64:
+  arm64:
+
+lint:
+  ignore:
+    - classic
+    - library
+
+apps:
+  superintendent:
+    command: usr/lib/superintendent/Superintendent
+
+parts:
+  superintendent:
+    plugin: nil
+    build-packages:
+      - dpkg
+    # The Release workflow builds the deb with Electron Forge first, so the snap repackages it.
+    override-build: |
+      dpkg-deb -x "$(ls "$CRAFT_PROJECT_DIR"/out/make/deb/*/*.deb | head -n 1)" "$CRAFT_PART_INSTALL"
+      craftctl set version="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$CRAFT_PROJECT_DIR/package.json")"
+    prime:
+      - usr/lib/superintendent

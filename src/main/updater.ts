@@ -16,13 +16,13 @@ let manualCheck = false;
 let downloadedVersion = '';
 let beforeRestart: () => void = () => undefined;
 
-// The Mac App Store updates its build itself, and Linux packages can't update themselves.
+// The Mac App Store and the Snap Store update the app themselves, and deb and rpm packages can't update themselves.
 export function updatesSupported(): boolean {
   return (process.platform === 'darwin' || process.platform === 'win32') && !process.mas && app.isPackaged && !app.commandLine.hasSwitch('e2e-machine-file');
 }
 
 export function updateRemindersSupported(): boolean {
-  return process.platform === 'linux' && app.isPackaged && !app.commandLine.hasSwitch('e2e-machine-file');
+  return process.platform === 'linux' && !process.env.SNAP && app.isPackaged && !app.commandLine.hasSwitch('e2e-machine-file');
 }
 
 function openReleases(): void {
