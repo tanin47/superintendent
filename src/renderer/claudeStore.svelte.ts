@@ -1,4 +1,5 @@
 import type { Agent, AgentChatEvent, AgentChatOptions, AgentModel, AgentStatus } from '../common/agent';
+import {reportError} from './errorReporting';
 
 export type { Agent };
 
@@ -60,6 +61,7 @@ export async function loadAgentModels(agent: Agent): Promise<void> {
     agents[agent].models = await window.electron.getAgentModels(agent);
     agents[agent].modelsError = null;
   } catch (error) {
+    reportError('Failed to load the agent models', error);
     agents[agent].modelsError = errorMessage(error);
   }
 }
@@ -150,6 +152,7 @@ export abstract class AgentChat {
     try {
       await window.electron.sendAgentChat(this.agent, this.id, text, options);
     } catch (error) {
+      reportError('Failed to send the agent chat', error);
       this.running = false;
       this.pushError(errorMessage(error));
     }

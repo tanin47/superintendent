@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { reportError } from './errorReporting';
 
   let {
     rowNumber,
@@ -37,7 +38,7 @@
       deleting = false;
       close();
     } catch (error) {
-      console.error(error);
+      reportError('Failed to delete a row', error);
       errorMessage = error instanceof Error ? error.message : String(error);
       deleting = false;
     }

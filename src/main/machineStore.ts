@@ -1,4 +1,5 @@
 import {app, safeStorage} from 'electron';
+import {reportError} from './errorReporting';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import {isSqliteConnection, type DatabaseConnection, type SavedDatabase, type SqliteConnectionConfig} from '../common/types';
@@ -57,7 +58,7 @@ async function decryptValues(stored: StoredValues, keys: string[], label: string
       values[key] = decrypted.result;
       shouldReEncrypt ||= decrypted.shouldReEncrypt;
     } catch (error) {
-      console.error(`Failed to decrypt the ${key} of ${label}`, error);
+      reportError(`Failed to decrypt the ${key}`, error);
     }
   }
   return {values, shouldReEncrypt};
@@ -116,7 +117,7 @@ async function readMachineFile(): Promise<MachineFile> {
       updateReminder: readUpdateReminder(content.updateReminder),
     };
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error('Failed to read the machine settings', error);
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') reportError('Failed to read the machine settings', error);
     return {version: 1, openProjects: [], recentProjects: [], projectBookmarks: {}, databases: {}};
   }
 }
@@ -164,7 +165,7 @@ export async function fillDatabaseSecrets(databases: SavedDatabase[]): Promise<S
   const filled = results.map((result) => result.database);
   accessBookmarks(filled);
   if (results.some((result) => result.shouldReEncrypt) && await safeStorage.isAsyncEncryptionAvailable()) {
-    void storeDatabaseSecrets(filled).catch((error) => console.error('Failed to re-encrypt the database passwords', error));
+    void storeDatabaseSecrets(filled).catch((error) => reportError('Failed to re-encrypt the database passwords', error));
   }
   return filled;
 }

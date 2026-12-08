@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import { reportError } from './errorReporting';
   import type { InsertValues, QueryColumn } from '../common/types';
   import CellInput, { initialInputText, isInputValid, toInputValue } from './CellInput.svelte';
 
@@ -67,7 +68,7 @@
       inserting = false;
       close();
     } catch (error) {
-      console.error(error);
+      reportError('Failed to insert a row', error);
       errorMessage = error instanceof Error ? error.message : String(error);
       inserting = false;
     }

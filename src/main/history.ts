@@ -1,4 +1,5 @@
 import {app} from 'electron';
+import {reportError} from './errorReporting';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import type {HistoryChange, HistoryEntry} from '../common/types';
@@ -18,7 +19,7 @@ async function readEntries(): Promise<HistoryEntry[]> {
     const content = JSON.parse(await fs.readFile(filePath(), 'utf8'));
     return Array.isArray(content.entries) ? content.entries : [];
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error('Failed to read the query history', error);
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') reportError('Failed to read the query history', error);
     return [];
   }
 }

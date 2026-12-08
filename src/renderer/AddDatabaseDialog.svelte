@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import { reportError } from './errorReporting';
   import {
     addDatabase,
     DATABASE_HUES,
@@ -164,7 +165,7 @@
     try {
       testMessage = await testConnection($state.snapshot(config));
     } catch (error) {
-      console.error(error);
+      reportError('Failed to test the connection', error);
       errorMessage = error instanceof Error ? error.message : String(error);
     } finally {
       testing = false;
@@ -186,7 +187,7 @@
       adding = false;
       close();
     } catch (error) {
-      console.error(error);
+      reportError('Failed to save the database', error);
       errorMessage = error instanceof Error ? error.message : String(error);
       adding = false;
     }

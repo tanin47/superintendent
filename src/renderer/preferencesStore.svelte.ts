@@ -1,4 +1,5 @@
 import { EDITOR_KEYMAPS, type Preferences } from '../common/types';
+import { reportError } from './errorReporting';
 import { CSV_DELIMITERS } from '../common/csv';
 import { markDirty, project } from './projectStore.svelte';
 
@@ -27,7 +28,7 @@ export function listenForPreferenceChanges(): () => void {
 }
 
 function persistPreferences(): void {
-  window.electron.savePreferences($state.snapshot(preferences)).catch((error) => console.error('Failed to save the preferences', error));
+  window.electron.savePreferences($state.snapshot(preferences)).catch((error) => reportError('Failed to save the preferences', error));
 }
 
 export function cycleKeymap(): void {

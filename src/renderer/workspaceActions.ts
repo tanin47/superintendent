@@ -1,4 +1,5 @@
 import type { QueryResult } from '../common/types';
+import {reportError} from './errorReporting';
 import {
   deleteDatabaseQuery,
   deleteStoreResult,
@@ -48,7 +49,7 @@ export async function renameItem({ kind, database }: Item, from: string, to: str
         const sorts = result.sorts.map(({ name, direction }) => ({ name, direction }));
         resultTab.result = await (requeryStoreResult(database, to, filters, sorts) ?? window.electron.queryTable(to, result.type, filters, sorts));
       } catch (error) {
-        console.error(error);
+        reportError('Failed to refresh a renamed result', error);
         resultTab.result = { ...result, name: to };
       }
     }

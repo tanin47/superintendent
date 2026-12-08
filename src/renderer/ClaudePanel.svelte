@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
+  import { reportError } from './errorReporting';
   import ClaudeSetup from './ClaudeSetup.svelte';
   import ClaudeModelMenu from './ClaudeModelMenu.svelte';
   import ClaudeUsage from './ClaudeUsage.svelte';
@@ -59,7 +60,7 @@
   $effect(() => {
     const current = agent;
     if (untrack(() => isAgentReady(agents[current].status))) return;
-    refreshAgentStatus(current, untrack(() => agents[current].status !== null)).catch((error) => console.error(`Failed to check ${agentInfo(current).label}`, error));
+    refreshAgentStatus(current, untrack(() => agents[current].status !== null)).catch((error) => reportError(`Failed to check ${agentInfo(current).label}`, error));
   });
 
   async function submit(): Promise<void> {

@@ -1,4 +1,5 @@
 import {initialize, trackEvent} from '@aptabase/electron/main';
+import {reportError} from './errorReporting';
 import {app} from 'electron';
 import {errorDetails} from '../common/errorDetails';
 
@@ -10,12 +11,12 @@ const enabled = APTABASE_APP_KEY !== '';
 
 export function initializeTracking(): void {
   if (!enabled) return;
-  initialize(APTABASE_APP_KEY).catch((error) => console.error('Failed to initialize tracking', error));
+  initialize(APTABASE_APP_KEY).catch((error) => reportError('Failed to initialize tracking', error));
 }
 
 export function track(eventName: string, props?: TrackingProps): void {
   if (!enabled) return;
-  trackEvent(eventName, props).catch((error) => console.error('Failed to track an event', error));
+  trackEvent(eventName, props).catch((error) => reportError('Failed to track an event', error));
 }
 
 // A process that is killed or exits cleanly, like the database process of a closed window, didn't crash.

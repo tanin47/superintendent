@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import { reportError } from './errorReporting';
   import type { QueryColumn } from '../common/types';
   import CellInput, { initialInputText, isInputValid, toInputValue } from './CellInput.svelte';
 
@@ -49,7 +50,7 @@
       updating = false;
       close();
     } catch (error) {
-      console.error(error);
+      reportError('Failed to update a cell', error);
       errorMessage = error instanceof Error ? error.message : String(error);
       updating = false;
     }

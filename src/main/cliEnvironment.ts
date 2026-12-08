@@ -1,4 +1,5 @@
 import {app} from 'electron';
+import {reportError} from './errorReporting';
 import {execFile, spawn, type ChildProcess, type SpawnOptions} from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
@@ -44,7 +45,8 @@ async function readLoginShellPath(): Promise<string> {
   try {
     const output = await run(process.env.SHELL || '/bin/zsh', ['-ilc', `printf '${marker}%s${marker}' "$PATH"`]);
     return output.split(marker)[1] ?? process.env.PATH ?? '';
-  } catch {
+  } catch (error) {
+    reportError('Failed to read the login shell PATH', error);
     return process.env.PATH ?? '';
   }
 }

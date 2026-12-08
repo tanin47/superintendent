@@ -1,4 +1,5 @@
 import type {ClickhouseConnectionConfig, ColumnType, DatabaseQueryResult, DatabaseSource, DatabaseTableInfo, Filter, FilterOp, QueryColumn, QueryRow, Sort, TableRef} from '../common/types'
+import {reportError} from './errorReporting'
 import type {StreamColumn} from './postgres'
 
 const MAX_ROW_INITIAL_LOAD = 1000
@@ -83,7 +84,8 @@ async function* readRows(lines: AsyncGenerator<string>): AsyncGenerator<unknown[
       const rest: string[] = [line]
       try {
         for await (const more of lines) rest.push(more)
-      } catch {
+      } catch (error) {
+        reportError('Failed to read the ClickHouse error', error)
       }
       throw new Error(errorMessage(rest.join('\n')))
     }
@@ -317,7 +319,7 @@ async function countRows(connection: ClickhouseConnectionConfig, statement: Stat
     const rows = await readAll(connection, statement)
     return Number(rows[0][0])
   } catch (error) {
-    console.error('Unable to count the rows', error)
+    reportError('Unable to count the rows', error)
     return null
   }
 }

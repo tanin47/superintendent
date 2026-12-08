@@ -1,5 +1,6 @@
 <script lang="ts">
 import VirtualTable, {type Item} from "svelte-virtual-table-by-tanin";
+import {reportError} from "../errorReporting";
 import {onDestroy, tick} from "svelte";
 import {fade} from "svelte/transition";
 import type {CopySelection, Filter, InsertValues, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort, SortDirection} from "../../common/types";
@@ -131,7 +132,7 @@ async function requery(filters: Filter[], sorts: Sort[]) {
     scrollTop = 0
     onchange(requeried)
   } catch (error) {
-    console.error(error)
+    reportError('Failed to filter or sort the result', error)
     errorMessage = error instanceof Error ? error.message : String(error)
   } finally {
     loading = false
@@ -159,7 +160,7 @@ async function loadMore() {
     const insertedRows = base.insertedRows?.filter((pinned) => !more.rows.some((row) => sameRowId(row.rowId, pinned.rowId)))
     onchange({...base, rows: [...base.rows, ...more.rows], hasMore: more.hasMore, insertedRows})
   } catch (error) {
-    console.error(error)
+    reportError('Failed to load more rows', error)
     if (result === base) errorMessage = error instanceof Error ? error.message : String(error)
   } finally {
     loadingMore = false

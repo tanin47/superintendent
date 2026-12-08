@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import { reportError } from './errorReporting';
 
   let {
     label,
@@ -44,7 +45,7 @@
       renaming = false;
       close();
     } catch (error) {
-      console.error(error);
+      reportError('Failed to rename', error);
       errorMessage = error instanceof Error ? error.message : String(error);
       renaming = false;
     }

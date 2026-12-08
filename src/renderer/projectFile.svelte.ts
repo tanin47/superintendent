@@ -1,4 +1,5 @@
 import { PROJECT_EXTENSION, PROJECT_FILE_VERSION, type ProjectManifest } from '../common/types';
+import { reportError } from './errorReporting';
 import { findDatabase, replaceDatabases, savedDatabases } from './databaseStore.svelte';
 import { queries } from './queryStore.svelte';
 import { bottomTabs, topTabs } from './tabStore.svelte';
@@ -42,7 +43,7 @@ export async function saveProject(saveAs: boolean): Promise<boolean> {
       return await saveProjectTo(project.path);
     } catch (error) {
       if (!isPermissionError(error)) throw error;
-      console.error(error);
+      reportError('Failed to save the project without permission', error);
     }
   }
   const path = await window.electron.chooseProjectSavePath(projectName(project.path));
@@ -93,7 +94,7 @@ export function startProject(): Promise<void> {
     try {
       await loadProject(path);
     } catch (error) {
-      console.error(`Failed to reopen ${path}`, error);
+      reportError('Failed to reopen a project', error);
     }
   })().finally(() => {
     project.started = true;

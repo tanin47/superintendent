@@ -1,4 +1,5 @@
 import type { QueryResult } from '../common/types';
+import {reportError} from './errorReporting';
 import { cleanIpcError, crossSourceHint, HintedError, runDatabaseQuery } from './databaseStore.svelte';
 import { saveQuery } from './queryStore.svelte';
 import { bottomTabs, type Tab } from './tabStore.svelte';
@@ -33,7 +34,7 @@ export async function runTabQuery(tab: Tab, sql: string, activateResult = true, 
     bottomTabs.open('result', result.name, result, database, activateResult);
     return result;
   } catch (error) {
-    console.error(error);
+    reportError('Failed to run the query', error);
     if (controller.signal.aborted) {
       tab.error = 'Query canceled.';
     } else {

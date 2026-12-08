@@ -1,4 +1,5 @@
 import * as crypto from 'node:crypto'
+import {reportError} from './errorReporting'
 import type {ColumnType, DatabaseQueryResult, DatabaseSource, DatabaseTableInfo, Filter, FilterOp, QueryColumn, QueryRow, Sort, SnowflakeConnectionConfig, TableRef} from '../common/types'
 import type {StreamColumn} from './postgres'
 
@@ -156,7 +157,7 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
 
 function cancel(connection: SnowflakeConnectionConfig, handle: string): void {
   call(connection, `/api/v2/statements/${encodeURIComponent(handle)}/cancel`, {method: 'POST'})
-    .catch((error) => console.error('Unable to cancel the Snowflake statement', error))
+    .catch((error) => reportError('Unable to cancel the Snowflake statement', error))
 }
 
 function toResult(body: ResponseBody): Result {
@@ -392,7 +393,7 @@ async function countRows(connection: SnowflakeConnectionConfig, statement: State
     const rows = await readAll(connection, statement)
     return Number(rows[0][0])
   } catch (error) {
-    console.error('Unable to count the rows', error)
+    reportError('Unable to count the rows', error)
     return null
   }
 }

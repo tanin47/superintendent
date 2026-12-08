@@ -255,7 +255,7 @@ function count(db: DatabaseSync, statement: Statement): number | null {
   try {
     return Number(all(db, statement.text, statement.values)[0][0])
   } catch (error) {
-    console.error('Unable to count the rows', error)
+    parentPort!.postMessage({type: 'report', source: 'Unable to count the rows', message: error instanceof Error ? error.message : String(error)})
     return null
   }
 }

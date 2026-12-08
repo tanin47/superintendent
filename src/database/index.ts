@@ -1,6 +1,7 @@
 import * as Sentry from '@sentry/electron/utility';
 import {MessageEvent, MessagePortMain} from 'electron';
 import {errorDetails} from '../common/errorDetails'
+import {reportError} from './errorReporting'
 import {DuckDBAppender, DuckDBArrayType, DuckDBConnection, DuckDBInstance, DuckDBResultReader, DuckDBTimestampValue, DuckDBTypeId, timestampValue} from "@duckdb/node-api";
 import {CSV_DELIMITERS, isParquetFile, type CsvImportOptions} from "../common/csv";
 import {redactSecrets} from "../common/redact";
@@ -41,84 +42,84 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
   else await ready.catch(() => undefined)
   switch (data.method) {
     case 'initialize':
-      await reply(data.id, async () => { await ready; return null })
+      await reply(data, async () => { await ready; return null })
       break
     case 'importCsv':
-      await reply(data.id, () => importCsv(data.params))
+      await reply(data, () => importCsv(data.params))
       break
     case 'queryTable':
-      await reply(data.id, () => queryTable(data.params))
+      await reply(data, () => queryTable(data.params))
       break
     case 'runQuery':
-      await reply(data.id, () => runQuery(data.params))
+      await reply(data, () => runQuery(data.params))
       break
     case 'updateCell':
-      await reply(data.id, () => updateCell(data.params))
+      await reply(data, () => updateCell(data.params))
       break
     case 'insertRow':
-      await reply(data.id, () => insertRow(data.params))
+      await reply(data, () => insertRow(data.params))
       break
     case 'deleteRow':
-      await reply(data.id, () => deleteRow(data.params))
+      await reply(data, () => deleteRow(data.params))
       break
     case 'renameTable':
-      await reply(data.id, () => renameTable(data.params))
+      await reply(data, () => renameTable(data.params))
       break
     case 'deleteTable':
-      await reply(data.id, () => deleteTable(data.params))
+      await reply(data, () => deleteTable(data.params))
       break
     case 'loadMore':
-      await reply(data.id, () => loadMore(data.params))
+      await reply(data, () => loadMore(data.params))
       break
     case 'database.loadTables':
-      await reply(data.id, () => remote.loadTables(data.params))
+      await reply(data, () => remote.loadTables(data.params))
       break
     case 'database.runQuery':
-      await reply(data.id, () => remote.runQuery(data.params))
+      await reply(data, () => remote.runQuery(data.params))
       break
     case 'database.viewTable':
-      await reply(data.id, () => remote.viewTable(data.params))
+      await reply(data, () => remote.viewTable(data.params))
       break
     case 'database.updateCell':
-      await reply(data.id, () => remote.updateCell(data.params))
+      await reply(data, () => remote.updateCell(data.params))
       break
     case 'database.insertRow':
-      await reply(data.id, () => remote.insertRow(data.params))
+      await reply(data, () => remote.insertRow(data.params))
       break
     case 'database.deleteRow':
-      await reply(data.id, () => remote.deleteRow(data.params))
+      await reply(data, () => remote.deleteRow(data.params))
       break
     case 'database.download':
-      await reply(data.id, () => downloadFromDatabase(data.id, data.params))
+      await reply(data, () => downloadFromDatabase(data.id, data.params))
       break
     case 'exportCsv':
-      await reply(data.id, () => exportCsv(data.id, data.params))
+      await reply(data, () => exportCsv(data.id, data.params))
       break
     case 'copyCells':
-      await reply(data.id, () => copyCells(data.id, data.params))
+      await reply(data, () => copyCells(data.id, data.params))
       break
     case 'saveProject':
-      await reply(data.id, () => saveProject(data.params))
+      await reply(data, () => saveProject(data.params))
       break
     case 'loadProject':
-      await reply(data.id, () => loadProject(data.params))
+      await reply(data, () => loadProject(data.params))
       break
     case 'cancelJob':
-      await reply(data.id, async () => { jobs.get(data.params.jobId)?.abort(); return null })
+      await reply(data, async () => { jobs.get(data.params.jobId)?.abort(); return null })
       break
     default:
-      await reply(data.id, async () => {
+      await reply(data, async () => {
         throw new Error(`Unknown method: ${data.method}`)
       })
       break
   }
 }
 
-async function reply(id: number, fn: () => Promise<unknown>): Promise<void> {
+async function reply({id, method}: {id: number, method: string}, fn: () => Promise<unknown>): Promise<void> {
   try {
     port!.postMessage({id, result: await fn()})
   } catch (error) {
-    console.error(error)
+    reportError(`Failed to run ${method}`, error)
     port!.postMessage({id, error: error instanceof Error ? error.message : String(error), details: errorDetails(error)})
   }
 }
@@ -244,7 +245,7 @@ async function loadProject({path: filePath}: {path: string}): Promise<ProjectMan
   try {
     await connection!.run(`ATTACH ${quoteString(filePath)} AS ${ws} (READ_ONLY)`)
   } catch (error) {
-    console.error(error)
+    reportError('Failed to attach the project file', error)
     throw new Error(`${filePath} isn't a Superintendent project file.`)
   }
   try {
@@ -280,7 +281,7 @@ async function readProjectManifest(filePath: string): Promise<ProjectManifest> {
     const reader = await connection!.runAndReadAll(`SELECT manifest FROM ${quoteIdentifier(WORKSPACE_ALIAS)}.${WORKSPACE_SCHEMA}.manifest`)
     manifest = JSON.parse(String(reader.getRows()[0][0]))
   } catch (error) {
-    console.error(error)
+    reportError('Failed to read the project manifest', error)
     throw new Error(`${filePath} isn't a Superintendent project file.`)
   }
   if (typeof manifest.version !== 'number' || !Array.isArray(manifest.tables) || !Array.isArray(manifest.queries)) {
@@ -344,7 +345,7 @@ async function deleteRow({table, rowId}: {table: string, rowId: QueryRowId}): Pr
     }
     await connection!.run('COMMIT')
   } catch (error) {
-    await connection!.run('ROLLBACK').catch(() => undefined)
+    await connection!.run('ROLLBACK').catch((rollbackError) => reportError('Failed to roll back', rollbackError))
     throw error
   }
   return null
@@ -831,16 +832,16 @@ async function downloadFromDatabase(requestId: number, {jobId, connection: datab
       await downloadConnection.run(`ALTER TABLE ${quoteIdentifier(stagingTable)} RENAME TO ${quoteIdentifier(table)}`)
       await downloadConnection.run('COMMIT')
     } catch (error) {
-      await downloadConnection.run('ROLLBACK').catch(() => undefined)
+      await downloadConnection.run('ROLLBACK').catch((rollbackError) => reportError('Failed to roll back', rollbackError))
       throw error
     }
   } catch (error) {
     try {
       (appender as DuckDBAppender | null)?.closeSync()
     } catch (closeError) {
-      console.error('Failed to close the appender', closeError)
+      reportError('Failed to close the appender', closeError)
     }
-    await downloadConnection.run(`DROP TABLE IF EXISTS ${quoteIdentifier(stagingTable)}`).catch((dropError) => console.error('Failed to drop the staging table', dropError))
+    await downloadConnection.run(`DROP TABLE IF EXISTS ${quoteIdentifier(stagingTable)}`).catch((dropError) => reportError('Failed to drop the staging table', dropError))
     throw error
   } finally {
     jobs.delete(jobId)
@@ -892,7 +893,7 @@ async function exportCsv(requestId: number, {jobId, source, filters, sorts, path
     await moveIntoPlace(partPath, target)
     return {path: target, rows}
   } catch (error) {
-    await fs.promises.rm(partPath, {force: true}).catch((removeError) => console.error('Failed to remove the partial export', removeError))
+    await fs.promises.rm(partPath, {force: true}).catch((removeError) => reportError('Failed to remove the partial export', removeError))
     throw controller.signal.aborted ? new Error('Canceled') : error
   } finally {
     jobs.delete(jobId)

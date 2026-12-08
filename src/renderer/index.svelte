@@ -1,5 +1,6 @@
 <script module lang="ts">
   import * as Sentry from '@sentry/electron/renderer';
+  import { reportError } from './errorReporting';
   import { mount } from 'svelte';
   import './assets/phosphor/regular/style.css';
   import './app.css';
@@ -46,12 +47,12 @@
   let resizing = $state<'left' | 'right' | 'bottom' | null>(null);
   let historyOpen = $state(false);
 
-  startProject().catch((error) => console.error('Failed to start the project', error));
-  restorePreferences().catch((error) => console.error('Failed to load the preferences', error));
-  restoreHistory().catch((error) => console.error('Failed to load the query history', error));
-  refreshMcpStatus().catch((error) => console.error('Failed to load the MCP server settings', error));
+  startProject().catch((error) => reportError('Failed to start the project', error));
+  restorePreferences().catch((error) => reportError('Failed to load the preferences', error));
+  restoreHistory().catch((error) => reportError('Failed to load the query history', error));
+  refreshMcpStatus().catch((error) => reportError('Failed to load the MCP server settings', error));
   const agentsEnabled = window.electron.agentsEnabled;
-  if (agentsEnabled) refreshAgentStatus(claude.agent).catch((error) => console.error('Failed to check Claude Code', error));
+  if (agentsEnabled) refreshAgentStatus(claude.agent).catch((error) => reportError('Failed to check Claude Code', error));
   document.documentElement.classList.toggle('platform-mac', window.electron.platform === 'darwin');
   $effect(() => window.electron.onFullScreenChange((fullScreen) => document.documentElement.classList.toggle('fullscreen', fullScreen)));
   $effect(() => listenForMcpCalls());

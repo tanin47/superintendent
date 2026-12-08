@@ -1,5 +1,6 @@
 import {Worker} from 'node:worker_threads'
 import * as path from 'node:path'
+import {reportError} from './errorReporting'
 import type {DatabaseQueryResult, DatabaseSource, DatabaseTableInfo, Filter, InsertValues, QueryRow, QueryRowId, Sort, SqliteConnectionConfig, TableRef} from '../common/types'
 import type {StreamColumn} from './postgres'
 import type {SqliteOperation} from './sqliteWorker'
@@ -7,6 +8,7 @@ import type {SqliteOperation} from './sqliteWorker'
 type WorkerMessage =
   | {type: 'result', value: unknown}
   | {type: 'error', message: string, code?: string}
+  | {type: 'report', source: string, message: string}
   | {type: 'columns', columns: StreamColumn[]}
   | {type: 'rows', rows: (string | null)[][]}
 
@@ -35,6 +37,8 @@ function call<T>(op: SqliteOperation, params: object, signal?: AbortSignal, onEv
         void events.then(() => finish(() => resolve(message.value as T)))
       } else if (message.type === 'error') {
         finish(() => reject(Object.assign(new Error(message.message), {code: message.code})))
+      } else if (message.type === 'report') {
+        reportError(message.source, new Error(message.message))
       } else {
         events = events
           .then(() => onEvent!(message))

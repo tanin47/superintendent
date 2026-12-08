@@ -1,4 +1,5 @@
 import { isClickhouseConnection, isMysqlConnection, isSnowflakeConnection, isSqliteConnection, isSqlServerConnection } from '../common/types';
+import { reportError } from './errorReporting';
 import type { ClickhouseConnectionConfig, MysqlConnectionConfig, ColumnType, CopySelection, DatabaseConnection, DatabaseEngine, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, DatabaseSource, SavedDatabase, PostgresSslMode, SnowflakeAuth, SnowflakeConnectionConfig, SqlServerConnectionConfig, TableRef, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort } from '../common/types';
 import { getRandomName } from '../database/randomName';
 import { queries } from './queryStore.svelte';
@@ -380,13 +381,13 @@ export function replaceDatabases(saved: SavedDatabase[]): void {
   }
   databases.splice(0, databases.length, ...saved.map(({ id, name, engine, hue, connection }) => ({ id, name, engine, hue, tables: [], queries: [], connection })));
   for (const { name } of saved) {
-    refreshDatabase(name).catch((error) => console.error(`Failed to load the tables of ${name}`, error));
+    refreshDatabase(name).catch((error) => reportError('Failed to load the tables of a database', error));
   }
 }
 
 function persistDatabase(db: Database): void {
   const saved = savedDatabases().filter((database) => database.id === db.id);
-  window.electron.storeDatabaseSecrets(saved).catch((error) => console.error('Failed to save the database password', error));
+  window.electron.storeDatabaseSecrets(saved).catch((error) => reportError('Failed to save the database password', error));
   markDirty();
 }
 

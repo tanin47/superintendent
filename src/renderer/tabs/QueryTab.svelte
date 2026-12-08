@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { reportError } from '../errorReporting';
   import { crosshairCursor, drawSelection, dropCursor, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, rectangularSelection } from '@codemirror/view';
   import { Compartment, EditorState, Prec } from '@codemirror/state';
   import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
@@ -214,7 +215,7 @@
         view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: formatted } });
       }
     } catch (error) {
-      console.error(error);
+      reportError('Failed to format the SQL', error);
       tab.error = error instanceof Error ? error.message : String(error);
       tab.errorHint = null;
     }
