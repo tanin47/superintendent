@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Superintendent
+Comment=A local workspace for all your data
+Exec=superintendent %U
+Icon=${SNAP}/meta/gui/icon.png
+Type=Application
+Terminal=false
+Categories=Development;Office;

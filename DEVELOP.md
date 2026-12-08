@@ -137,7 +137,9 @@ Build on Linux, for the same reason as Windows: x64 on an x64 machine and arm64 
 3. The packages are under `out/make/deb/` and `out/make/rpm/`, named like `superintendent_<version>_amd64.deb` and `superintendent-<version>-1.x86_64.rpm`.
 4. Install one to try it: `sudo apt install ./out/make/deb/*/*.deb` on Debian or Ubuntu, or `sudo dnf install ./out/make/rpm/*/*.rpm` on Fedora.
 
-The app doesn't auto-update on Linux, so users download new versions from the GitHub release.
+The deb and rpm packages don't auto-update, so their users download new versions from the GitHub release.
+
+The snap repackages the deb, so build the deb first. Then run `snapcraft` in the project folder; it reads `snap/snapcraft.yaml` and writes `superintendent_<version>_amd64.snap`. Install it to try it: `sudo snap install --classic --dangerous ./superintendent_*.snap`. The Snap Store updates the snap, so the app doesn't remind snap users about new versions.
 
 
 How to release a new version
@@ -145,5 +147,5 @@ How to release a new version
 
 1. Bump the version in `package.json` and merge.
 2. Create a release on GitHub with the tag `vX.Y.Z`.
-3. The Release GitHub Action is triggered automatically. It builds the signed and notarized Mac DMGs and zips, the signed Windows installer, and the Linux deb and rpm packages for x64 and arm64, and uploads them all to the release.
+3. The Release GitHub Action is triggered automatically. It builds the signed and notarized Mac DMGs and zips, the signed Windows installer, and the Linux deb and rpm packages for x64 and arm64, and uploads them all to the release. It also builds the snaps for x64 and arm64 and publishes them to the stable channel of the Snap Store.
 4. Trigger the "Publish to TestFlight (Mac)" workflow on `vX.Y.Z`. It uses 100 + the workflow run number as the build number (`CFBundleVersion`), so each upload is higher than the last. Re-running a run that already uploaded reuses its build number, so start a new run instead.
