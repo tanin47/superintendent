@@ -35,6 +35,8 @@ parts:
     # The Release workflow builds the deb with Electron Forge first, so the snap repackages it.
     override-build: |
       dpkg-deb -x "$(ls "$CRAFT_PROJECT_DIR"/out/make/deb/*/*.deb | head -n 1)" "$CRAFT_PART_INSTALL"
+      # The Snap Store rejects setuid files, so Chromium sandboxes with user namespaces instead.
+      chmod 0755 "$CRAFT_PART_INSTALL/usr/lib/superintendent/chrome-sandbox"
       craftctl set version="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$CRAFT_PROJECT_DIR/package.json")"
     prime:
       - usr/lib/superintendent
