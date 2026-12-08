@@ -1,4 +1,5 @@
 import {Client, types, type ClientConfig, type FieldDef, Query} from 'pg'
+import {reportError} from './errorReporting'
 import Cursor from 'pg-cursor'
 import {buildInsertValues} from '../common/insert'
 import type {ColumnType, DatabaseQueryResult, DatabaseTableInfo, Filter, FilterOp, InsertValues, PostgresConnectionConfig, DatabaseSource, TableRef, QueryColumn, QueryRow, QueryRowId, Sort} from '../common/types'
@@ -104,7 +105,7 @@ async function connect(config: PostgresConnectionConfig): Promise<Client> {
       await client.connect()
       return client
     } catch (error) {
-      await client.end().catch(() => undefined)
+      await client.end().catch((endError) => reportError('Failed to close the Postgres connection', endError))
       const isLast = index === attempts.length - 1
       if (isLast || !(error instanceof Error) || !/does not support SSL/i.test(error.message)) throw error
     }
@@ -121,7 +122,7 @@ async function withClient<T>(config: PostgresConnectionConfig, fn: (client: Clie
   }
   let ending: Promise<void> | null = null
   const end = (): Promise<void> => (ending ??= client.end())
-  const abort = (): void => void end().catch(() => undefined)
+  const abort = (): void => void end().catch((error) => reportError('Failed to close the Postgres connection', error))
   signal?.addEventListener('abort', abort)
   try {
     if (signal?.aborted) throw new Error('Canceled')
@@ -130,7 +131,7 @@ async function withClient<T>(config: PostgresConnectionConfig, fn: (client: Clie
     throw signal?.aborted ? new Error('Canceled') : describeError(error)
   } finally {
     signal?.removeEventListener('abort', abort)
-    await end().catch((error) => console.error('Failed to close the Postgres connection', error))
+    await end().catch((error) => reportError('Failed to close the Postgres connection', error))
   }
 }
 
@@ -310,7 +311,7 @@ async function countRows(client: Client, statement: Statement): Promise<number |
     const result = await client.query<{count: string}>(statement.text, statement.values)
     return Number(result.rows[0].count)
   } catch (error) {
-    console.error('Unable to count the rows', error)
+    reportError('Unable to count the rows', error)
     return null
   }
 }
@@ -453,7 +454,7 @@ export async function updateCell({connection, table, column, rowId, value}: {
       await client.query('COMMIT')
       return toQueryRow(result.rows[0], result.fields.length - keyColumns.length, keyColumns)
     } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
+      await client.query('ROLLBACK').catch((rollbackError) => reportError('Failed to roll back', rollbackError))
       throw error
     }
   })
@@ -507,7 +508,7 @@ export async function deleteRow({connection, table, rowId}: {
       await client.query('COMMIT')
       return null
     } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
+      await client.query('ROLLBACK').catch((rollbackError) => reportError('Failed to roll back', rollbackError))
       throw error
     }
   })

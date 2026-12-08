@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { reportError } from './errorReporting';
   import type { Agent, AgentUsage, AgentUsageLimit } from '../common/agent';
   import { agentInfo, agents, claude, noteAgentError, setAgentStatus } from './claudeStore.svelte';
 
@@ -49,6 +50,7 @@
     try {
       usage = await window.electron.getAgentUsage(agent);
     } catch (error) {
+      reportError('Failed to load the agent usage', error);
       errorMessage = message(error);
       noteAgentError(agent, errorMessage);
     } finally {
@@ -69,6 +71,7 @@
       usage = null;
       open = false;
     } catch (error) {
+      reportError('Failed to log out of the agent', error);
       errorMessage = message(error);
     } finally {
       loggingOut = false;

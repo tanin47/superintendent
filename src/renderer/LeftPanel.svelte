@@ -1,5 +1,6 @@
 <script lang="ts">
   import { SvelteSet } from 'svelte/reactivity';
+  import { reportError } from './errorReporting';
   import CsvImportDialog from './CsvImportDialog.svelte';
   import RenameDialog from './RenameDialog.svelte';
   import AddDatabaseDialog from './AddDatabaseDialog.svelte';
@@ -115,7 +116,7 @@
     try {
       await action();
     } catch (error) {
-      console.error(error);
+      reportError('Failed to run an item action', error);
       actionError = error instanceof Error ? error.message : String(error);
     } finally {
       busyItems.delete(key);
@@ -172,7 +173,7 @@
     try {
       await openQueryResult(query.name);
     } catch (error) {
-      console.error(error);
+      reportError('Failed to open a query', error);
     }
   }
 
@@ -258,7 +259,7 @@
     try {
       return await saveProject(saveAs);
     } catch (error) {
-      console.error(error);
+      reportError('Failed to save the project', error);
       actionError = error instanceof Error ? error.message : String(error);
       return false;
     } finally {
@@ -277,7 +278,7 @@
     try {
       await openProject(path);
     } catch (error) {
-      console.error(error);
+      reportError('Failed to open the project', error);
       actionError = error instanceof Error ? error.message : String(error);
     } finally {
       projectBusy = null;

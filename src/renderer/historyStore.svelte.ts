@@ -1,4 +1,5 @@
 import type { HistoryChange, HistoryEntry, HistoryScope } from '../common/types';
+import {reportError} from './errorReporting';
 import { applyHistoryChange } from '../common/history';
 import { project } from './projectStore.svelte';
 import type { Tab } from './tabStore.svelte';
@@ -10,7 +11,7 @@ class HistoryStore {
 export const queryHistory = new HistoryStore();
 
 function send(change: HistoryChange): void {
-  window.electron.changeHistory(change).catch((error) => console.error('Failed to update the query history', error));
+  window.electron.changeHistory(change).catch((error) => reportError('Failed to update the query history', error));
 }
 
 export function restoreHistory(): Promise<void> {

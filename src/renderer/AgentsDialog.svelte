@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
+  import { reportError } from './errorReporting';
   import { mcp, setMcpEnabled } from './mcpStore.svelte';
 
   let { onclose }: { onclose: () => void } = $props();
@@ -40,7 +41,7 @@
     try {
       await setMcpEnabled(enabled);
     } catch (error) {
-      console.error(error);
+      reportError('Failed to toggle the MCP server', error);
       errorMessage = (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
     } finally {
       saving = false;

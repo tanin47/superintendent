@@ -1,4 +1,5 @@
 import type {WebContents} from 'electron';
+import {reportError} from './errorReporting';
 import type {ChildProcess} from 'node:child_process';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -119,7 +120,8 @@ async function account(): Promise<AgentAccount | null> {
     const data = JSON.parse(await runCli(env.executable, ['auth', 'status', '--json'], childEnv(env)));
     const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
     return {email: text(data.email), organization: text(data.orgName), authMethod: text(data.authMethod)};
-  } catch {
+  } catch (error) {
+    reportError('Failed to read the Claude Code account', error);
     return null;
   }
 }

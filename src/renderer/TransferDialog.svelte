@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import { reportError } from './errorReporting';
   import type { QueryResult } from '../common/types';
   import { CSV_DELIMITERS } from '../common/csv';
   import SourceChip from './SourceChip.svelte';
@@ -100,7 +101,7 @@
       try {
         exportPath = await pickExportPath();
       } catch (error) {
-        console.error(error);
+        reportError('Failed to pick the export path', error);
         errorMessage = error instanceof Error ? error.message : String(error);
         return;
       }
@@ -124,7 +125,7 @@
         close();
       }
     } catch (error) {
-      console.error(error);
+      reportError('Failed to transfer the rows', error);
       errorMessage = signal.aborted ? null : error instanceof Error ? error.message : String(error);
       done = 0;
     } finally {

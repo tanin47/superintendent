@@ -1,4 +1,5 @@
 import sql from 'mssql'
+import {reportError} from './errorReporting'
 import {buildInsertValues} from '../common/insert'
 import type {ColumnType, DatabaseQueryResult, DatabaseSource, DatabaseTableInfo, Filter, FilterOp, InsertValues, QueryColumn, QueryRow, QueryRowId, Sort, SqlServerConnectionConfig, TableRef} from '../common/types'
 import type {StreamColumn} from './postgres'
@@ -65,7 +66,7 @@ async function withPool<T>(config: SqlServerConnectionConfig, fn: (pool: sql.Con
   } catch (error) {
     throw describeError(error)
   }
-  const abort = (): void => void pool.close().catch(() => undefined)
+  const abort = (): void => void pool.close().catch((error) => reportError('Failed to close the SQL Server connection', error))
   signal?.addEventListener('abort', abort)
   try {
     if (signal?.aborted) throw new Error('Canceled')
@@ -74,7 +75,7 @@ async function withPool<T>(config: SqlServerConnectionConfig, fn: (pool: sql.Con
     throw signal?.aborted ? new Error('Canceled') : describeError(error)
   } finally {
     signal?.removeEventListener('abort', abort)
-    await pool.close().catch(() => undefined)
+    await pool.close().catch((error) => reportError('Failed to close the SQL Server connection', error))
   }
 }
 
@@ -87,7 +88,7 @@ async function inTransaction<T>(pool: sql.ConnectionPool, fn: (transaction: sql.
     else await transaction.rollback()
     return result
   } catch (error) {
-    await transaction.rollback().catch(() => undefined)
+    await transaction.rollback().catch((rollbackError) => reportError('Failed to roll back', rollbackError))
     throw error
   }
 }
@@ -342,7 +343,7 @@ async function countRows(parent: Parent, statement: Statement): Promise<number |
     const result = await req.query(statement.text)
     return Number((result.recordset as unknown as unknown[][])[0][0])
   } catch (error) {
-    console.error('Unable to count the rows', error)
+    reportError('Unable to count the rows', error)
     return null
   }
 }

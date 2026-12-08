@@ -1,4 +1,5 @@
 import {app, autoUpdater, BrowserWindow, dialog, net, shell, type MessageBoxOptions} from 'electron';
+import {reportError} from './errorReporting';
 import {loadUpdateReminder, saveUpdateReminder} from './machineStore';
 
 const FEED_REPOSITORY = 'tanin47/superintendent';
@@ -102,7 +103,7 @@ async function checkForUpdatesManually(): Promise<void> {
   try {
     latest = await fetchLatestVersion();
   } catch (error) {
-    console.error('Failed to check for updates', error);
+    reportError('Failed to check for updates', error);
     await showMessage({type: 'warning', message: 'Couldn\'t check for updates', detail: (error as Error).message});
     return;
   }
@@ -115,7 +116,7 @@ async function checkForUpdatesManually(): Promise<void> {
 }
 
 function initializeUpdateReminders(): void {
-  const remind = () => void remindToUpdate().catch((error) => console.error('Failed to check for updates', error));
+  const remind = () => void remindToUpdate().catch((error) => reportError('Failed to check for updates', error));
   setTimeout(remind, STARTUP_DELAY);
   setInterval(remind, CHECK_INTERVAL);
 }
@@ -140,7 +141,7 @@ export function initializeUpdater(options: {beforeRestart: () => void}): void {
   try {
     autoUpdater.setFeedURL({url: `https://update.electronjs.org/${FEED_REPOSITORY}/${process.platform}-${process.arch}/${app.getVersion()}`});
   } catch (error) {
-    console.error('Failed to set up updates', error);
+    reportError('Failed to set up updates', error);
     return;
   }
 
@@ -163,7 +164,7 @@ export function initializeUpdater(options: {beforeRestart: () => void}): void {
     void promptRestart();
   });
   autoUpdater.on('error', (error) => {
-    console.error('Failed to update', error);
+    reportError('Failed to update', error);
     const reported = manualCheck;
     if (state !== 'downloaded') state = 'idle';
     manualCheck = false;

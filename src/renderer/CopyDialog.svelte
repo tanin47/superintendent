@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import { reportError } from './errorReporting';
   import type { CopySelection, QueryResult } from '../common/types';
   import SourceChip from './SourceChip.svelte';
   import { copyCells } from './databaseStore.svelte';
@@ -60,7 +61,7 @@
       close();
     } catch (error) {
       if (controller.signal.aborted) return;
-      console.error(error);
+      reportError('Failed to copy the cells', error);
       errorMessage = error instanceof Error ? error.message : String(error);
     } finally {
       running = false;

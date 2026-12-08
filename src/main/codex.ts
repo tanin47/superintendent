@@ -1,4 +1,5 @@
 import type {WebContents} from 'electron';
+import {reportError} from './errorReporting';
 import type {ChildProcess} from 'node:child_process';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -289,7 +290,10 @@ async function startServer(chatId: number, session: Session): Promise<AppServer>
 }
 
 async function defaultEffort(model: string): Promise<string | null> {
-  const found = (await rawModels().catch(() => [])).find((data) => data.model === model || data.id === model);
+  const found = (await rawModels().catch((error) => {
+    reportError('Failed to load the Codex models', error);
+    return [];
+  })).find((data) => data.model === model || data.id === model);
   return typeof found?.defaultReasoningEffort === 'string' ? found.defaultReasoningEffort : null;
 }
 
@@ -342,7 +346,8 @@ async function interrupt(chatId: number): Promise<void> {
   if (!session.server || session.threadId === null) return;
   const turnId = await session.turn;
   if (turnId === null || !session.server) return;
-  await session.server.request('turn/interrupt', {threadId: session.threadId, turnId}).catch(() => {
+  await session.server.request('turn/interrupt', {threadId: session.threadId, turnId}).catch((error) => {
+    reportError('Failed to interrupt the Codex turn', error);
     session.server?.stop();
     session.server = null;
     session.threadId = null;

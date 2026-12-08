@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte';
+  import { reportError } from './errorReporting';
   import type { Agent } from '../common/agent';
   import { agentInfo, agents, refreshAgentStatus, setAgentStatus } from './claudeStore.svelte';
 
@@ -35,7 +36,7 @@
     try {
       await action();
     } catch (error) {
-      console.error(error);
+      reportError('Failed to set up the agent', error);
       errorMessage = message(error);
     } finally {
       busy = null;

@@ -1,4 +1,5 @@
 import type {Connection as CoreConnection} from 'mysql2'
+import {reportError} from './errorReporting'
 import mysql, {type Connection, type FieldPacket, type ResultSetHeader} from 'mysql2/promise'
 import {buildInsertValues} from '../common/insert'
 import type {ColumnType, DatabaseQueryResult, DatabaseSource, DatabaseTableInfo, Filter, FilterOp, InsertValues, MysqlConnectionConfig, QueryColumn, QueryRow, QueryRowId, Sort, TableRef} from '../common/types'
@@ -118,7 +119,10 @@ async function withConnection<T>(config: MysqlConnectionConfig, fn: (connection:
     throw signal?.aborted ? new Error('Canceled') : describeError(error)
   } finally {
     signal?.removeEventListener('abort', abort)
-    await connection.end().catch(() => connection.destroy())
+    await connection.end().catch((error) => {
+      reportError('Failed to close the MySQL connection', error)
+      connection.destroy()
+    })
   }
 }
 
@@ -323,7 +327,7 @@ async function countRows(client: Connection, statement: Statement): Promise<numb
     const [rows] = await client.query<mysql.RowDataPacket[]>({sql: statement.text, values: statement.values, rowsAsArray: true})
     return Number(rows[0][0])
   } catch (error) {
-    console.error('Unable to count the rows', error)
+    reportError('Unable to count the rows', error)
     return null
   }
 }
@@ -471,7 +475,7 @@ async function inTransaction<T>(client: Connection, fn: () => Promise<T>): Promi
     await client.query('COMMIT')
     return result
   } catch (error) {
-    await client.query('ROLLBACK').catch(() => undefined)
+    await client.query('ROLLBACK').catch((rollbackError) => reportError('Failed to roll back', rollbackError))
     throw error
   }
 }

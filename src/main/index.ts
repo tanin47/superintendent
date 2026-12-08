@@ -10,7 +10,7 @@ import {initializeAgents} from "./agentBackend";
 import {claudeCodeBackend} from "./claudeCode";
 import {codexBackend} from "./codex";
 import {handleSquirrelEvent} from "./squirrel";
-import {initializeErrorReporting} from "./errorReporting";
+import {initializeErrorReporting, reportError} from "./errorReporting";
 import {initializeTracking, track, trackCrashes, type TrackingProps} from "./tracking";
 import {checkForUpdatesFromMenu, initializeUpdater, updateRemindersSupported, updatesSupported} from "./updater";
 import {addWindow, allWindows, bringToFront, lastFocusedWindow, removeWindow, windowFor, type AppWindow} from "./windows";
@@ -50,7 +50,7 @@ let quitting = false;
 function persistOpenProjects(): void {
   if (quitting) return;
   const paths = [...new Set(allWindows().flatMap((entry) => (entry.projectPath === null ? [] : [entry.projectPath])))];
-  saveOpenProjects(paths).catch((error) => console.error('Failed to save the open projects', error));
+  saveOpenProjects(paths).catch((error) => reportError('Failed to save the open projects', error));
 }
 
 const MAX_RECENT_PROJECTS = 10;
@@ -60,7 +60,7 @@ let recentProjects: string[] = [];
 function updateRecentProjects(projectPaths: string[]): void {
   recentProjects = projectPaths;
   Menu.setApplicationMenu(buildMenu());
-  saveRecentProjects(projectPaths).catch((error) => console.error('Failed to save the recent projects', error));
+  saveRecentProjects(projectPaths).catch((error) => reportError('Failed to save the recent projects', error));
 }
 
 function noteRecentProject(projectPath: string): void {
@@ -86,7 +86,7 @@ function createWindow(projectPath: string | null = null, pendingPaths: string[] 
   });
 
   const databaseApi = new DatabaseApi();
-  databaseApi.initialize().catch((error) => console.error('Failed to start the database', error));
+  databaseApi.initialize().catch((error) => reportError('Failed to start the database', error));
   const entry: AppWindow = {
     window: mainWindow,
     webContents: mainWindow.webContents,
@@ -295,7 +295,7 @@ async function chooseProjectToOpen(window: BrowserWindow | null): Promise<string
 // The App Sandbox allows a chosen project only until the app quits. Its bookmark lets the app reopen it later.
 async function rememberProjectAccess(projectPath: string, bookmark: string | undefined): Promise<void> {
   if (!bookmark) return;
-  await saveProjectBookmark(projectPath, bookmark).catch((error) => console.error('Failed to save the project bookmark', error));
+  await saveProjectBookmark(projectPath, bookmark).catch((error) => reportError('Failed to save the project bookmark', error));
 }
 
 async function openProjectFromDialog(requester: AppWindow | null): Promise<void> {
@@ -564,7 +564,7 @@ app.whenReady().then(() => {
   if (agentsEnabled) initializeAgents({"claude-code": claudeCodeBackend, codex: codexBackend});
   Menu.setApplicationMenu(buildMenu());
   openStartupWindows().catch((error) => {
-    console.error('Failed to reopen the projects', error);
+    reportError('Failed to reopen the projects', error);
     if (allWindows().length === 0) createWindow();
     startupDone = true;
   });

@@ -1,4 +1,5 @@
 import {app, ipcMain, safeStorage, type WebContents} from 'electron';
+import {reportError} from './errorReporting';
 import {randomBytes, timingSafeEqual} from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import * as http from 'node:http';
@@ -47,7 +48,7 @@ async function loadSettings(): Promise<Settings> {
       return settings;
     }
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error('Failed to read the MCP settings', error);
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') reportError('Failed to read the MCP settings', error);
   }
   settings = {enabled: false, token: randomBytes(32).toString('base64url')};
   await saveSettings(settings);
@@ -160,6 +161,7 @@ function createMcpServer(chatWindow: WebContents | null): Server {
       const result = await callTool(chatWindow, request.params.name, args);
       return {content: [{type: 'text', text: JSON.stringify(redactSecrets(result), null, 2)}]};
     } catch (error) {
+      reportError('Failed to run an MCP tool', error);
       const message = await scrub(error instanceof Error ? error.message : String(error));
       return {isError: true, content: [{type: 'text', text: message}]};
     }
@@ -189,7 +191,7 @@ async function start(): Promise<void> {
   if (httpServer) return;
   const server = http.createServer((req, res) => {
     handleRequest(req, res).catch((error) => {
-      console.error('Failed to handle an MCP request', error);
+      reportError('Failed to handle an MCP request', error);
       if (!res.headersSent) rejectRequest(res, 500, 'Internal error');
     });
   });
@@ -229,7 +231,7 @@ async function apply(): Promise<void> {
     await requireEncryption();
     await start();
   } catch (error) {
-    console.error('Failed to start the MCP server', error);
+    reportError('Failed to start the MCP server', error);
     lastError = error instanceof Error ? error.message : String(error);
   }
 }

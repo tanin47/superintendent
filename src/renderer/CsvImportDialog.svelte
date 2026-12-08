@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import { reportError } from './errorReporting';
   import type {QueryResult} from "../common/types";
   import { CSV_DELIMITERS, isParquetFile } from '../common/csv';
   import { preferredDelimiter, rememberDelimiter } from './preferencesStore.svelte';
@@ -66,7 +67,7 @@
         entry.status = 'Imported';
         onimported(result);
       } catch (error) {
-        console.error(error);
+        reportError('Failed to import a CSV', error);
         await minimumDuration;
         entry.status = 'Failed';
         entry.error = error instanceof Error ? error.message : String(error);
