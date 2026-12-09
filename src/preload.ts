@@ -17,7 +17,6 @@ const versions = {
 
 const electron = {
   platform: process.platform,
-  agentsEnabled: ipcRenderer.sendSync('get-agents-enabled') as boolean,
   getPreloadPath: (): string => ipcRenderer.sendSync('get-preload-path'),
   track: (eventName: string, props?: Record<string, string | number | boolean>): void => ipcRenderer.send('track', eventName, props),
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),

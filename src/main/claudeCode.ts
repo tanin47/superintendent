@@ -1,15 +1,14 @@
 import type {WebContents} from 'electron';
 import {reportError} from './errorReporting';
-import type {ChildProcess} from 'node:child_process';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as readline from 'node:readline';
 import type {AgentAccount, AgentChatEvent, AgentChatOptions, AgentModel, AgentStatus, AgentUsage, AgentUsageLimit} from '../common/agent';
 import {sendChatEvent, streamOutput, waitForExit, type AgentBackend} from './agentBackend';
-import {chatDirectory, childEnv, loadEnvironment, runCli, spawnCli, stopCli, SYSTEM_PROMPT, type Cli, type Environment} from './cliEnvironment';
+import {chatDirectory, childEnv, loadEnvironment, runCli, spawnCli, stopCli, SYSTEM_PROMPT, type Cli, type CliProcess, type Environment} from './cliEnvironment';
 import {chatMcpServer} from './mcpServer';
 
-type Session = {process: ChildProcess | null, sessionId: string | null, options: AgentChatOptions, sender: WebContents, stderr: string};
+type Session = {process: CliProcess | null, sessionId: string | null, options: AgentChatOptions, sender: WebContents, stderr: string};
 
 const STDERR_LIMIT = 4000;
 const CONTROL_TIMEOUT_MS = 30000;
@@ -176,7 +175,7 @@ function sendEvent(session: Session, chatId: number, event: AgentChatEvent): voi
   sendChatEvent(session.sender, 'claude-code', chatId, event);
 }
 
-async function startProcess(chatId: number, session: Session): Promise<ChildProcess> {
+async function startProcess(chatId: number, session: Session): Promise<CliProcess> {
   const {claude, env} = await claudePath();
   const mcp = await chatMcpServer(session.sender);
   const mcpConfig = {mcpServers: {superintendent: {type: 'http', url: mcp.url, headers: {Authorization: `Bearer ${mcp.token}`}}}};
