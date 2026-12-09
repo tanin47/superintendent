@@ -37,17 +37,16 @@ async function claudePath(): Promise<{claude: Cli, env: NodeJS.ProcessEnv}> {
 }
 
 async function status(fresh = false): Promise<AgentStatus> {
-  if (process.mas) return {supported: false, installed: false, version: null, loggedIn: false};
   if (fresh) models = null;
   const env = await currentEnvironment(fresh);
-  if (env.executable === null) return {supported: true, installed: false, version: null, loggedIn: false};
+  if (env.executable === null) return {needsPermission: env.needsPermission, installed: false, version: null, loggedIn: false};
 
   const version = await runCli(env.executable, ['--version'], childEnv(env)).then((output) => output.trim().split(' ')[0] || null, () => null);
   const loggedIn = await runCli(env.executable, ['auth', 'status', '--json'], childEnv(env)).then(
     (output) => JSON.parse(output).loggedIn === true,
     () => false,
   );
-  return {supported: true, installed: version !== null, version, loggedIn};
+  return {needsPermission: false, installed: version !== null, version, loggedIn};
 }
 
 function toModel(data: Record<string, unknown>): AgentModel {

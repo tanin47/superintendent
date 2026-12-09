@@ -141,14 +141,13 @@ async function codexPath(): Promise<{codex: Cli, env: NodeJS.ProcessEnv}> {
 }
 
 async function status(fresh = false): Promise<AgentStatus> {
-  if (process.mas) return {supported: false, installed: false, version: null, loggedIn: false};
   if (fresh) models = null;
   const env = await currentEnvironment(fresh);
-  if (env.executable === null) return {supported: true, installed: false, version: null, loggedIn: false};
+  if (env.executable === null) return {needsPermission: env.needsPermission, installed: false, version: null, loggedIn: false};
 
   const version = await runCli(env.executable, ['--version'], childEnv(env)).then((output) => output.trim().split(' ').pop() || null, () => null);
   const loggedIn = await runCli(env.executable, ['login', 'status'], childEnv(env)).then(() => true, () => false);
-  return {supported: true, installed: version !== null, version, loggedIn};
+  return {needsPermission: false, installed: version !== null, version, loggedIn};
 }
 
 async function withServer<T>(action: (server: AppServer) => Promise<T>): Promise<T> {

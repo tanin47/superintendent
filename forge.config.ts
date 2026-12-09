@@ -88,7 +88,7 @@ const config: ForgeConfig = {
       unpack: '**/.webpack/main/native_modules/**',
     },
     ...(sign && { osxSign, windowsSign }),
-    osxUniversal: { x64ArchFiles: '**/.webpack/main/native_modules/node-bindings-darwin-*/**' },
+    osxUniversal: { x64ArchFiles: '**/.webpack/main/native_modules/{node-bindings-darwin-*/**,appScripts.node}' },
     ...(sign && !appStore && process.env.NOTARIZE !== '0' && { osxNotarize }),
   },
   rebuildConfig: {},

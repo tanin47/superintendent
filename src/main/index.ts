@@ -148,10 +148,9 @@ ipcMain.on('get-preload-path', (e) => {
   e.returnValue = MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY;
 });
 
-// The Mac App Store build runs in the sandbox, which can't run the agent CLIs.
-// FAKE_MAS=1 lets `npm start` show the MAS UI without building the sandboxed app.
+// FAKE_MAS=1 lets `npm start` show the MAS UI without the agents.
 const fakeMas = !app.isPackaged && process.env.FAKE_MAS === '1';
-const agentsEnabled = !process.mas && !fakeMas;
+const agentsEnabled = !fakeMas;
 
 ipcMain.on('get-agents-enabled', (e) => {
   e.returnValue = agentsEnabled;

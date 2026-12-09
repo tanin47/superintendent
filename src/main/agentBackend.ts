@@ -1,6 +1,7 @@
-import {app, ipcMain, type WebContents} from 'electron';
+import {app, BrowserWindow, ipcMain, type WebContents} from 'electron';
 import type {ChildProcess} from 'node:child_process';
 import type {Agent, AgentChatEvent, AgentChatOptions, AgentModel, AgentStatus, AgentUsage} from '../common/agent';
+import {installAgentScript} from './agentScript';
 
 export interface AgentBackend {
   status(fresh: boolean): Promise<AgentStatus>
@@ -69,6 +70,7 @@ export function initializeAgents(backends: Record<Agent, AgentBackend>): void {
   ipcMain.handle('agent-status', (_event, agent: Agent, fresh: boolean) => backends[agent].status(fresh));
   ipcMain.handle('agent-models', (_event, agent: Agent) => backends[agent].models());
   ipcMain.handle('agent-usage', (_event, agent: Agent) => backends[agent].usage());
+  ipcMain.handle('agent-install-script', (event) => installAgentScript(BrowserWindow.fromWebContents(event.sender)));
   ipcMain.handle('agent-log-in', (event, agent: Agent) => backends[agent].logIn(event.sender));
   ipcMain.handle('agent-log-out', (_event, agent: Agent) => backends[agent].logOut());
   ipcMain.handle('agent-chat-send', (event, agent: Agent, chatId: number, text: string, options: AgentChatOptions) =>

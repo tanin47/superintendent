@@ -8,7 +8,7 @@ type Connection = {[key: string]: unknown};
 
 type StoredValues = {[key: string]: unknown};
 
-type MachineFile = {version: 1, openProjects: string[], recentProjects: string[], projectBookmarks: {[path: string]: string}, databases: {[id: string]: StoredValues}, updateReminder?: UpdateReminder};
+type MachineFile = {version: 1, openProjects: string[], recentProjects: string[], projectBookmarks: {[path: string]: string}, databases: {[id: string]: StoredValues}, updateReminder?: UpdateReminder, agentScriptBookmark?: string};
 
 export type UpdateReminder = {version: string, at: number};
 
@@ -115,6 +115,7 @@ async function readMachineFile(): Promise<MachineFile> {
       projectBookmarks: readBookmarks(content.projectBookmarks),
       databases: content.databases ?? {},
       updateReminder: readUpdateReminder(content.updateReminder),
+      agentScriptBookmark: typeof content.agentScriptBookmark === 'string' ? content.agentScriptBookmark : undefined,
     };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') reportError('Failed to read the machine settings', error);
@@ -201,6 +202,21 @@ export function saveUpdateReminder(reminder: UpdateReminder): Promise<void> {
   return updateMachineFile((file) => {
     file.updateReminder = reminder;
   });
+}
+
+export async function loadAgentScriptBookmark(): Promise<string | undefined> {
+  return (await readSettled()).agentScriptBookmark;
+}
+
+export function saveAgentScriptBookmark(bookmark: string): Promise<void> {
+  startAccessing(bookmark);
+  return updateMachineFile((file) => {
+    file.agentScriptBookmark = bookmark;
+  });
+}
+
+export function accessAgentScriptBookmark(bookmark: string): void {
+  startAccessing(bookmark);
 }
 
 export function saveRecentProjects(projectPaths: string[]): Promise<void> {
