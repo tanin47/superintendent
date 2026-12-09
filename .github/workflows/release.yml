@@ -180,10 +180,12 @@ jobs:
         run: gh release upload "$TAG" out/make/deb/*/*.deb out/make/rpm/*/*.rpm --clobber
 
       - name: Build the snap
+        if: false
         id: snap
         uses: snapcore/action-build@v1
 
       - name: Publish the snap
+        if: false
         uses: snapcore/action-publish@v1
         env:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
