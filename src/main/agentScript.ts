@@ -56,7 +56,12 @@ finish $?
 let addon: AppScripts | null = null;
 
 function appScripts(): AppScripts {
-  addon ??= require('native/appScripts.node') as AppScripts;
+  if (addon === null) {
+    const module = {exports: {} as AppScripts};
+    const file = path.join(__dirname, 'native_modules', 'appScripts.dylib').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
+    process.dlopen(module, file);
+    addon = module.exports;
+  }
   return addon;
 }
 
