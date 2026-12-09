@@ -43,10 +43,11 @@ class DuckdbNativePlugin {
 }
 
 const appScriptsSource = path.resolve(__dirname, 'native', 'appScripts.m');
-const appScriptsBinary = path.resolve(__dirname, 'native', 'build', 'appScripts.node');
+const appScriptsBinary = path.resolve(__dirname, 'native', 'build', 'appScripts.dylib');
 
 // The Mac App Store build runs the agent CLIs through a script in the Application Scripts folder, which only
 // NSUserUnixTask can start outside the sandbox. This compiles the small addon that calls it, for both Mac archs.
+// It isn't named .node because Forge's universal build looks for every .node file in node_modules and fails.
 class AppScriptsNativePlugin {
   apply(compiler: Compiler): void {
     if (process.platform !== 'darwin') return;
@@ -66,7 +67,7 @@ class AppScriptsNativePlugin {
     compiler.hooks.thisCompilation.tap('AppScriptsNativePlugin', (compilation) => {
       compilation.hooks.processAssets.tap(
         { name: 'AppScriptsNativePlugin', stage: compiler.webpack.Compilation.PROCESS_ASSETS_STAGE_ADDITIONAL },
-        () => compilation.emitAsset(`${nativeDir}/appScripts.node`, new RawSource(fs.readFileSync(appScriptsBinary))),
+        () => compilation.emitAsset(`${nativeDir}/appScripts.dylib`, new RawSource(fs.readFileSync(appScriptsBinary))),
       );
     });
   }
@@ -88,7 +89,6 @@ export const mainConfig: Configuration = {
   externals: [
     ({ request }, callback) => {
       if (request === 'pg-native') return callback(undefined, 'commonjs pg-native');
-      if (request === 'native/appScripts.node') return callback(undefined, `commonjs ./${nativeDir}/appScripts.node`);
       const match = request?.match(/^@duckdb\/(node-bindings-[^/]+)\/(.+\.node)$/);
       if (match) return callback(undefined, `commonjs ./${nativeDir}/${match[1]}/${match[2]}`);
       callback();
