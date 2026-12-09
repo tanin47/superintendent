@@ -1,12 +1,11 @@
 import type {WebContents} from 'electron';
 import {reportError} from './errorReporting';
-import type {ChildProcess} from 'node:child_process';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as readline from 'node:readline';
 import type {AgentAccount, AgentChatEvent, AgentChatOptions, AgentModel, AgentStatus, AgentUsage, AgentUsageLimit} from '../common/agent';
 import {sendChatEvent, streamOutput, waitForExit, type AgentBackend} from './agentBackend';
-import {chatDirectory, childEnv, loadEnvironment, runCli, spawnCli, stopCli, SYSTEM_PROMPT, type Cli, type Environment} from './cliEnvironment';
+import {chatDirectory, childEnv, loadEnvironment, runCli, spawnCli, stopCli, SYSTEM_PROMPT, type Cli, type CliProcess, type Environment} from './cliEnvironment';
 import {chatMcpServer} from './mcpServer';
 
 type Data = Record<string, unknown>;
@@ -37,7 +36,7 @@ class AppServer {
   private exited = false;
 
   constructor(
-    private readonly child: ChildProcess,
+    private readonly child: CliProcess,
     onNotification: (method: string, params: Data) => void,
     onExit: (code: number | null, error: string | null) => void,
   ) {

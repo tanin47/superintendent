@@ -103,8 +103,6 @@ There are two editions with different bundle IDs:
 
 `npm run package` (used by the tests) doesn't sign, notarize, or sandbox the app.
 
-To see the MAS UI (no AI agent) without building it, run `FAKE_MAS=1 npm start`. It doesn't sandbox the app.
-
 To try the sandboxed app locally without waiting for notarization, run `SIGN=1 NOTARIZE=0 npx electron-forge package --platform=mas --arch=arm64` and open `out/Superintendent-mas-arm64/Superintendent.app`.
 
 

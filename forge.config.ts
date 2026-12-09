@@ -93,8 +93,8 @@ const config: ForgeConfig = {
   },
   rebuildConfig: {},
   hooks: {
-    // The MAS build (sandboxed, no AI agent) and the direct build (AI agent, no sandbox) are
-    // different apps, so the bundle ID and entitlements follow the target platform.
+    // The MAS build (sandboxed) and the direct build (not sandboxed) are different apps, so the bundle ID and
+    // entitlements follow the target platform.
     prePackage: async (forgeConfig, platform, arch) => {
       targetPlatform = platform;
       universal = arch === 'universal';

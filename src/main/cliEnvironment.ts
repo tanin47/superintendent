@@ -1,14 +1,28 @@
 import {app} from 'electron';
 import {reportError} from './errorReporting';
-import {execFile, spawn, type ChildProcess, type SpawnOptions} from 'node:child_process';
+import {execFile, spawn, type SpawnOptions} from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import {agentScriptReady, runScriptCli} from './agentScript';
+import type {Readable, Writable} from 'node:stream';
+import {agentScriptReady, runScriptCli, ScriptProcess} from './agentScript';
 
 export type Cli = {file: string, args: string[], viaScript?: boolean};
 
 export type Environment = {executable: Cli | null, path: string, needsPermission: boolean};
+
+export interface CliProcess {
+  readonly stdin: Writable | null
+  readonly stdout: Readable | null
+  readonly stderr: Readable | null
+  readonly pid?: number
+  readonly exitCode: number | null
+  on(event: 'exit', listener: (code: number | null) => void): unknown
+  on(event: 'error', listener: (error: Error) => void): unknown
+  once(event: 'exit', listener: (code: number | null) => void): unknown
+  once(event: 'error', listener: (error: Error) => void): unknown
+  kill(): boolean
+}
 
 export function run(file: string, args: string[], env: NodeJS.ProcessEnv = process.env): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -27,14 +41,18 @@ export function runCli(cli: Cli, args: string[], env: NodeJS.ProcessEnv): Promis
   return run(cli.file, [...cli.args, ...args], env);
 }
 
-export function spawnCli(cli: Cli, args: string[], options: SpawnOptions): ChildProcess {
-  if (cli.viaScript) throw new Error('Chatting isn\'t supported in the Mac App Store version yet.');
+export function spawnCli(cli: Cli, args: string[], options: SpawnOptions): CliProcess {
+  if (cli.viaScript) {
+    const withStdin = Array.isArray(options.stdio) && options.stdio[0] === 'pipe';
+    const cwd = typeof options.cwd === 'string' ? options.cwd : os.homedir();
+    return new ScriptProcess(cli.file, [...cli.args, ...args], cwd, scriptEnv(options.env ?? process.env), withStdin);
+  }
   return spawn(cli.file, [...cli.args, ...args], {...options, windowsHide: true});
 }
 
 // A CLI started through node, like an npm shim, runs the real program as a child of its own, and killing only node
 // would leave that program running on Windows.
-export function stopCli(child: ChildProcess): void {
+export function stopCli(child: CliProcess): void {
   if (process.platform === 'win32' && child.pid !== undefined && child.exitCode === null) {
     spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], {windowsHide: true});
   } else {

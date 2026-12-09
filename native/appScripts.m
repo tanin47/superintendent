@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #include <fcntl.h>
 #include <stdint.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 // Node-API is a stable C ABI that Electron exports, so the few functions used here are declared directly instead of
@@ -72,6 +73,26 @@ static void callExit(napi_env env, napi_value callback, void *context, void *dat
   napi_call_function(env, undefined, callback, 1, &argument, NULL);
 }
 
+typedef struct {
+  int fd;
+  dev_t device;
+  ino_t inode;
+} PipeEnd;
+
+static PipeEnd pipeEnd(int fd) {
+  struct stat info;
+  fstat(fd, &info);
+  return (PipeEnd){fd, info.st_dev, info.st_ino};
+}
+
+// NSUserUnixTask closes the script's ends of the output pipes itself, but not of the input pipe. By the time the script
+// exits, a closed end's number may belong to another file the app opened, so an end is only closed if its number still
+// refers to the same pipe.
+static void closePipeEnd(PipeEnd end) {
+  struct stat info;
+  if (fstat(end.fd, &info) == 0 && info.st_dev == end.device && info.st_ino == end.inode) close(end.fd);
+}
+
 static BOOL openPipe(int fds[2]) {
   if (pipe(fds) != 0) return NO;
   fcntl(fds[0], F_SETFD, FD_CLOEXEC);
@@ -131,12 +152,11 @@ static napi_value run(napi_env env, napi_callback_info info) {
   task.standardOutput = childOutput;
   task.standardError = childErrors;
 
-  int childInputFd = input[0], childOutputFd = output[1], childErrorsFd = errors[1];
+  PipeEnd childInputEnd = pipeEnd(input[0]), childOutputEnd = pipeEnd(output[1]), childErrorsEnd = pipeEnd(errors[1]);
   [task executeWithArguments:arguments completionHandler:^(NSError *taskError) {
-    // The script's ends of the pipes stay open here until it exits, so the app only sees EOF after that.
-    close(childInputFd);
-    close(childOutputFd);
-    close(childErrorsFd);
+    closePipeEnd(childInputEnd);
+    closePipeEnd(childOutputEnd);
+    closePipeEnd(childErrorsEnd);
     NSString *message = taskError == nil ? @"" : taskError.localizedDescription;
     napi_call_threadsafe_function(onExit, (__bridge_retained void *)message, napi_tsfn_blocking);
     napi_release_threadsafe_function(onExit, napi_tsfn_release);

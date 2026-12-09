@@ -148,14 +148,6 @@ ipcMain.on('get-preload-path', (e) => {
   e.returnValue = MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY;
 });
 
-// FAKE_MAS=1 lets `npm start` show the MAS UI without the agents.
-const fakeMas = !app.isPackaged && process.env.FAKE_MAS === '1';
-const agentsEnabled = !fakeMas;
-
-ipcMain.on('get-agents-enabled', (e) => {
-  e.returnValue = agentsEnabled;
-});
-
 const PROJECT_FILTERS = [{name: 'Superintendent project', extensions: [PROJECT_EXTENSION]}];
 
 function isProjectFile(filePath: string): boolean {
@@ -562,7 +554,7 @@ app.whenReady().then(() => {
   initializeUpdater({beforeRestart: () => {
     quitting = true;
   }});
-  if (agentsEnabled) initializeAgents({"claude-code": claudeCodeBackend, codex: codexBackend});
+  initializeAgents({"claude-code": claudeCodeBackend, codex: codexBackend});
   Menu.setApplicationMenu(buildMenu());
   openStartupWindows().catch((error) => {
     reportError('Failed to reopen the projects', error);

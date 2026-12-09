@@ -1,7 +1,7 @@
 import {app, BrowserWindow, ipcMain, type WebContents} from 'electron';
-import type {ChildProcess} from 'node:child_process';
 import type {Agent, AgentChatEvent, AgentChatOptions, AgentModel, AgentStatus, AgentUsage} from '../common/agent';
 import {installAgentScript} from './agentScript';
+import type {CliProcess} from './cliEnvironment';
 
 export interface AgentBackend {
   status(fresh: boolean): Promise<AgentStatus>
@@ -15,7 +15,7 @@ export interface AgentBackend {
   closeAll(): void
 }
 
-export function streamOutput(child: ChildProcess, sender: WebContents): void {
+export function streamOutput(child: CliProcess, sender: WebContents): void {
   const send = (chunk: Buffer): void => {
     if (!sender.isDestroyed()) sender.send('agent-setup-output', chunk.toString());
   };
@@ -23,7 +23,7 @@ export function streamOutput(child: ChildProcess, sender: WebContents): void {
   child.stderr?.on('data', send);
 }
 
-export function waitForExit(child: ChildProcess): Promise<void> {
+export function waitForExit(child: CliProcess): Promise<void> {
   return new Promise((resolve, reject) => {
     child.once('error', reject);
     child.once('exit', (code) => (code === 0 ? resolve() : reject(new Error(`It exited with code ${code}.`))));

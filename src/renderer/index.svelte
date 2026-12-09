@@ -19,7 +19,6 @@
 </script>
 
 <script lang="ts">
-  import AgentUnavailablePanel from './AgentUnavailablePanel.svelte';
   import ClaudePanel from './ClaudePanel.svelte';
   import LeftPanel from './LeftPanel.svelte';
   import Tabs from './Tabs.svelte';
@@ -51,8 +50,7 @@
   restorePreferences().catch((error) => reportError('Failed to load the preferences', error));
   restoreHistory().catch((error) => reportError('Failed to load the query history', error));
   refreshMcpStatus().catch((error) => reportError('Failed to load the MCP server settings', error));
-  const agentsEnabled = window.electron.agentsEnabled;
-  if (agentsEnabled) refreshAgentStatus(claude.agent).catch((error) => reportError('Failed to check Claude Code', error));
+  refreshAgentStatus(claude.agent).catch((error) => reportError('Failed to check Claude Code', error));
   document.documentElement.classList.toggle('platform-mac', window.electron.platform === 'darwin');
   $effect(() => window.electron.onFullScreenChange((fullScreen) => document.documentElement.classList.toggle('fullscreen', fullScreen)));
   $effect(() => listenForMcpCalls());
@@ -195,11 +193,7 @@
       onmousedown={(event) => startResize(event, 'right')}
     ></div>
     <aside class="shrink-0" style:width="{rightWidth}px">
-      {#if agentsEnabled}
-        <ClaudePanel />
-      {:else}
-        <AgentUnavailablePanel />
-      {/if}
+      <ClaudePanel />
     </aside>
   {/if}
 </div>
