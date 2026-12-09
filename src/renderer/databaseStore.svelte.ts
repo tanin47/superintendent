@@ -1,6 +1,6 @@
 import { isClickhouseConnection, isMysqlConnection, isSnowflakeConnection, isSqliteConnection, isSqlServerConnection } from '../common/types';
 import { reportError } from './errorReporting';
-import type { ClickhouseConnectionConfig, MysqlConnectionConfig, ColumnType, CopySelection, DatabaseConnection, DatabaseEngine, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, DatabaseSource, SavedDatabase, PostgresSslMode, SnowflakeAuth, SnowflakeConnectionConfig, SqlServerConnectionConfig, TableRef, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort } from '../common/types';
+import type { ClickhouseConnectionConfig, MysqlConnectionConfig, ColumnStats, ColumnType, CopySelection, DatabaseConnection, DatabaseEngine, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, DatabaseSource, SavedDatabase, PostgresSslMode, SnowflakeAuth, SnowflakeConnectionConfig, SqlServerConnectionConfig, TableRef, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort, StatsColumn } from '../common/types';
 import { getRandomName } from '../database/randomName';
 import { queries } from './queryStore.svelte';
 import { csvTables, saveCsvTable } from './tableStore.svelte';
@@ -812,6 +812,17 @@ export function exportCsv(
   return runJob(onprogress, signal, (jobId) =>
     window.electron.exportCsv(jobId, source, $state.snapshot(result.filters), $state.snapshot(result.sorts), path, delimiter),
   );
+}
+
+export function aggregateColumns(
+  database: string | null,
+  result: QueryResult,
+  filters: Filter[],
+  columns: StatsColumn[],
+  signal: AbortSignal,
+): Promise<ColumnStats[]> {
+  const source = toCsvExportSource(database, result);
+  return runJob(() => undefined, signal, (jobId) => window.electron.aggregateColumns(jobId, source, filters, columns));
 }
 
 export function copyCells(

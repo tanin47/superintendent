@@ -2,7 +2,8 @@ import {Client, types, type ClientConfig, type FieldDef, Query} from 'pg'
 import {reportError} from './errorReporting'
 import Cursor from 'pg-cursor'
 import {buildInsertValues} from '../common/insert'
-import type {ColumnType, DatabaseQueryResult, DatabaseTableInfo, Filter, FilterOp, InsertValues, PostgresConnectionConfig, DatabaseSource, TableRef, QueryColumn, QueryRow, QueryRowId, Sort} from '../common/types'
+import {toColumnStats} from '../common/columnStats'
+import type {ColumnStats, ColumnType, DatabaseQueryResult, DatabaseTableInfo, Filter, FilterOp, InsertValues, PostgresConnectionConfig, DatabaseSource, TableRef, QueryColumn, QueryRow, QueryRowId, Sort, StatsColumn} from '../common/types'
 
 const MAX_ROW_INITIAL_LOAD = 1000
 const MAX_ROW_LOAD_MORE = 10000
@@ -254,16 +255,16 @@ function buildStatement(sql: string, filters: Filter[], sorts: Sort[], page: Pag
   return {text: `SELECT * FROM (\n${statement}\n) AS q${where}${orderBy}${limit}`, values}
 }
 
-function buildCountStatement(sql: string, filters: Filter[]): Statement {
+function buildCountStatement(sql: string, filters: Filter[], select = 'count(*)'): Statement {
   const values: (string | number)[] = []
   const where = buildWhereClause(filters, 'q', values)
-  return {text: `SELECT count(*) FROM (\n${stripTrailingSemicolon(sql)}\n) AS q${where}`, values}
+  return {text: `SELECT ${select} FROM (\n${stripTrailingSemicolon(sql)}\n) AS q${where}`, values}
 }
 
-function buildTableCountStatement(table: TableRef, filters: Filter[]): Statement {
+function buildTableCountStatement(table: TableRef, filters: Filter[], select = 'count(*)'): Statement {
   const values: (string | number)[] = []
   const where = buildWhereClause(filters, 't', values)
-  return {text: `SELECT count(*) FROM ${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)} AS t${where}`, values}
+  return {text: `SELECT ${select} FROM ${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)} AS t${where}`, values}
 }
 
 // Postgres returns rows in no particular order without ORDER BY, so table views end the order with the key columns to keep
@@ -553,5 +554,25 @@ export async function streamRows({connection, source, filters, sorts, page = nul
     }
     await cursor.close()
     await client.query('COMMIT')
+  }, signal)
+}
+
+export async function aggregateColumns({connection, source, filters, columns, signal}: {
+  connection: PostgresConnectionConfig
+  source: DatabaseSource
+  filters: Filter[]
+  columns: StatsColumn[]
+  signal: AbortSignal
+}): Promise<ColumnStats[]> {
+  const select = columns
+    .map(({name}) => ['SUM', 'MIN', 'MAX'].map((fn) => `${fn}(${quoteIdentifier(name)})::text`).join(', '))
+    .join(', ')
+  return withClient(connection, async (client) => {
+    await client.query('BEGIN READ ONLY')
+    const statement = source.kind === 'table'
+      ? buildTableCountStatement(source.table, filters, select)
+      : buildCountStatement(source.sql, filters, select)
+    const result = await client.query({text: statement.text, values: statement.values, rowMode: 'array'})
+    return toColumnStats(result.rows[0], columns)
   }, signal)
 }

@@ -1,6 +1,7 @@
 import * as crypto from 'node:crypto'
 import {reportError} from './errorReporting'
-import type {ColumnType, DatabaseQueryResult, DatabaseSource, DatabaseTableInfo, Filter, FilterOp, QueryColumn, QueryRow, Sort, SnowflakeConnectionConfig, TableRef} from '../common/types'
+import {toColumnStats} from '../common/columnStats'
+import type {ColumnStats, ColumnType, DatabaseQueryResult, DatabaseSource, DatabaseTableInfo, Filter, FilterOp, QueryColumn, QueryRow, Sort, SnowflakeConnectionConfig, StatsColumn, TableRef} from '../common/types'
 import type {StreamColumn} from './postgres'
 
 const MAX_ROW_INITIAL_LOAD = 1000
@@ -371,10 +372,10 @@ function buildStatement(sql: string, filters: Filter[], sorts: Sort[], page: Pag
   return {text: `SELECT * FROM (\n${stripTrailingSemicolon(sql)}\n) AS q${where}${buildOrderByClause(sorts, 'q')}${buildLimitClause(page)}`, bindings}
 }
 
-function buildCountStatement(sql: string, filters: Filter[]): Statement {
+function buildCountStatement(sql: string, filters: Filter[], select = 'COUNT(*)'): Statement {
   const bindings: string[] = []
   const where = buildWhereClause(filters, 'q', bindings)
-  return {text: `SELECT COUNT(*) FROM (\n${stripTrailingSemicolon(sql)}\n) AS q${where}`, bindings}
+  return {text: `SELECT ${select} FROM (\n${stripTrailingSemicolon(sql)}\n) AS q${where}`, bindings}
 }
 
 function buildTableStatement(table: TableRef, filters: Filter[], sorts: Sort[], page: Page | null = null): Statement {
@@ -383,9 +384,9 @@ function buildTableStatement(table: TableRef, filters: Filter[], sorts: Sort[], 
   return {text: `SELECT * FROM ${tableName(table)} AS t${where}${buildOrderByClause(sorts, 't')}${buildLimitClause(page)}`, bindings}
 }
 
-function buildTableCountStatement(table: TableRef, filters: Filter[]): Statement {
+function buildTableCountStatement(table: TableRef, filters: Filter[], select = 'COUNT(*)'): Statement {
   const bindings: string[] = []
-  return {text: `SELECT COUNT(*) FROM ${tableName(table)} AS t${buildWhereClause(filters, 't', bindings)}`, bindings}
+  return {text: `SELECT ${select} FROM ${tableName(table)} AS t${buildWhereClause(filters, 't', bindings)}`, bindings}
 }
 
 async function countRows(connection: SnowflakeConnectionConfig, statement: Statement): Promise<number | null> {
@@ -534,4 +535,21 @@ export async function streamRows({connection, source, filters, sorts, page = nul
       if (signal.aborted) throw new Error('Canceled')
     }
   }
+}
+
+export async function aggregateColumns({connection, source, filters, columns, signal}: {
+  connection: SnowflakeConnectionConfig
+  source: DatabaseSource
+  filters: Filter[]
+  columns: StatsColumn[]
+  signal: AbortSignal
+}): Promise<ColumnStats[]> {
+  const select = columns
+    .map(({name}) => ['SUM', 'MIN', 'MAX'].map((fn) => `${fn}(${quoteIdentifier(name)})`).join(', '))
+    .join(', ')
+  const statement = source.kind === 'table'
+    ? buildTableCountStatement(source.table, filters, select)
+    : buildCountStatement(source.sql, filters, select)
+  const result = await submit(connection, statement, signal)
+  return toColumnStats(result.data[0], columns)
 }

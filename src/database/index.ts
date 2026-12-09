@@ -9,7 +9,8 @@ import * as fs from "node:fs";
 import {Parser} from "csv-parse";
 import {checkAgentQuery} from "./agentQuery";
 import {getRandomName} from "./randomName";
-import {ClipboardContent, ColumnType, CopySelection, CsvExportResult, CsvExportSource, Filter, FilterOp, InsertValues, DatabaseConnection, DatabaseSource, QueryColumn, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, PROJECT_FILE_VERSION, ProjectManifest} from "../common/types";
+import {toColumnStats} from "../common/columnStats";
+import {ClipboardContent, ColumnStats, ColumnType, CopySelection, CsvExportResult, CsvExportSource, Filter, FilterOp, InsertValues, DatabaseConnection, DatabaseSource, QueryColumn, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, StatsColumn, PROJECT_FILE_VERSION, ProjectManifest} from "../common/types";
 import * as path from "node:path";
 import * as os from "node:os";
 import * as remote from "./remote";
@@ -97,6 +98,9 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
       break
     case 'copyCells':
       await reply(data, () => copyCells(data.id, data.params))
+      break
+    case 'aggregateColumns':
+      await reply(data, () => aggregateColumns(data.params))
       break
     case 'saveProject':
       await reply(data, () => saveProject(data.params))
@@ -997,6 +1001,43 @@ async function copyCells(requestId: number, {jobId, source, filters, sorts, sele
     throw controller.signal.aborted ? new Error('Canceled') : error
   } finally {
     jobs.delete(jobId)
+  }
+}
+
+async function aggregateColumns({jobId, source, filters, columns}: {
+  jobId: string
+  source: CsvExportSource
+  filters: Filter[]
+  columns: StatsColumn[]
+}): Promise<ColumnStats[]> {
+  const controller = new AbortController()
+  jobs.set(jobId, controller)
+  try {
+    if (source.kind === 'database') {
+      return await remote.aggregateColumns({connection: source.connection, source: source.source, filters, columns, signal: controller.signal})
+    }
+    return await aggregateWorkspaceColumns(source.table, filters, columns, controller.signal)
+  } catch (error) {
+    throw controller.signal.aborted ? new Error('Canceled') : error
+  } finally {
+    jobs.delete(jobId)
+  }
+}
+
+async function aggregateWorkspaceColumns(table: string, filters: Filter[], columns: StatsColumn[], signal: AbortSignal): Promise<ColumnStats[]> {
+  const aggregateConnection = await instance!.connect()
+  const interrupt = (): void => aggregateConnection.interrupt()
+  signal.addEventListener('abort', interrupt)
+  try {
+    const select = columns
+      .map(({name}) => ['sum', 'min', 'max'].map((fn) => `${fn}(${quoteIdentifier(name)})::VARCHAR`).join(', '))
+      .join(', ')
+    const filtered = buildFilteredSql(table, filters)
+    const reader = await aggregateConnection.runAndReadAll(`SELECT ${select} FROM (${filtered.sql})`, filtered.values)
+    return toColumnStats(reader.getRows()[0], columns)
+  } finally {
+    signal.removeEventListener('abort', interrupt)
+    aggregateConnection.closeSync()
   }
 }
 

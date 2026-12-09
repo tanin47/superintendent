@@ -1,6 +1,6 @@
 import { $, browser, expect } from '@wdio/globals'
 import { Key } from 'webdriverio'
-import { applyFilter, clickCell, clickSort, copySelection, expectTable, importCsv, readClipboard, restartApp, restartFresh, resultTab, runQuery } from '../pageobjects/workspace.ts'
+import { applyFilter, clickCell, clickSort, copySelection, expectTable, importCsv, readClipboard, readClipboardText, restartApp, restartFresh, resultTab, runQuery } from '../pageobjects/workspace.ts'
 import { addPostgres, chooseQuerySource, openDatabaseTable, withPostgres } from '../pageobjects/postgres.ts'
 
 const MOD = process.platform === 'darwin' ? Key.Command : Key.Ctrl
@@ -115,6 +115,26 @@ describe('Copy', () => {
             await selectAll()
             await copySelection('Copied all 2 rows')
             expect((await readClipboard()).text).toBe('firstname,email,email_length\nJoy,another@yopmail.com,19\nHar,"Har""quote""someone@yopmail.com",29')
+        })
+
+        it('copies the sum, min and max of the selected cells', async () => {
+            await runQuery('SELECT range AS n FROM range(5000)')
+            await expect(resultTab()).toHaveText(expect.stringContaining('1,000 loaded'))
+            await resultTab().$('[data-testid="result-column"]').click()
+            await expect(resultTab().$('[data-testid="selection-sum"]')).toHaveText('12497500')
+            for (const [label, value] of [['sum', '12497500'], ['min', '0'], ['max', '4999']]) {
+                await resultTab().$(`[data-testid="selection-${label}-copy"]`).click()
+                await expect(resultTab()).toHaveText(expect.stringContaining(`Copied the ${label}`))
+                await browser.waitUntil(async () => (await readClipboardText()) === value)
+            }
+        })
+
+        it('copies the total row count', async () => {
+            await runQuery('SELECT range AS n FROM range(5000)')
+            await expect(resultTab()).toHaveText(expect.stringContaining('1,000 loaded'))
+            await resultTab().$('[data-testid="result-row-count"]').click()
+            await expect(resultTab()).toHaveText(expect.stringContaining('Copied the row count'))
+            await browser.waitUntil(async () => (await readClipboardText()) === '5000')
         })
     })
 

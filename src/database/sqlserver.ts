@@ -1,7 +1,8 @@
 import sql from 'mssql'
 import {reportError} from './errorReporting'
 import {buildInsertValues} from '../common/insert'
-import type {ColumnType, DatabaseQueryResult, DatabaseSource, DatabaseTableInfo, Filter, FilterOp, InsertValues, QueryColumn, QueryRow, QueryRowId, Sort, SqlServerConnectionConfig, TableRef} from '../common/types'
+import {toColumnStats} from '../common/columnStats'
+import type {ColumnStats, ColumnType, DatabaseQueryResult, DatabaseSource, DatabaseTableInfo, Filter, FilterOp, InsertValues, QueryColumn, QueryRow, QueryRowId, Sort, SqlServerConnectionConfig, StatsColumn, TableRef} from '../common/types'
 import type {StreamColumn} from './postgres'
 
 const MAX_ROW_INITIAL_LOAD = 1000
@@ -238,10 +239,10 @@ function buildStatement(text: string, filters: Filter[], sorts: Sort[], ordered:
   return {text: `SELECT * FROM ${subquery(text, ordered)}${where}${buildOrderByClause(sorts, 'q')}`, values}
 }
 
-function buildCountStatement(text: string, filters: Filter[], ordered: boolean): Statement {
+function buildCountStatement(text: string, filters: Filter[], ordered: boolean, select = 'count_big(*)'): Statement {
   const values: Value[] = []
   const where = buildWhereClause(filters, 'q', values)
-  return {text: `SELECT count_big(*) FROM ${subquery(text, ordered)}${where}`, values}
+  return {text: `SELECT ${select} FROM ${subquery(text, ordered)}${where}`, values}
 }
 
 async function withOrderedRetry<T>(run: (ordered: boolean) => Promise<T>): Promise<T> {
@@ -330,10 +331,10 @@ function buildTableStatement(table: TableRef, keyColumns: string[], columnInfo: 
   return {text: `SELECT t.*${keys} FROM ${tableName(table)} AS t${where}${orderBy}${limit}`, values}
 }
 
-function buildTableCountStatement(table: TableRef, filters: Filter[]): Statement {
+function buildTableCountStatement(table: TableRef, filters: Filter[], select = 'count_big(*)'): Statement {
   const values: Value[] = []
   const where = buildWhereClause(filters, 't', values)
-  return {text: `SELECT count_big(*) FROM ${tableName(table)} AS t${where}`, values}
+  return {text: `SELECT ${select} FROM ${tableName(table)} AS t${where}`, values}
 }
 
 async function countRows(parent: Parent, statement: Statement): Promise<number | null> {
@@ -683,4 +684,30 @@ export async function streamRows({connection, source, filters, sorts, page = nul
     }
     if (signal.aborted) throw new Error('Canceled')
   }, false), signal)
+}
+
+// SUM keeps the column's type, so integer columns are summed as DECIMAL(38, 0) to keep a large sum from overflowing.
+function sqlServerAggregates({name, tpe}: StatsColumn): string {
+  const column = quoteIdentifier(name)
+  const sum = tpe === 'bigint' ? `CAST(SUM(CAST(${column} AS DECIMAL(38, 0))) AS VARCHAR(50))` : `SUM(${column})`
+  return `${sum}, MIN(${column}), MAX(${column})`
+}
+
+export async function aggregateColumns({connection, source, filters, columns, signal}: {
+  connection: SqlServerConnectionConfig
+  source: DatabaseSource
+  filters: Filter[]
+  columns: StatsColumn[]
+  signal: AbortSignal
+}): Promise<ColumnStats[]> {
+  const select = columns.map(sqlServerAggregates).join(', ')
+  const run = async (parent: Parent, statement: Statement): Promise<ColumnStats[]> => {
+    const req = request(parent, statement.values)
+    req.arrayRowMode = true
+    const result = await req.query(statement.text)
+    return toColumnStats((result.recordset as unknown as unknown[][])[0], columns)
+  }
+  return withPool(connection, (pool) => inTransaction(pool, (transaction) => source.kind === 'table'
+    ? run(transaction, buildTableCountStatement(source.table, filters, select))
+    : withOrderedRetry((ordered) => run(transaction, buildCountStatement(source.sql, filters, ordered, select))), false), signal)
 }

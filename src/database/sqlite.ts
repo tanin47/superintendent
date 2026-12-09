@@ -1,7 +1,7 @@
 import {Worker} from 'node:worker_threads'
 import * as path from 'node:path'
 import {reportError} from './errorReporting'
-import type {DatabaseQueryResult, DatabaseSource, DatabaseTableInfo, Filter, InsertValues, QueryRow, QueryRowId, Sort, SqliteConnectionConfig, TableRef} from '../common/types'
+import type {ColumnStats, DatabaseQueryResult, DatabaseSource, DatabaseTableInfo, Filter, InsertValues, QueryRow, QueryRowId, Sort, SqliteConnectionConfig, StatsColumn, TableRef} from '../common/types'
 import type {StreamColumn} from './postgres'
 import type {SqliteOperation} from './sqliteWorker'
 
@@ -80,6 +80,10 @@ export function insertRow(params: {connection: SqliteConnectionConfig, table: Ta
 
 export function deleteRow(params: {connection: SqliteConnectionConfig, table: TableRef, rowId: QueryRowId}): Promise<null> {
   return call('deleteRow', params)
+}
+
+export function aggregateColumns({signal, ...params}: {connection: SqliteConnectionConfig, source: DatabaseSource, filters: Filter[], columns: StatsColumn[], signal: AbortSignal}): Promise<ColumnStats[]> {
+  return call('aggregateColumns', params, signal)
 }
 
 export async function streamRows({connection, source, filters, sorts, page = null, signal, onColumns, onRows}: {

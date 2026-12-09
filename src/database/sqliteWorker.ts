@@ -2,7 +2,8 @@ import {parentPort} from 'node:worker_threads'
 import * as fs from 'node:fs'
 import {DatabaseSync, type StatementSync} from 'node:sqlite'
 import {buildInsertValues} from '../common/insert'
-import type {ColumnType, DatabaseQueryResult, DatabaseSource, DatabaseTableInfo, Filter, FilterOp, InsertValues, QueryColumn, QueryRow, QueryRowId, Sort, SqliteConnectionConfig, TableRef} from '../common/types'
+import {toColumnStats} from '../common/columnStats'
+import type {ColumnStats, ColumnType, DatabaseQueryResult, DatabaseSource, DatabaseTableInfo, Filter, FilterOp, InsertValues, QueryColumn, QueryRow, QueryRowId, Sort, SqliteConnectionConfig, StatsColumn, TableRef} from '../common/types'
 
 type Value = null | bigint | number | string | Uint8Array
 type Row = Value[]
@@ -185,11 +186,11 @@ function buildStatement(db: DatabaseSync, sql: string, filters: Filter[], sorts:
   return {text: `SELECT * FROM (\n${statement}\n) AS q${where}${orderBy}${limit}`, values}
 }
 
-function buildCountStatement(db: DatabaseSync, sql: string, filters: Filter[]): Statement {
+function buildCountStatement(db: DatabaseSync, sql: string, filters: Filter[], select = 'count(*)'): Statement {
   const statement = stripTrailingSemicolon(sql)
   const values: Value[] = []
   const where = buildWhereClause(filters, 'q', filters.length > 0 ? declaredTypesOf(db, statement) : new Map(), values)
-  return {text: `SELECT count(*) FROM (\n${statement}\n) AS q${where}`, values}
+  return {text: `SELECT ${select} FROM (\n${statement}\n) AS q${where}`, values}
 }
 
 type TableColumn = {name: string, declared: string | null, notNull: boolean, defaultValue: string | null, primaryKey: number, hidden: number}
@@ -343,6 +344,12 @@ function buildTableStatement(table: TableRef, columns: TableColumn[], keyColumns
   return {text: `SELECT t.*${keys} FROM ${target(table)} AS t${where}${orderBy}${limit}`, values}
 }
 
+function buildTableCountStatement(table: TableRef, columns: TableColumn[], filters: Filter[], select = 'count(*)'): Statement {
+  const values: Value[] = []
+  const where = buildWhereClause(filters, 't', new Map(columns.map((column) => [column.name, column.declared])), values)
+  return {text: `SELECT ${select} FROM ${target(table)} AS t${where}`, values}
+}
+
 function viewTable({connection, table, filters = [], sorts = [], offset = 0}: {
   connection: SqliteConnectionConfig
   table: TableRef
@@ -354,16 +361,10 @@ function viewTable({connection, table, filters = [], sorts = [], offset = 0}: {
   return withDatabase(connection, true, (db) => {
     const columns = tableColumns(db, table)
     const keyColumns = findKeyColumns(db, table, columns)
-    const countStatement = (): Statement | null => {
-      if (page.offset !== 0) return null
-      const values: Value[] = []
-      const where = buildWhereClause(filters, 't', new Map(columns.map((column) => [column.name, column.declared])), values)
-      return {text: `SELECT count(*) FROM ${target(table)} AS t${where}`, values}
-    }
     return readPage(
       db,
       buildTableStatement(table, columns, keyColumns ?? [], filters, sorts, page),
-      countStatement,
+      () => page.offset === 0 ? buildTableCountStatement(table, columns, filters) : null,
       keyColumns,
       maxRows,
       page.offset,
@@ -521,6 +522,27 @@ function streamRows(
   })
 }
 
+// SUM fails when an integer sum overflows 64 bits, so it's retried with TOTAL, which sums as floating point.
+function aggregateColumns({connection, source, filters, columns}: {connection: SqliteConnectionConfig, source: DatabaseSource, filters: Filter[], columns: StatsColumn[]}): ColumnStats[] {
+  return withDatabase(connection, true, (db) => {
+    const aggregate = (sum: string): ColumnStats[] => {
+      const select = columns
+        .map(({name}) => [sum, 'MIN', 'MAX'].map((fn) => `${fn}(${quoteIdentifier(name)})`).join(', '))
+        .join(', ')
+      const statement = source.kind === 'table'
+        ? buildTableCountStatement(source.table, tableColumns(db, source.table), filters, select)
+        : buildCountStatement(db, source.sql, filters, select)
+      return toColumnStats(all(db, statement.text, statement.values)[0], columns)
+    }
+    try {
+      return aggregate('SUM')
+    } catch (error) {
+      if (!(error instanceof Error && /integer overflow/i.test(error.message))) throw error
+      return aggregate('TOTAL')
+    }
+  })
+}
+
 function describeError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error)
   if (/readonly database|unable to open database file/i.test(message)) {
@@ -529,7 +551,7 @@ function describeError(error: unknown): string {
   return message
 }
 
-const handlers = {loadTables, runQuery, viewTable, updateCell, insertRow, deleteRow}
+const handlers = {loadTables, runQuery, viewTable, updateCell, insertRow, deleteRow, aggregateColumns}
 
 export type SqliteOperation = keyof typeof handlers | 'streamRows'
 

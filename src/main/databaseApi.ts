@@ -4,7 +4,7 @@ import type {CsvImportOptions} from '../common/csv';
 import {redactSecrets} from '../common/redact';
 import {engineOf, type ErrorDetails} from '../common/errorDetails';
 import {track} from './tracking';
-import type {ClipboardContent, CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, ProjectManifest} from "../common/types";
+import type {ClipboardContent, ColumnStats, CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, StatsColumn, ProjectManifest} from "../common/types";
 
 type Pending = { method: string; source: string; resolve: (value: any) => void; reject: (reason: Error) => void; onProgress?: (done: number) => void }
 
@@ -161,6 +161,10 @@ export class DatabaseApi {
     onProgress: (done: number) => void,
   ): Promise<ClipboardContent> {
     return await this.makeRequest('copyCells', {jobId, source, filters, sorts, selection}, null, onProgress)
+  }
+
+  async aggregateColumns(jobId: string, source: CsvExportSource, filters: Filter[], columns: StatsColumn[]): Promise<ColumnStats[]> {
+    return await this.makeRequest('aggregateColumns', {jobId, source, filters, columns})
   }
 
   async saveProject(path: string, manifest: ProjectManifest): Promise<void> {
