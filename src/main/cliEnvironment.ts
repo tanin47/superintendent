@@ -2,11 +2,13 @@ import {app} from 'electron';
 import {reportError} from './errorReporting';
 import {execFile, spawn, type ChildProcess, type SpawnOptions} from 'node:child_process';
 import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
 import * as path from 'node:path';
+import {agentScriptReady, runScriptCli} from './agentScript';
 
-export type Cli = {file: string, args: string[]};
+export type Cli = {file: string, args: string[], viaScript?: boolean};
 
-export type Environment = {executable: Cli | null, path: string};
+export type Environment = {executable: Cli | null, path: string, needsPermission: boolean};
 
 export function run(file: string, args: string[], env: NodeJS.ProcessEnv = process.env): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -14,11 +16,19 @@ export function run(file: string, args: string[], env: NodeJS.ProcessEnv = proce
   });
 }
 
+// The script starts with launchd's environment, so it only gets the variables the app set on top of its own.
+function scriptEnv(env: NodeJS.ProcessEnv): Record<string, string> {
+  const changed = Object.entries(env).filter(([key, value]) => key !== 'PATH' && value !== undefined && value !== process.env[key]);
+  return Object.fromEntries([...(process.env.SHELL ? [['SHELL', process.env.SHELL]] : []), ...changed]) as Record<string, string>;
+}
+
 export function runCli(cli: Cli, args: string[], env: NodeJS.ProcessEnv): Promise<string> {
+  if (cli.viaScript) return runScriptCli(cli.file, [...cli.args, ...args], os.homedir(), scriptEnv(env));
   return run(cli.file, [...cli.args, ...args], env);
 }
 
 export function spawnCli(cli: Cli, args: string[], options: SpawnOptions): ChildProcess {
+  if (cli.viaScript) throw new Error('Chatting isn\'t supported in the Mac App Store version yet.');
   return spawn(cli.file, [...cli.args, ...args], {...options, windowsHide: true});
 }
 
@@ -91,6 +101,10 @@ async function windowsCli(executable: string, searchPath: string): Promise<Cli |
 }
 
 export async function loadEnvironment(options: {e2eSwitch: string, names: string[], extraFolders: string[], fresh: boolean}): Promise<Environment> {
+  if (process.mas) {
+    const ready = await agentScriptReady();
+    return {executable: ready ? {file: options.names[0], args: [], viaScript: true} : null, path: '', needsPermission: !ready};
+  }
   const searchPath = await loginShellPath(options.fresh);
   const e2ePath = app.commandLine.getSwitchValue(options.e2eSwitch);
   const found = e2ePath
@@ -98,7 +112,7 @@ export async function loadEnvironment(options: {e2eSwitch: string, names: string
     : await findExecutable(searchPath, process.platform === 'win32' ? options.names.flatMap((name) => [`${name}.exe`, `${name}.cmd`]) : options.names, options.extraFolders);
   const executable = found === null ? null : process.platform === 'win32' ? await windowsCli(found, searchPath) : {file: found, args: []};
   const folders = [found ? path.dirname(found) : null, ...searchPath.split(path.delimiter)].filter((folder) => folder);
-  return {executable, path: [...new Set(folders)].join(path.delimiter)};
+  return {executable, path: [...new Set(folders)].join(path.delimiter), needsPermission: false};
 }
 
 export function childEnv(env: Environment): NodeJS.ProcessEnv {

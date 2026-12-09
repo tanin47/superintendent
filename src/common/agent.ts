@@ -1,7 +1,7 @@
 export type Agent = 'claude-code' | 'codex'
 
 export interface AgentStatus {
-  supported: boolean
+  needsPermission: boolean
   installed: boolean
   version: string | null
   loggedIn: boolean

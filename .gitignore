@@ -6,3 +6,4 @@
 /.wdio
 /test/data
 /.env
+/native/build

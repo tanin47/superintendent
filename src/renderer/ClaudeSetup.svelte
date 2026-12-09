@@ -7,7 +7,7 @@
   let { agent }: { agent: Agent } = $props();
 
   let outputBox = $state<HTMLPreElement>();
-  let busy = $state<'checking' | 'logging-in' | null>(null);
+  let busy = $state<'checking' | 'logging-in' | 'allowing' | null>(null);
   let output = $state('');
   let errorMessage = $state<string | null>(null);
   let stopListening: (() => void) | null = null;
@@ -30,7 +30,7 @@
     return (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
   }
 
-  async function step(kind: 'checking' | 'logging-in', action: () => Promise<unknown>): Promise<void> {
+  async function step(kind: 'checking' | 'logging-in' | 'allowing', action: () => Promise<unknown>): Promise<void> {
     busy = kind;
     errorMessage = null;
     try {
@@ -52,6 +52,12 @@
     });
   }
 
+  function allow(): Promise<void> {
+    return step('allowing', async () => {
+      if (await window.electron.installAgentScript()) await refreshAgentStatus(agent, true);
+    });
+  }
+
   function checkAgain(): Promise<void> {
     agents[agent].loginError = null;
     return step('checking', () => refreshAgentStatus(agent, true));
@@ -66,9 +72,10 @@
   {:else if status === null}
     <span class="loading loading-spinner loading-sm opacity-60"></span>
     <p class="opacity-60">Looking for {name}…</p>
-  {:else if !status.supported}
-    <i class="ph ph-prohibit text-3xl opacity-60"></i>
-    <p class="opacity-70">{name} isn't available in this version of Superintendent.</p>
+  {:else if status.needsPermission}
+    <i class="ph ph-lock-key text-3xl opacity-60"></i>
+    <p class="font-medium">Allow Superintendent to run {name}</p>
+    <p class="text-xs opacity-60">The Mac App Store version runs {name} through a small script. Click Allow access, then click Allow in the folder that opens so Superintendent can add the script there.</p>
   {:else if !status.installed}
     <i class="ph ph-download-simple text-3xl opacity-60"></i>
     <p class="font-medium">{name} isn't installed</p>
@@ -90,20 +97,24 @@
     <p class="text-xs text-error select-text" data-testid="claude-setup-error">{errorMessage}</p>
   {/if}
 
-  {#if status === null || status.supported || loadError !== null}
-    <div class="flex flex-wrap justify-center gap-2">
-      {#if status?.supported && status.installed && !status.loggedIn}
-        <button type="button" class="btn btn-sm" onclick={logIn} disabled={busy !== null}>
-          {#if busy === 'logging-in'}<span class="loading loading-spinner loading-xs"></span>{/if}
-          Log in
-        </button>
-      {/if}
-      {#if status !== null || loadError !== null}
-        <button type="button" class="btn btn-sm btn-ghost" onclick={checkAgain} disabled={busy !== null}>
-          {#if busy === 'checking'}<span class="loading loading-spinner loading-xs"></span>{/if}
-          Check again
-        </button>
-      {/if}
-    </div>
-  {/if}
+  <div class="flex flex-wrap justify-center gap-2">
+    {#if status?.needsPermission}
+      <button type="button" class="btn btn-sm" onclick={allow} disabled={busy !== null}>
+        {#if busy === 'allowing'}<span class="loading loading-spinner loading-xs"></span>{/if}
+        Allow access
+      </button>
+    {/if}
+    {#if status !== null && !status.needsPermission && status.installed && !status.loggedIn}
+      <button type="button" class="btn btn-sm" onclick={logIn} disabled={busy !== null}>
+        {#if busy === 'logging-in'}<span class="loading loading-spinner loading-xs"></span>{/if}
+        Log in
+      </button>
+    {/if}
+    {#if status !== null || loadError !== null}
+      <button type="button" class="btn btn-sm btn-ghost" onclick={checkAgain} disabled={busy !== null}>
+        {#if busy === 'checking'}<span class="loading loading-spinner loading-xs"></span>{/if}
+        Check again
+      </button>
+    {/if}
+  </div>
 </div>
