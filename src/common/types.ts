@@ -191,6 +191,17 @@ export interface CopySelection {
   includeRowNumbers: boolean
 }
 
+export interface StatsColumn {
+  name: string
+  tpe: ColumnType
+}
+
+export interface ColumnStats {
+  sum: string | null
+  min: string | null
+  max: string | null
+}
+
 export interface ClipboardContent {
   text: string
   html: string

@@ -16,7 +16,7 @@ import {checkForUpdatesFromMenu, initializeUpdater, updateRemindersSupported, up
 import {addWindow, allWindows, bringToFront, lastFocusedWindow, removeWindow, windowFor, type AppWindow} from "./windows";
 import type {CsvImportOptions} from "../common/csv";
 import type {MenuCommand} from "../preload";
-import type {CopySelection, CsvExportSource, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResultType, QueryRowId, Preferences, ProjectManifest, HistoryChange, SavedDatabase, Sort, SqliteConnectionConfig} from "../common/types";
+import type {CopySelection, CsvExportSource, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResultType, QueryRowId, Preferences, ProjectManifest, HistoryChange, SavedDatabase, Sort, SqliteConnectionConfig, StatsColumn} from "../common/types";
 import {PROJECT_EXTENSION} from "../common/types";
 
 initializeErrorReporting();
@@ -479,6 +479,8 @@ app.whenReady().then(() => {
     });
     await clipboard.write([new ClipboardItem({'text/plain': content.text, 'text/html': content.html})]);
   });
+  ipcMain.handle('aggregate-columns', (event, jobId: string, source: CsvExportSource, filters: Filter[], columns: StatsColumn[]) =>
+    databaseApiFor(event).aggregateColumns(jobId, source, filters, columns));
   ipcMain.handle('choose-project-save-path', async (event, name: string) => {
     // End-to-end tests can't drive the native file dialogs, so they pass the project file to use instead.
     const e2eProjectFile = app.commandLine.getSwitchValue('e2e-project-file');

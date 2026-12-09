@@ -12,6 +12,7 @@ import InsertRowDialog from "../InsertRowDialog.svelte";
 import TransferDialog from "../TransferDialog.svelte";
 import CopyDialog from "../CopyDialog.svelte";
 import SourceChip from "../SourceChip.svelte";
+import SelectionStats from "../SelectionStats.svelte";
 import {deleteStoreRow, ENGINES, findDatabase, insertStoreRow, isDatabaseTable, isMockResult, loadMoreStoreResult, requeryStoreResult, updateStoreCell} from "../databaseStore.svelte";
 import {markDirty} from "../projectStore.svelte";
 import {sourceOf, track} from "../tracking";
@@ -371,6 +372,11 @@ function showCopyMessage(message: string) {
   }, COPY_MESSAGE_DURATION_MS)
 }
 
+async function copyRowCount() {
+  await navigator.clipboard.writeText(String(result.count))
+  showCopyMessage('Copied the row count')
+}
+
 function isEditing(): boolean {
   const active = document.activeElement
   return active instanceof HTMLElement && (active.isContentEditable || active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')
@@ -613,21 +619,26 @@ function handleResize(event: MouseEvent) {
 <div class="pointer-events-none invisible absolute font-mono text-xs" bind:this={dummyElem}>a</div>
 
 <div bind:this={root} tabindex="-1" class="relative flex h-full w-full flex-col outline-none [--grid-line:color-mix(in_oklch,currentColor_10%,transparent)]" class:result-editing={editing} data-testid="result-tab">
-  <div class="flex h-7 shrink-0 items-center gap-2 border-b border-(--grid-line) px-3 text-xs">
+  <div class="flex h-7 shrink-0 items-center gap-2 overflow-hidden border-b border-(--grid-line) px-3 text-xs whitespace-nowrap">
     {#if database !== null}
       <SourceChip {database} />
-      <span class="opacity-30">|</span>
+      <span class="shrink-0 opacity-30">|</span>
     {/if}
-    <i class="ph ph-rows text-sm opacity-60"></i>
-    <span class="tabular-nums opacity-70">
-      {#if result.hasMore && result.rows.length >= result.count}
-        First {result.rows.length.toLocaleString()} rows
-      {:else if result.rows.length < result.count}
-        {pluralize(result.count, 'row')} <span class="opacity-60">· {result.rows.length.toLocaleString()} loaded</span>
-      {:else}
+    <i class="ph ph-rows shrink-0 text-sm opacity-60"></i>
+    {#if result.hasMore && result.rows.length >= result.count}
+      <span class="min-w-12 shrink-[1000] truncate tabular-nums opacity-70">First {result.rows.length.toLocaleString()} rows</span>
+    {:else}
+      <button
+        class="-mx-1 min-w-12 shrink-[1000] cursor-pointer truncate rounded px-1 tabular-nums opacity-70 hover:bg-base-content/10"
+        onclick={() => void copyRowCount()}
+        data-testid="result-row-count"
+      >
         {pluralize(result.count, 'row')}
-      {/if}
-    </span>
+        {#if result.rows.length < result.count}
+          <span class="opacity-60">· {result.rows.length.toLocaleString()} loaded</span>
+        {/if}
+      </button>
+    {/if}
     {#if result.filters.length > 0}
       <span class="flex min-w-0 items-center gap-1 text-primary">
         <i class="ph ph-funnel shrink-0 text-sm"></i>
@@ -644,41 +655,44 @@ function handleResize(event: MouseEvent) {
       </span>
     {/if}
     {#if loadingMore}
-      <span class="flex items-center gap-1 opacity-70">
+      <span class="flex shrink-0 items-center gap-1 opacity-70">
         <span class="loading loading-spinner loading-xs"></span>
         Loading more rows…
       </span>
     {/if}
     {#if loading}
-      <span class="loading loading-bars loading-xs opacity-70"></span>
+      <span class="loading loading-bars loading-xs shrink-0 opacity-70"></span>
     {/if}
     {#if errorMessage}
       <span class="min-w-0 truncate text-error" title={errorMessage}>{errorMessage}</span>
     {/if}
-    <div class="ml-auto -mr-2 flex items-center gap-1">
+    <div class="ml-auto -mr-2 flex min-w-0 items-center gap-1">
+      <span class="mr-2 flex min-w-0 items-center">
+        <SelectionStats {result} {rows} {database} {selection} complete={!canLoadMore} oncopy={showCopyMessage} />
+      </span>
       {#if editing}
-        <button class="btn btn-ghost btn-xs" onclick={() => (insertingRow = true)}>
-          <i class="ph ph-plus text-sm"></i>Add row
+        <button class="btn btn-ghost btn-xs min-w-8 shrink-[1000] flex-nowrap overflow-hidden" onclick={() => (insertingRow = true)}>
+          <i class="ph ph-plus shrink-0 text-sm"></i><span class="truncate">Add row</span>
         </button>
       {/if}
       {#if isEditableTable || canEdit || isQueryResult}
-        <span class={editDisabledMessage ? 'tooltip tooltip-bottom tooltip-end z-60' : undefined} data-tip={editDisabledMessage}>
+        <span class="flex min-w-8 shrink-[1000] {editDisabledMessage ? 'tooltip tooltip-bottom tooltip-end z-60' : ''}" data-tip={editDisabledMessage}>
           <button
-            class="btn btn-xs {editing ? 'btn-warning' : 'btn-ghost'}"
+            class="btn btn-xs min-w-8 flex-nowrap overflow-hidden {editing ? 'btn-warning' : 'btn-ghost'}"
             disabled={!canEdit}
             onclick={toggleEditing}
           >
-            <i class="ph {editing ? 'ph-check' : 'ph-pencil-simple'} text-sm"></i>{editing ? 'Done editing' : 'Edit'}
+            <i class="ph {editing ? 'ph-check' : 'ph-pencil-simple'} shrink-0 text-sm"></i><span class="truncate">{editing ? 'Done editing' : 'Edit'}</span>
           </button>
         </span>
       {/if}
       {#if database !== null}
-        <button class="btn btn-ghost btn-xs" onclick={() => (transferMode = 'download')}>
-          <i class="ph ph-cloud-arrow-down text-sm"></i>Download to Workspace
+        <button class="btn btn-ghost btn-xs min-w-8 shrink-[1000] flex-nowrap overflow-hidden" onclick={() => (transferMode = 'download')}>
+          <i class="ph ph-cloud-arrow-down shrink-0 text-sm"></i><span class="truncate">Download to Workspace</span>
         </button>
       {/if}
-      <button class="btn btn-ghost btn-xs" onclick={() => (transferMode = 'export')}>
-        <i class="ph ph-download-simple text-sm"></i>Export CSV
+      <button class="btn btn-ghost btn-xs min-w-8 shrink-[1000] flex-nowrap overflow-hidden" onclick={() => (transferMode = 'export')}>
+        <i class="ph ph-download-simple shrink-0 text-sm"></i><span class="truncate">Export CSV</span>
       </button>
     </div>
   </div>

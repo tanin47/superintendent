@@ -2,7 +2,8 @@ import type {Connection as CoreConnection} from 'mysql2'
 import {reportError} from './errorReporting'
 import mysql, {type Connection, type FieldPacket, type ResultSetHeader} from 'mysql2/promise'
 import {buildInsertValues} from '../common/insert'
-import type {ColumnType, DatabaseQueryResult, DatabaseSource, DatabaseTableInfo, Filter, FilterOp, InsertValues, MysqlConnectionConfig, QueryColumn, QueryRow, QueryRowId, Sort, TableRef} from '../common/types'
+import {toColumnStats} from '../common/columnStats'
+import type {ColumnStats, ColumnType, DatabaseQueryResult, DatabaseSource, DatabaseTableInfo, Filter, FilterOp, InsertValues, MysqlConnectionConfig, QueryColumn, QueryRow, QueryRowId, Sort, StatsColumn, TableRef} from '../common/types'
 import type {StreamColumn} from './postgres'
 
 const MAX_ROW_INITIAL_LOAD = 1000
@@ -249,16 +250,16 @@ function buildStatement(sql: string, filters: Filter[], sorts: Sort[], page: Pag
   return {text: `SELECT * FROM (\n${stripTrailingSemicolon(sql)}\n) AS q${where}${orderBy}${limit}`, values}
 }
 
-function buildCountStatement(sql: string, filters: Filter[]): Statement {
+function buildCountStatement(sql: string, filters: Filter[], select = 'count(*)'): Statement {
   const values: Value[] = []
   const where = buildWhereClause(filters, 'q', values)
-  return {text: `SELECT count(*) FROM (\n${stripTrailingSemicolon(sql)}\n) AS q${where}`, values}
+  return {text: `SELECT ${select} FROM (\n${stripTrailingSemicolon(sql)}\n) AS q${where}`, values}
 }
 
-function buildTableCountStatement(table: TableRef, filters: Filter[]): Statement {
+function buildTableCountStatement(table: TableRef, filters: Filter[], select = 'count(*)'): Statement {
   const values: Value[] = []
   const where = buildWhereClause(filters, 't', values)
-  return {text: `SELECT count(*) FROM ${tableName(table)} AS t${where}`, values}
+  return {text: `SELECT ${select} FROM ${tableName(table)} AS t${where}`, values}
 }
 
 // MySQL returns rows in no particular order without ORDER BY, so table views end the order with the key columns, or every
@@ -604,5 +605,25 @@ export async function streamRows({connection, source, filters, sorts, page = nul
     await sendColumns(fields)
     if (batch.length > 0) await onRows(batch)
     await client.query('COMMIT')
+  }, signal)
+}
+
+export async function aggregateColumns({connection, source, filters, columns, signal}: {
+  connection: MysqlConnectionConfig
+  source: DatabaseSource
+  filters: Filter[]
+  columns: StatsColumn[]
+  signal: AbortSignal
+}): Promise<ColumnStats[]> {
+  const select = columns
+    .map(({name}) => ['SUM', 'MIN', 'MAX'].map((fn) => `CAST(${fn}(${quoteIdentifier(name)}) AS CHAR)`).join(', '))
+    .join(', ')
+  const statement = source.kind === 'table'
+    ? buildTableCountStatement(source.table, filters, select)
+    : buildCountStatement(source.sql, filters, select)
+  return withConnection(connection, async (client) => {
+    await client.query('SET SESSION TRANSACTION READ ONLY')
+    const [rows] = await client.query<mysql.RowDataPacket[]>({sql: statement.text, values: statement.values, rowsAsArray: true})
+    return toColumnStats(rows[0] as unknown as unknown[], columns)
   }, signal)
 }

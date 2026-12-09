@@ -1,4 +1,5 @@
-import type {ClickhouseConnectionConfig, ColumnType, DatabaseQueryResult, DatabaseSource, DatabaseTableInfo, Filter, FilterOp, QueryColumn, QueryRow, Sort, TableRef} from '../common/types'
+import {toColumnStats} from '../common/columnStats'
+import type {ClickhouseConnectionConfig, ColumnStats, ColumnType, DatabaseQueryResult, DatabaseSource, DatabaseTableInfo, Filter, FilterOp, QueryColumn, QueryRow, Sort, StatsColumn, TableRef} from '../common/types'
 import {reportError} from './errorReporting'
 import type {StreamColumn} from './postgres'
 
@@ -272,10 +273,10 @@ function buildStatement(sql: string, types: Map<string, string>, filters: Filter
   return {text: `SELECT * FROM (\n${stripTrailingSemicolon(sql)}\n) AS q${where}${buildOrderByClause(sorts, 'q')}${buildLimitClause(page)}`, params}
 }
 
-function buildCountStatement(sql: string, types: Map<string, string>, filters: Filter[]): Statement {
+function buildCountStatement(sql: string, types: Map<string, string>, filters: Filter[], select = 'count()'): Statement {
   const params: Record<string, string> = {}
   const where = buildWhereClause(filters, 'q', types, params)
-  return {text: `SELECT count() FROM (\n${stripTrailingSemicolon(sql)}\n) AS q${where}`, params}
+  return {text: `SELECT ${select} FROM (\n${stripTrailingSemicolon(sql)}\n) AS q${where}`, params}
 }
 
 type TableInfo = {types: Map<string, string>, sortingKey: string}
@@ -289,9 +290,9 @@ function buildTableStatement(table: TableRef, info: TableInfo, filters: Filter[]
   return {text: `SELECT * FROM ${tableName(table)} AS t${where}${orderBy}${buildLimitClause(page)}`, params}
 }
 
-function buildTableCountStatement(table: TableRef, info: TableInfo, filters: Filter[]): Statement {
+function buildTableCountStatement(table: TableRef, info: TableInfo, filters: Filter[], select = 'count()'): Statement {
   const params: Record<string, string> = {}
-  return {text: `SELECT count() FROM ${tableName(table)} AS t${buildWhereClause(filters, 't', info.types, params)}`, params}
+  return {text: `SELECT ${select} FROM ${tableName(table)} AS t${buildWhereClause(filters, 't', info.types, params)}`, params}
 }
 
 async function loadTableInfo(connection: ClickhouseConnectionConfig, table: TableRef): Promise<TableInfo> {
@@ -458,5 +459,30 @@ export async function streamRows({connection, source, filters, sorts, page = nul
     }
     if (signal.aborted) throw new Error('Canceled')
     if (batch.length > 0) await onRows(batch)
+  }, signal)
+}
+
+// Aggregates of no rows return the type's default, such as 0, so the OrNull variants are used. Integer sums wrap around
+// on overflow, so they are summed as Int256.
+function clickhouseAggregates({name, tpe}: StatsColumn): string {
+  const column = quoteIdentifier(name)
+  const sum = tpe === 'bigint' ? `sumOrNull(toInt256(${column}))` : `sumOrNull(${column})`
+  return [sum, `minOrNull(${column})`, `maxOrNull(${column})`].map((aggregate) => `toString(${aggregate})`).join(', ')
+}
+
+export async function aggregateColumns({connection, source, filters, columns, signal}: {
+  connection: ClickhouseConnectionConfig
+  source: DatabaseSource
+  filters: Filter[]
+  columns: StatsColumn[]
+  signal: AbortSignal
+}): Promise<ColumnStats[]> {
+  const select = columns.map(clickhouseAggregates).join(', ')
+  const statement = source.kind === 'table'
+    ? buildTableCountStatement(source.table, await loadTableInfo(connection, source.table), filters, select)
+    : {...buildCountStatement(source.sql, await describeQuery(connection, source.sql, filters), filters, select), readOnly: true}
+  return withResult(connection, statement, async ({rows}) => {
+    const first = await rows.next()
+    return toColumnStats(first.done ? [] : first.value, columns)
   }, signal)
 }

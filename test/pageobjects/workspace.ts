@@ -289,6 +289,10 @@ export async function readClipboard(): Promise<{ text: string, html: string }> {
     })
 }
 
+export async function readClipboardText(): Promise<string> {
+    return await browser.execute(() => navigator.clipboard.readText())
+}
+
 // Dropped files must be backed by real files, so a file input provides them before the drop is dispatched.
 export async function dropFiles(paths: string[]): Promise<void> {
     await browser.execute(() => {

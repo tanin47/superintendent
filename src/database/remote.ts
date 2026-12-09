@@ -4,7 +4,7 @@ import * as postgres from './postgres'
 import * as snowflake from './snowflake'
 import * as sqlserver from './sqlserver'
 import * as sqlite from './sqlite'
-import {isClickhouseConnection, isMysqlConnection, isSnowflakeConnection, isSqliteConnection, isSqlServerConnection, type DatabaseConnection, type DatabaseQueryResult, type DatabaseSource, type DatabaseTableInfo, type Filter, type InsertValues, type QueryRow, type QueryRowId, type Sort, type TableRef} from '../common/types'
+import {isClickhouseConnection, isMysqlConnection, isSnowflakeConnection, isSqliteConnection, isSqlServerConnection, type ColumnStats, type DatabaseConnection, type DatabaseQueryResult, type DatabaseSource, type DatabaseTableInfo, type Filter, type InsertValues, type QueryRow, type QueryRowId, type Sort, type StatsColumn, type TableRef} from '../common/types'
 
 export type {StreamColumn} from './postgres'
 
@@ -72,4 +72,13 @@ export function streamRows({connection, ...params}: StreamParams): Promise<void>
   if (isMysqlConnection(connection)) return mysql.streamRows({connection, ...params})
   if (isSqlServerConnection(connection)) return sqlserver.streamRows({connection, ...params})
   return postgres.streamRows({connection, ...params})
+}
+
+export function aggregateColumns({connection, ...params}: {connection: DatabaseConnection, source: DatabaseSource, filters: Filter[], columns: StatsColumn[], signal: AbortSignal}): Promise<ColumnStats[]> {
+  if (isSqliteConnection(connection)) return sqlite.aggregateColumns({connection, ...params})
+  if (isClickhouseConnection(connection)) return clickhouse.aggregateColumns({connection, ...params})
+  if (isSnowflakeConnection(connection)) return snowflake.aggregateColumns({connection, ...params})
+  if (isMysqlConnection(connection)) return mysql.aggregateColumns({connection, ...params})
+  if (isSqlServerConnection(connection)) return sqlserver.aggregateColumns({connection, ...params})
+  return postgres.aggregateColumns({connection, ...params})
 }

@@ -3,7 +3,7 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'ele
 import type { CsvImportOptions } from './common/csv';
 import type { McpStatus } from './common/mcp';
 import type { Agent, AgentChatEvent, AgentChatOptions, AgentModel, AgentStatus, AgentUsage } from './common/agent';
-import type {CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, SqliteConnectionConfig, DatabaseSource, TableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, ProjectManifest, HistoryChange, HistoryEntry} from "./common/types";
+import type {ColumnStats, CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, SqliteConnectionConfig, DatabaseSource, TableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, StatsColumn, ProjectManifest, HistoryChange, HistoryEntry} from "./common/types";
 
 export type MenuCommand = 'save' | 'save-as' | 'import-csv' | 'toggle-claude' | 'toggle-sidebar' | 'new-query';
 
@@ -69,6 +69,8 @@ const electron = {
     ipcRenderer.invoke('export-csv', jobId, source, filters, sorts, path, delimiter),
   copyCells: (jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], selection: CopySelection): Promise<void> =>
     ipcRenderer.invoke('copy-cells', jobId, source, filters, sorts, selection),
+  aggregateColumns: (jobId: string, source: CsvExportSource, filters: Filter[], columns: StatsColumn[]): Promise<ColumnStats[]> =>
+    ipcRenderer.invoke('aggregate-columns', jobId, source, filters, columns),
   showItemInFolder: (path: string): Promise<void> => ipcRenderer.invoke('show-item-in-folder', path),
   chooseProjectSavePath: (name: string): Promise<string | null> => ipcRenderer.invoke('choose-project-save-path', name),
   openProject: (): Promise<void> => ipcRenderer.invoke('open-project'),
