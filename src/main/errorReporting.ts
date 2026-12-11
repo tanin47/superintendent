@@ -1,6 +1,7 @@
 import * as Sentry from '@sentry/electron/main';
 import type {ErrorEvent} from '@sentry/electron/main';
 import {app} from 'electron';
+import {isKnownError} from '../common/knownErrors';
 
 declare const SENTRY_ENVIRONMENT: string;
 
@@ -74,5 +75,6 @@ export function initializeErrorReporting(): void {
 
 export function reportError(source: string, error: unknown): void {
   console.error(source, error);
+  if (isKnownError(error)) return;
   Sentry.captureException(error, {tags: {source}});
 }
