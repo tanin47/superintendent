@@ -57,7 +57,7 @@
     "@replit/codemirror-emacs": "6.1.0",
     "@replit/codemirror-vim": "6.4.0",
     "@sentry/electron": "8.5.0",
-    "@sentry/webpack-plugin": "^11.26.0",
+    "@sentry/webpack-plugin": "11.26.0",
     "@tailwindcss/postcss": "4.3.5",
     "@types/jasmine": "^7.0.0",
     "@types/markdown-it": "14.2.0",
