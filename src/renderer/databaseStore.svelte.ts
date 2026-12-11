@@ -6,6 +6,8 @@ import { queries } from './queryStore.svelte';
 import { csvTables, saveCsvTable } from './tableStore.svelte';
 import { bottomTabs, topTabs } from './tabStore.svelte';
 import { markDirty } from './projectStore.svelte';
+import { deleteDatabaseCharts, renameDatabaseCharts } from './chartStore.svelte';
+import type { ChartRows } from '../common/chart';
 
 export type { DatabaseEngine };
 
@@ -328,6 +330,7 @@ function renameDatabase(from: string, to: string): void {
   db.name = to;
   rekey(remoteSources, from, to);
   rekey(mockData, from, to);
+  renameDatabaseCharts(from, to);
   for (const tab of [...topTabs.tabs, ...bottomTabs.tabs]) {
     if (tab.database === from) tab.database = to;
   }
@@ -341,6 +344,7 @@ export function disconnectDatabase(name: string): void {
   const index = databases.findIndex((database) => database.name === name);
   if (index === -1) return;
   databases.splice(index, 1);
+  deleteDatabaseCharts(name);
   markDirty();
 }
 
@@ -823,6 +827,18 @@ export function aggregateColumns(
 ): Promise<ColumnStats[]> {
   const source = toCsvExportSource(database, result);
   return runJob(() => undefined, signal, (jobId) => window.electron.aggregateColumns(jobId, source, filters, columns));
+}
+
+export function canFetchChartRows(database: string | null, result: QueryResult): boolean {
+  if (isMockResult(database, result.name)) return false;
+  return database === null || (findDatabase(database)?.connection !== undefined && remoteSources.has(mockKey(database, result.name)));
+}
+
+export function fetchChartRows(database: string | null, result: QueryResult, columns: StatsColumn[], limit: number, signal: AbortSignal): Promise<ChartRows> {
+  const source = toCsvExportSource(database, result);
+  return runJob(() => undefined, signal, (jobId) =>
+    window.electron.chartRows(jobId, source, $state.snapshot(result.filters), $state.snapshot(result.sorts), columns, limit),
+  );
 }
 
 export function copyCells(

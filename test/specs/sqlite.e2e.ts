@@ -58,7 +58,7 @@ describe('SQLite', () => {
     })
 
     it('edits cells and saves them to the file', async () => {
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await clickCell(0, 'email')
         await $('dialog[open] textarea').setValue('har@new.example.com')
         await $('dialog[open]').$('button=Update').click()
@@ -78,7 +78,7 @@ describe('SQLite', () => {
     })
 
     it('shows the error when an update breaks a constraint', async () => {
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await clickCell(0, 'name')
         await $('dialog[open]').$('label=NULL').click()
         await $('dialog[open]').$('button=Update').click()
@@ -92,7 +92,7 @@ describe('SQLite', () => {
         await openDatabaseTable(DATABASE, 'logs')
         await expectTable({ columns: ['message'], rows: [['started'], ['stopped']] })
 
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await clickCell(0, 'message')
         await $('dialog[open] textarea').setValue('booted')
         await $('dialog[open]').$('button=Update').click()
@@ -105,7 +105,7 @@ describe('SQLite', () => {
     })
 
     it('adds a row and lets SQLite fill in the row id', async () => {
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await openInsertRow('users')
         await setInsertValue('name', 'Bob')
         await submitInsertRow()
@@ -118,7 +118,7 @@ describe('SQLite', () => {
     it('does not allow editing a view', async () => {
         await openDatabaseTable(DATABASE, 'active_users')
         await expectTable({ columns: ['name'], rows: [['Har']] })
-        await expect(resultTab().$('button=Edit')).toBeDisabled()
+        await expect(resultTab().$('[data-testid="result-edit"]')).toBeDisabled()
     })
 
     it('runs a query and filters a computed column as a number', async () => {
@@ -144,7 +144,7 @@ describe('SQLite', () => {
     })
 
     it('downloads a table to the Workspace and queries it there', async () => {
-        await resultTab().$('button=Download to Workspace').click()
+        await resultTab().$('[data-testid="result-download"]').click()
         const dialog = $('dialog[open]')
         await dialog.$('button=Download').click()
         await expect(dialog).not.toBeExisting()

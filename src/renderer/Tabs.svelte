@@ -5,6 +5,7 @@
   import QueryTab from './tabs/QueryTab.svelte';
   import ResultTab from './tabs/ResultTab.svelte';
   import { findDatabase } from './databaseStore.svelte';
+  import { resultView } from './chartStore.svelte';
 
   let {
     store,
@@ -246,6 +247,7 @@
             active={tab.id === store.activeId}
             bind:selection={tab.selection}
             bind:revealSelection={tab.revealSelection}
+            view={resultView(tab.database, tab.result.name)}
             onchange={(result) => (tab.result = result)}
           />
         {:else}

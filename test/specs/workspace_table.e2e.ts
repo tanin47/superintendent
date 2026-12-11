@@ -38,7 +38,7 @@ describe('Workspace table', () => {
     })
 
     it('edits a cell', async () => {
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await clickCell(0, 'email')
 
         await expect($('dialog[open] h3')).toHaveText('Edit email')
@@ -55,15 +55,15 @@ describe('Workspace table', () => {
         await expect($('dialog[open]')).not.toBeExisting()
         await expectTable({ columns: COLUMNS, rows: [['Har', 'Wat', 'har@example.com'], ['Joy', null, 'another@yopmail.com']] })
 
-        await resultTab().$('button=Done editing').click()
-        await expect(resultTab().$('button=Edit')).toBeDisplayed()
+        await resultTab().$('[data-testid="result-done-editing"]').click()
+        await expect(resultTab().$('[data-testid="result-edit"]')).toBeDisplayed()
     })
 
     it('deletes rows one at a time', async () => {
         await resultTab().$$('[data-testid="result-row-number"]')[0].moveTo()
         await expect(rowDeleteButton(0)).not.toBeExisting()
 
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await deleteRow(0)
         await expect($('dialog[open]')).not.toBeExisting()
         await expectTable({ columns: COLUMNS, rows: [JOY] })
@@ -75,7 +75,7 @@ describe('Workspace table', () => {
     })
 
     it('keeps the row when the delete is canceled', async () => {
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await clickDeleteRow(1)
         await $('dialog[open]').$('button=Cancel').click()
         await expect($('dialog[open]')).not.toBeExisting()
@@ -83,9 +83,9 @@ describe('Workspace table', () => {
     })
 
     it('adds a row pinned at the top until the table is reloaded', async () => {
-        await expect(resultTab().$('button=Add row')).not.toBeExisting()
+        await expect(resultTab().$('[data-testid="result-add-row"]')).not.toBeExisting()
 
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await openInsertRow('normal')
         await setInsertValue('firstname', 'Ann')
         await setInsertValue('email', 'ann@example.com')
@@ -103,7 +103,7 @@ describe('Workspace table', () => {
     })
 
     it('deletes a row that was just added', async () => {
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await openInsertRow('normal')
         await setInsertValue('firstname', 'Ann')
         await submitInsertRow()
@@ -117,7 +117,7 @@ describe('Workspace table', () => {
 
     it('fills a timestamp with the current time', async () => {
         await importCsv('dates.csv')
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await openInsertRow('dates')
         await setInsertMode('date1', 'Now')
         const before = Date.now()
@@ -134,10 +134,10 @@ describe('Workspace table', () => {
         await rowNumbers[0].click()
         await expect(rowNumbers[0]).toHaveAttribute('data-selected')
 
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await expect(rowNumbers[0]).not.toHaveAttribute('data-selected')
 
-        await resultTab().$('button=Done editing').click()
+        await resultTab().$('[data-testid="result-done-editing"]').click()
         await expect(rowNumbers[0]).not.toHaveAttribute('data-selected')
     })
 

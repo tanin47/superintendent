@@ -4,6 +4,7 @@ import type {CsvImportOptions} from '../common/csv';
 import {redactSecrets} from '../common/redact';
 import {engineOf, type ErrorDetails} from '../common/errorDetails';
 import {track} from './tracking';
+import type {ChartRows} from '../common/chart';
 import type {ClipboardContent, ColumnStats, CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, StatsColumn, ProjectManifest} from "../common/types";
 
 type Pending = { method: string; source: string; resolve: (value: any) => void; reject: (reason: Error) => void; onProgress?: (done: number) => void }
@@ -165,6 +166,10 @@ export class DatabaseApi {
 
   async aggregateColumns(jobId: string, source: CsvExportSource, filters: Filter[], columns: StatsColumn[]): Promise<ColumnStats[]> {
     return await this.makeRequest('aggregateColumns', {jobId, source, filters, columns})
+  }
+
+  async chartRows(jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], columns: StatsColumn[], limit: number): Promise<ChartRows> {
+    return await this.makeRequest('chartRows', {jobId, source, filters, sorts, columns, limit})
   }
 
   async saveProject(path: string, manifest: ProjectManifest): Promise<void> {

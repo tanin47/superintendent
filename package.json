@@ -1,7 +1,7 @@
 {
   "name": "superintendent",
   "productName": "Superintendent",
-  "version": "8.0.8",
+  "version": "9.0.0",
   "description": "A local workspace for all your data: CSVs, Parquets, Postgres, MySQL, ClickHouse, Snowflake, SQL Server, SQLite, and more.",
   "homepage": "https://github.com/tanin47/superintendent#readme",
   "bugs": {
@@ -56,6 +56,7 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "@replit/codemirror-emacs": "6.1.0",
     "@replit/codemirror-vim": "6.4.0",
+    "@sentry/electron": "8.5.0",
     "@tailwindcss/postcss": "4.3.5",
     "@types/jasmine": "^7.0.0",
     "@types/markdown-it": "14.2.0",
@@ -74,6 +75,7 @@
     "css-loader": "7.1.5",
     "csv-parse": "7.0.3",
     "daisyui": "5.8.0",
+    "echarts": "6.0.0",
     "electron": "45.3.1",
     "esbuild-loader": "4.5.0",
     "events": "3.3.0",
@@ -92,8 +94,5 @@
     "svelte-virtual-table-by-tanin": "1.4.1",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2"
-  },
-  "dependencies": {
-    "@sentry/electron": "^8.5.0"
   }
 }

@@ -472,6 +472,8 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('aggregate-columns', (event, jobId: string, source: CsvExportSource, filters: Filter[], columns: StatsColumn[]) =>
     databaseApiFor(event).aggregateColumns(jobId, source, filters, columns));
+  ipcMain.handle('chart-rows', (event, jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], columns: StatsColumn[], limit: number) =>
+    databaseApiFor(event).chartRows(jobId, source, filters, sorts, columns, limit));
   ipcMain.handle('choose-project-save-path', async (event, name: string) => {
     // End-to-end tests can't drive the native file dialogs, so they pass the project file to use instead.
     const e2eProjectFile = app.commandLine.getSwitchValue('e2e-project-file');

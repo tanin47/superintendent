@@ -76,7 +76,7 @@ describe('PostgreSQL table', () => {
     })
 
     it('edits a cell and saves it to the database', async () => {
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await clickCell(0, 'email')
 
         await expect($('dialog[open] h3')).toHaveText('Edit email')
@@ -93,8 +93,8 @@ describe('PostgreSQL table', () => {
         await expect($('dialog[open]')).not.toBeExisting()
         await expectTable({ columns: COLUMNS, rows: [['1', 'Har', 'har@new.example.com'], ['2', 'Joy', null], ANN] })
 
-        await resultTab().$('button=Done editing').click()
-        await expect(resultTab().$('button=Edit')).toBeDisplayed()
+        await resultTab().$('[data-testid="result-done-editing"]').click()
+        await expect(resultTab().$('[data-testid="result-edit"]')).toBeDisplayed()
 
         const rows = await withPostgres((client) => client.query('SELECT id, email FROM users ORDER BY id'))
         expect(rows.rows).toEqual([
@@ -105,7 +105,7 @@ describe('PostgreSQL table', () => {
     })
 
     it('shows an error and keeps the value when the update fails', async () => {
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await clickCell(0, 'name')
         await $('dialog[open]').$('label=NULL').click()
         await $('dialog[open]').$('button=Update').click()
@@ -117,7 +117,7 @@ describe('PostgreSQL table', () => {
     })
 
     it('deletes a row from the database', async () => {
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await deleteRow(1)
         await expect($('dialog[open]')).not.toBeExisting()
         await expectTable({ columns: COLUMNS, rows: [HAR, ANN] })
@@ -130,7 +130,7 @@ describe('PostgreSQL table', () => {
     it('shows an error when the row no longer exists', async () => {
         await withPostgres((client) => client.query('DELETE FROM users WHERE id = 2'))
 
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await deleteRow(1)
         await expect($('dialog[open] textarea.text-error')).toHaveValue(expect.stringContaining('The row no longer exists'))
         await $('dialog[open]').$('button=Cancel').click()
@@ -139,7 +139,7 @@ describe('PostgreSQL table', () => {
     })
 
     it('adds a row and lets the database fill in the defaults', async () => {
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await openInsertRow('users')
         expect(await insertModes('id')).toEqual(['Value', 'Default'])
         expect(await insertModes('name')).toEqual(['Value'])
@@ -157,7 +157,7 @@ describe('PostgreSQL table', () => {
     })
 
     it('shows an error when the new row breaks a constraint', async () => {
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await openInsertRow('users')
         await setInsertValue('id', '1')
         await setInsertValue('name', 'Bob')
@@ -173,7 +173,7 @@ describe('PostgreSQL table', () => {
         await openDatabaseTable(DATABASE, 'events')
         await expectTable({ columns: ['id', 'happened_at'], rows: [] })
 
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await openInsertRow('events')
         await expect($$('dialog[open] [data-testid="insert-field-expression"]')[0]).toHaveText("nextval('events_id_seq'::regclass)")
         await setInsertMode('happened_at', 'Now')
@@ -187,7 +187,7 @@ describe('PostgreSQL table', () => {
     it('disables editing a table without a primary key or unique index', async () => {
         await openDatabaseTable(DATABASE, 'logs')
         await expectTable({ columns: ['message'], rows: [['started'], ['stopped']] })
-        await expect(resultTab().$('button=Edit')).toBeDisabled()
+        await expect(resultTab().$('[data-testid="result-edit"]')).toBeDisabled()
     })
 
     it('opens another table while one is still loading', async () => {
@@ -260,7 +260,7 @@ describe('PostgreSQL table', () => {
         await applyFilter('name', 'Joy')
         await expectTable({ columns: COLUMNS, rows: [JOY] })
 
-        await resultTab().$('button=Download to Workspace').click()
+        await resultTab().$('[data-testid="result-download"]').click()
         const dialog = $('dialog[open]')
         await expect(dialog.$('h3')).toHaveText('Download to Workspace')
         await expect(dialog).toHaveText(expect.stringContaining('1 filter applied'))
@@ -268,7 +268,7 @@ describe('PostgreSQL table', () => {
         await dialog.$('button=Download').click()
         await expect(dialog).not.toBeExisting()
 
-        await expect(resultTab().$('button=Download to Workspace')).not.toBeExisting()
+        await expect(resultTab().$('[data-testid="result-download"]')).not.toBeExisting()
         await expectTable({ columns: COLUMNS, rows: [JOY] })
         await expect($('div[title^="users\\A Downloaded from test_pg.users"]')).toBeExisting()
     })

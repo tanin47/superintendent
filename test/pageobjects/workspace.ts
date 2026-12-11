@@ -147,7 +147,7 @@ export async function deleteRow(row: number): Promise<void> {
 }
 
 export async function openInsertRow(table: string): Promise<void> {
-    await resultTab().$('button=Add row').click()
+    await resultTab().$('[data-testid="result-add-row"]').click()
     await expect($('dialog[open] h3')).toHaveText(`Add row to ${table}`)
     await expect($$('dialog[open] [data-testid="insert-field"]')[0]).toBeDisplayed()
 }
@@ -188,7 +188,7 @@ export async function openImportDialog(file: string): Promise<void> {
 }
 
 export async function openExportDialog(): Promise<void> {
-    await resultTab().$('button=Export CSV').click()
+    await resultTab().$('[data-testid="result-export-csv"]').click()
     await expect($('dialog[open] h3')).toHaveText('Export CSV')
 }
 
@@ -206,7 +206,7 @@ export async function exportCsv(name: string, view: string, rows: number, delimi
     fs.rmSync(exportPath, { force: true })
     fs.mkdirSync(exportDir(), { recursive: true })
 
-    await resultTab().$('button=Export CSV').click()
+    await resultTab().$('[data-testid="result-export-csv"]').click()
     const dialog = $('dialog[open]')
     await expect(dialog.$('h3')).toHaveText('Export CSV')
     await expect(dialog).toHaveText(expect.stringContaining(view))

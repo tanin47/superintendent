@@ -96,7 +96,7 @@ describe('PostgreSQL query', () => {
     })
 
     it('does not allow editing a query result', async () => {
-        await expect(resultTab().$('button=Edit')).toBeDisabled()
+        await expect(resultTab().$('[data-testid="result-edit"]')).toBeDisabled()
     })
 
     it('edits the query and re-runs it into the same result', async () => {
@@ -162,7 +162,7 @@ describe('PostgreSQL query', () => {
     it('downloads the result to the Workspace and queries it there', async () => {
         const name = await queryName()
 
-        await resultTab().$('button=Download to Workspace').click()
+        await resultTab().$('[data-testid="result-download"]').click()
         const dialog = $('dialog[open]')
         await expect(dialog.$('h3')).toHaveText('Download to Workspace')
         await expect(dialog.$('label*=Workspace table name').$('input')).toHaveValue(name)
@@ -170,7 +170,7 @@ describe('PostgreSQL query', () => {
         await dialog.$('button=Download').click()
         await expect(dialog).not.toBeExisting()
 
-        await expect(resultTab().$('button=Download to Workspace')).not.toBeExisting()
+        await expect(resultTab().$('[data-testid="result-download"]')).not.toBeExisting()
         await expectTable({ columns: COLUMNS, rows: [ANN, HAR, JOY] })
         await expect($(`div[title^="employees_copy\\A Downloaded from ${DATABASE}.${name}"]`)).toBeExisting()
 

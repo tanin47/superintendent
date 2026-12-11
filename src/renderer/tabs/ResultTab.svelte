@@ -13,6 +13,9 @@ import TransferDialog from "../TransferDialog.svelte";
 import CopyDialog from "../CopyDialog.svelte";
 import SourceChip from "../SourceChip.svelte";
 import SelectionStats from "../SelectionStats.svelte";
+import ChartView from "../ChartView.svelte";
+import {setResultView} from "../chartStore.svelte";
+import type {ResultView} from "../../common/chart";
 import {deleteStoreRow, ENGINES, findDatabase, insertStoreRow, isDatabaseTable, isMockResult, loadMoreStoreResult, requeryStoreResult, updateStoreCell} from "../databaseStore.svelte";
 import {markDirty} from "../projectStore.svelte";
 import {sourceOf, track} from "../tracking";
@@ -24,6 +27,14 @@ export let onchange: (result: QueryResult) => void
 export let active = true
 export let selection: Selection | null = null
 export let revealSelection = false
+export let view: ResultView = 'table'
+
+function switchView(next: ResultView) {
+  if (next === view) return
+  if (next === 'chart') editing = false
+  setResultView(database, result.name, next)
+  track('result_view', {source: sourceOf(database), view: next})
+}
 
 let transferMode: 'export' | 'download' | null = null
 
@@ -383,7 +394,7 @@ function isEditing(): boolean {
 }
 
 function handleKeydown(event: KeyboardEvent) {
-  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'c') return
+  if (view !== 'table' || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'c') return
   if (selection === null || copying !== null || textSelectCell !== null || !root.contains(document.activeElement) || isEditing()) return
 
   event.preventDefault()
@@ -619,12 +630,31 @@ function handleResize(event: MouseEvent) {
 <div class="pointer-events-none invisible absolute font-mono text-xs" bind:this={dummyElem}>a</div>
 
 <div bind:this={root} tabindex="-1" class="relative flex h-full w-full flex-col outline-none [--grid-line:color-mix(in_oklch,currentColor_10%,transparent)]" class:result-editing={editing} data-testid="result-tab">
-  <div class="flex h-7 shrink-0 items-center gap-2 overflow-hidden border-b border-(--grid-line) px-3 text-xs whitespace-nowrap">
+  <div class="flex h-7 shrink-0 items-center gap-2 overflow-x-clip border-b border-(--grid-line) pr-3 pl-0.5 text-xs whitespace-nowrap">
+    <div class="flex shrink-0 items-center rounded-field bg-base-content/5 p-px">
+      <div class="tooltip tooltip-bottom tooltip-start z-60" data-tip="Table">
+        <button
+          class="btn btn-ghost btn-xs btn-square h-5 min-h-5 {view === 'table' ? 'bg-base-content/15' : 'opacity-60'}"
+          onclick={() => switchView('table')}
+          data-testid="result-view-table"
+        >
+          <i class="ph ph-table text-sm"></i>
+        </button>
+      </div>
+      <div class="tooltip tooltip-bottom z-60" data-tip="Chart">
+        <button
+          class="btn btn-ghost btn-xs btn-square h-5 min-h-5 {view === 'chart' ? 'bg-base-content/15' : 'opacity-60'}"
+          onclick={() => switchView('chart')}
+          data-testid="result-view-chart"
+        >
+          <i class="ph ph-chart-bar text-sm"></i>
+        </button>
+      </div>
+    </div>
     {#if database !== null}
       <SourceChip {database} />
       <span class="shrink-0 opacity-30">|</span>
     {/if}
-    <i class="ph ph-rows shrink-0 text-sm opacity-60"></i>
     {#if result.hasMore && result.rows.length >= result.count}
       <span class="min-w-12 shrink-[1000] truncate tabular-nums opacity-70">First {result.rows.length.toLocaleString()} rows</span>
     {:else}
@@ -667,36 +697,47 @@ function handleResize(event: MouseEvent) {
       <span class="min-w-0 truncate text-error" title={errorMessage}>{errorMessage}</span>
     {/if}
     <div class="ml-auto -mr-2 flex min-w-0 items-center gap-1">
-      <span class="mr-2 flex min-w-0 items-center">
-        <SelectionStats {result} {rows} {database} {selection} complete={!canLoadMore} oncopy={showCopyMessage} />
-      </span>
-      {#if editing}
-        <button class="btn btn-ghost btn-xs min-w-8 shrink-[1000] flex-nowrap overflow-hidden" onclick={() => (insertingRow = true)}>
-          <i class="ph ph-plus shrink-0 text-sm"></i><span class="truncate">Add row</span>
-        </button>
-      {/if}
-      {#if isEditableTable || canEdit || isQueryResult}
-        <span class="flex min-w-8 shrink-[1000] {editDisabledMessage ? 'tooltip tooltip-bottom tooltip-end z-60' : ''}" data-tip={editDisabledMessage}>
-          <button
-            class="btn btn-xs min-w-8 flex-nowrap overflow-hidden {editing ? 'btn-warning' : 'btn-ghost'}"
-            disabled={!canEdit}
-            onclick={toggleEditing}
-          >
-            <i class="ph {editing ? 'ph-check' : 'ph-pencil-simple'} shrink-0 text-sm"></i><span class="truncate">{editing ? 'Done editing' : 'Edit'}</span>
-          </button>
+      {#if view === 'table'}
+        <span class="mr-2 flex min-w-0 items-center">
+          <SelectionStats {result} {rows} {database} {selection} complete={!canLoadMore} oncopy={showCopyMessage} />
         </span>
       {/if}
-      {#if database !== null}
-        <button class="btn btn-ghost btn-xs min-w-8 shrink-[1000] flex-nowrap overflow-hidden" onclick={() => (transferMode = 'download')}>
-          <i class="ph ph-cloud-arrow-down shrink-0 text-sm"></i><span class="truncate">Download to Workspace</span>
-        </button>
+      {#if editing}
+        <div class="tooltip tooltip-bottom z-60" data-tip="Add row">
+          <button class="btn btn-ghost btn-xs btn-square" onclick={() => (insertingRow = true)} data-testid="result-add-row">
+            <i class="ph ph-plus text-sm"></i>
+          </button>
+        </div>
       {/if}
-      <button class="btn btn-ghost btn-xs min-w-8 shrink-[1000] flex-nowrap overflow-hidden" onclick={() => (transferMode = 'export')}>
-        <i class="ph ph-download-simple shrink-0 text-sm"></i><span class="truncate">Export CSV</span>
-      </button>
+      {#if view === 'table' && (isEditableTable || canEdit || isQueryResult)}
+        <div class="tooltip tooltip-bottom tooltip-end z-60" data-tip={editDisabledMessage ?? (editing ? 'Done editing' : 'Edit')}>
+          <button
+            class="btn btn-xs btn-square {editing ? 'btn-warning' : 'btn-ghost'}"
+            disabled={!canEdit}
+            onclick={toggleEditing}
+            data-testid={editing ? 'result-done-editing' : 'result-edit'}
+          >
+            <i class="ph {editing ? 'ph-check' : 'ph-pencil-simple'} text-sm"></i>
+          </button>
+        </div>
+      {/if}
+      {#if database !== null}
+        <div class="tooltip tooltip-bottom tooltip-end z-60" data-tip="Download to Workspace">
+          <button class="btn btn-ghost btn-xs btn-square" onclick={() => (transferMode = 'download')} data-testid="result-download">
+            <i class="ph ph-cloud-arrow-down text-sm"></i>
+          </button>
+        </div>
+      {/if}
+      <div class="tooltip tooltip-bottom tooltip-end z-60" data-tip="Export CSV">
+        <button class="btn btn-ghost btn-xs btn-square" onclick={() => (transferMode = 'export')} data-testid="result-export-csv">
+          <i class="ph ph-download-simple text-sm"></i>
+        </button>
+      </div>
     </div>
   </div>
-  {#if lineHeight > 0}
+  {#if view === 'chart'}
+    <ChartView {result} {database} {rows} complete={!canLoadMore} onmessage={showCopyMessage} />
+  {:else if lineHeight > 0}
     <VirtualTable
       let:item
       let:index
