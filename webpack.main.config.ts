@@ -5,6 +5,7 @@ import { DefinePlugin, IgnorePlugin } from 'webpack';
 import type { Compiler, Configuration } from 'webpack';
 
 import { rules } from './webpack.rules';
+import { sentryPlugins } from './webpack.sentry';
 
 if (fs.existsSync(path.resolve(__dirname, '.env'))) process.loadEnvFile(path.resolve(__dirname, '.env'));
 
@@ -102,5 +103,6 @@ export const mainConfig: Configuration = {
     new DuckdbNativePlugin(),
     new AppScriptsNativePlugin(),
     new IgnorePlugin({ resourceRegExp: /\.node$/, contextRegExp: /node_modules[\\/]@duckdb$/ }),
+    ...sentryPlugins(),
   ],
 };
