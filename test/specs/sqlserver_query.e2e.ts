@@ -67,7 +67,7 @@ describeSqlServer('SQL Server query', () => {
     })
 
     it('does not allow editing a query result', async () => {
-        await expect(resultTab().$('button=Edit')).toBeDisabled()
+        await expect(resultTab().$('[data-testid="result-edit"]')).toBeDisabled()
     })
 
     it('changes data and creates tables when the user runs a write', async () => {
@@ -92,7 +92,7 @@ describeSqlServer('SQL Server query', () => {
     })
 
     it('downloads the result to the Workspace and queries it there', async () => {
-        await resultTab().$('button=Download to Workspace').click()
+        await resultTab().$('[data-testid="result-download"]').click()
         const dialog = $('dialog[open]')
         await dialog.$('label*=Workspace table name').$('input').setValue('employees_copy')
         await dialog.$('button=Download').click()

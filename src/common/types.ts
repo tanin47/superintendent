@@ -1,3 +1,5 @@
+import type {SavedChart} from './chart'
+
 
 export const ColumnTypes = ['varchar', 'double', 'bigint', 'timestamp', 'boolean']
 export type ColumnType = typeof ColumnTypes[number]
@@ -226,6 +228,7 @@ export interface ProjectManifest {
   databases?: SavedDatabase[]
   tables: {name: string, columns: string[], origin?: {database: string, name: string, downloadedAt: string}}[]
   queries: {name: string, sql: string, columns: string[]}[]
+  charts?: SavedChart[]
   importDelimiter?: string
   exportDelimiter?: string
 }

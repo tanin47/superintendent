@@ -71,7 +71,7 @@ describe('MySQL table', () => {
     })
 
     it('edits a cell and saves it to the database', async () => {
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await clickCell(0, 'email')
         const textarea = $('dialog[open] textarea')
         await expect(textarea).toHaveValue('har@example.com')
@@ -95,7 +95,7 @@ describe('MySQL table', () => {
     })
 
     it('edits a key column', async () => {
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await clickCell(0, 'id')
         await $('dialog[open] input[type="number"]').setValue('10')
         await $('dialog[open]').$('button=Update').click()
@@ -112,7 +112,7 @@ describe('MySQL table', () => {
     })
 
     it('shows an error and keeps the value when the update fails', async () => {
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await clickCell(0, 'name')
         await $('dialog[open]').$('label=NULL').click()
         await $('dialog[open]').$('button=Update').click()
@@ -123,7 +123,7 @@ describe('MySQL table', () => {
     })
 
     it('deletes a row from the database', async () => {
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await deleteRow(1)
         await expect($('dialog[open]')).not.toBeExisting()
         await expectTable({ columns: COLUMNS, rows: [HAR, ANN] })
@@ -135,7 +135,7 @@ describe('MySQL table', () => {
     it('shows an error when the row no longer exists', async () => {
         await withMysql((client) => client.query('DELETE FROM users WHERE id = 2'))
 
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await deleteRow(1)
         await expect($('dialog[open] textarea.text-error')).toHaveValue(expect.stringContaining('The row no longer exists'))
         await $('dialog[open]').$('button=Cancel').click()
@@ -143,7 +143,7 @@ describe('MySQL table', () => {
     })
 
     it('adds a row and lets the database fill in the AUTO_INCREMENT id', async () => {
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await openInsertRow('users')
         expect(await insertModes('id')).toEqual(['Value', 'Default'])
         expect(await insertModes('name')).toEqual(['Value'])
@@ -161,7 +161,7 @@ describe('MySQL table', () => {
     })
 
     it('shows an error when the new row breaks a constraint', async () => {
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await openInsertRow('users')
         await setInsertValue('id', '1')
         await setInsertValue('name', 'Bob')
@@ -176,7 +176,7 @@ describe('MySQL table', () => {
         await openDatabaseTable(DATABASE, 'events')
         await expectTable({ columns: ['id', 'happened_at'], rows: [] })
 
-        await resultTab().$('button=Edit').click()
+        await resultTab().$('[data-testid="result-edit"]').click()
         await openInsertRow('events')
         await setInsertMode('happened_at', 'Now')
         await submitInsertRow()
@@ -195,7 +195,7 @@ describe('MySQL table', () => {
     it('disables editing a table without a primary key or unique index', async () => {
         await openDatabaseTable(DATABASE, 'logs')
         await expectTable({ columns: ['message'], rows: [['started'], ['stopped']] })
-        await expect(resultTab().$('button=Edit')).toBeDisabled()
+        await expect(resultTab().$('[data-testid="result-edit"]')).toBeDisabled()
     })
 
     it('exports to CSV in the sorted order', async () => {
@@ -214,7 +214,7 @@ describe('MySQL table', () => {
         await applyFilter('name', 'Joy')
         await expectTable({ columns: COLUMNS, rows: [JOY] })
 
-        await resultTab().$('button=Download to Workspace').click()
+        await resultTab().$('[data-testid="result-download"]').click()
         const dialog = $('dialog[open]')
         await expect(dialog.$('label*=Workspace table name').$('input')).toHaveValue('users')
         await dialog.$('button=Download').click()

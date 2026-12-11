@@ -2,6 +2,7 @@ import '@sentry/electron/preload';
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { CsvImportOptions } from './common/csv';
 import type { McpStatus } from './common/mcp';
+import type { ChartRows } from './common/chart';
 import type { Agent, AgentChatEvent, AgentChatOptions, AgentModel, AgentStatus, AgentUsage } from './common/agent';
 import type {ColumnStats, CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, SqliteConnectionConfig, DatabaseSource, TableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, StatsColumn, ProjectManifest, HistoryChange, HistoryEntry} from "./common/types";
 
@@ -70,6 +71,8 @@ const electron = {
     ipcRenderer.invoke('copy-cells', jobId, source, filters, sorts, selection),
   aggregateColumns: (jobId: string, source: CsvExportSource, filters: Filter[], columns: StatsColumn[]): Promise<ColumnStats[]> =>
     ipcRenderer.invoke('aggregate-columns', jobId, source, filters, columns),
+  chartRows: (jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], columns: StatsColumn[], limit: number): Promise<ChartRows> =>
+    ipcRenderer.invoke('chart-rows', jobId, source, filters, sorts, columns, limit),
   showItemInFolder: (path: string): Promise<void> => ipcRenderer.invoke('show-item-in-folder', path),
   chooseProjectSavePath: (name: string): Promise<string | null> => ipcRenderer.invoke('choose-project-save-path', name),
   openProject: (): Promise<void> => ipcRenderer.invoke('open-project'),

@@ -7,6 +7,15 @@ import { csvTables } from './tableStore.svelte';
 import { project, projectName } from './projectStore.svelte';
 import { toDelimiter } from './preferencesStore.svelte';
 import { moveProjectHistory } from './historyStore.svelte';
+import { charts } from './chartStore.svelte';
+
+function isSavedResult(database: string | null, name: string): boolean {
+  if (database !== null) {
+    const db = findDatabase(database);
+    return db !== undefined && (db.tables.some((table) => table.name === name) || db.queries.some((query) => query.name === name));
+  }
+  return csvTables.some((table) => table.name === name) || queries.some((query) => query.name === name);
+}
 
 function buildManifest(): ProjectManifest {
   return {
@@ -18,6 +27,7 @@ function buildManifest(): ProjectManifest {
       ...(origin ? { origin: { database: origin.database, name: origin.name, downloadedAt: origin.downloadedAt.toISOString() } } : {}),
     })),
     queries: queries.map(({ name, sql, columns }) => ({ name, sql, columns: [...columns] })),
+    charts: charts.filter((chart) => isSavedResult(chart.database, chart.name)).map((chart) => $state.snapshot(chart)),
     ...(project.importDelimiter !== null ? { importDelimiter: project.importDelimiter } : {}),
     ...(project.exportDelimiter !== null ? { exportDelimiter: project.exportDelimiter } : {}),
   };
@@ -78,6 +88,7 @@ async function loadProject(path: string): Promise<void> {
     })),
   );
   queries.splice(0, queries.length, ...manifest.queries.map(({ name, sql, columns }) => ({ name, sql, columns })));
+  charts.splice(0, charts.length, ...(manifest.charts ?? []));
 
   project.importDelimiter = toDelimiter(manifest.importDelimiter);
   project.exportDelimiter = toDelimiter(manifest.exportDelimiter);

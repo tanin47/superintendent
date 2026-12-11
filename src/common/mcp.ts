@@ -40,6 +40,7 @@ const TITLES: Record<string, string> = {
   read_result: 'Read result',
   set_result_tab_filter_and_sort: 'Filter and sort result tab',
   set_result_tab_selection: 'Select in result tab',
+  set_result_tab_chart: 'Chart result tab',
   list_tabs: 'List tabs',
   open_query_tab: 'Open query tab',
   open_result_tab: 'Open result tab',
@@ -226,6 +227,25 @@ export const MCP_TOOLS = [
         required: ['from'],
       },
       columns: {type: 'array', items: {type: 'string'}, description: 'The names of the columns to select.'},
+      activate: activateArg(),
+    },
+    ['id'],
+  ),
+  tool(
+    'set_result_tab_chart',
+    'Show a result tab as a chart, or switch it back to the table. The chart plots the tab\'s rows as they are, after its filters and sorts, up to the first 50,000 rows. ' +
+      'It doesn\'t aggregate, so run a query that groups and sums the rows first, for example one row per month or per category. ' +
+      'Omitted settings keep their current value, or are picked from the column types when the tab has no chart yet. ' +
+      'The chart is saved with the project. Returns the chart settings in use.',
+    {
+      id: {...TAB_ID_ARG, description: 'A result tab id from list_tabs.'},
+      view: {type: 'string', enum: ['chart', 'table'], description: 'Defaults to chart. Pass table to show the rows again; the chart settings are kept.'},
+      type: {type: 'string', enum: ['bar', 'line', 'area', 'scatter', 'pie'], description: 'Line or area for a trend over time, bar to compare categories, scatter for two numbers, pie for a few parts of a whole.'},
+      x: {type: ['string', 'null'], description: 'The column for the X axis, or the slice labels of a pie. Pass null to use the row number.'},
+      y: {type: 'array', items: {type: 'string'}, description: 'The number columns to plot, one series each. A pie or a split chart uses only the first.'},
+      split_by: {type: ['string', 'null'], description: 'A column whose values each get their own series, for example a region column to draw one line per region. Pass null to stop splitting.'},
+      stacked: {type: 'boolean', description: 'Whether to stack the series of a bar, line or area chart.'},
+      log_scale: {type: 'boolean', description: 'Whether the Y axis uses a log scale.'},
       activate: activateArg(),
     },
     ['id'],

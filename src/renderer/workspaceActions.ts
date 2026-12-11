@@ -15,6 +15,7 @@ import { bottomTabs, topTabs, type Tab } from './tabStore.svelte';
 import { sourceOf, track } from './tracking';
 import { renameHistory } from './historyStore.svelte';
 import { project } from './projectStore.svelte';
+import { deleteChart, renameChart } from './chartStore.svelte';
 
 export type ItemKind = 'table' | 'query' | 'database';
 export type Item = { kind: ItemKind; name: string; database: string | null };
@@ -32,6 +33,7 @@ export async function renameItem({ kind, database }: Item, from: string, to: str
   }
 
   renameHistory({ projectPath: project.path, database, queryName: from }, to);
+  renameChart(database, from, to);
 
   const queryTab = topTabs.tabs.find((tab) => tab.kind === 'query' && tab.queryName === from && tab.database === database);
   if (queryTab) {
@@ -67,6 +69,7 @@ export async function deleteItem({ kind, name, database }: Item): Promise<void> 
       deleteQuery(name);
     }
   }
+  deleteChart(database, name);
 
   const queryTab = topTabs.tabs.find((tab) => tab.kind === 'query' && tab.queryName === name && tab.database === database);
   if (queryTab) topTabs.close(queryTab.id);

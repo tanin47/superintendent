@@ -18,6 +18,8 @@ import {
   renameItem,
 } from './workspaceActions';
 import { track } from './tracking';
+import { CHART_TYPES, fitChart, isNumericColumn, type ChartConfig, type ChartType } from '../common/chart';
+import { resultView, savedChartConfig, setChartConfig, setResultView } from './chartStore.svelte';
 
 const MAX_CELL_LENGTH = 1000;
 
@@ -269,7 +271,17 @@ function describeTab(store: TabStore, tab: Tab, position: number): unknown {
     ...(tab.result && tab.result.filters.length > 0 ? { filters: plainFilters(tab.result.filters) } : {}),
     ...(tab.result && tab.result.sorts.length > 0 ? { sorts: plainSorts(tab.result.sorts) } : {}),
     ...(tab.result && tab.selection ? { selection: describeSelection(tab.selection, tab.result.columns) } : {}),
+    ...(tab.result && resultView(tab.database, tab.result.name) === 'chart' ? { chart: describeChart(tab.database, tab.result) } : {}),
   };
+}
+
+function describeChart(database: string | null, result: QueryResult): unknown {
+  const { type, x, y, splitBy, stacked, logScale } = fitChart(savedChartConfig(database, result.name), chartColumnsOf(result));
+  return { type, x, y, split_by: splitBy, stacked, log_scale: logScale };
+}
+
+function chartColumnsOf(result: QueryResult): { name: string; tpe: QueryColumn['tpe'] }[] {
+  return result.columns.map((column) => ({ name: column.name, tpe: column.tpe }));
 }
 
 function describeSelection({ selectedRowRange, selectedColRange }: TabSelection, columns: QueryColumn[]): unknown {
@@ -493,8 +505,49 @@ function setResultTabSelection(args: Args): unknown {
   const selectedColRange = parseColumnRange(args.columns, result.columns);
   tab.selection = selectedRowRange === null && selectedColRange === null ? null : { selectedRowRange, selectedColRange };
   tab.revealSelection = tab.selection !== null;
+  if (tab.selection !== null) setResultView(tab.database, result.name, 'table');
   bottomTabs.activate(tab.id, optionalBoolean(args, 'activate', true));
   return { id: tab.id, selection: tab.selection === null ? null : describeSelection(tab.selection, result.columns) };
+}
+
+function optionalColumn(args: Args, key: string, columns: QueryColumn[], fallback: string | null): string | null {
+  if (!(key in args) || args[key] === undefined) return fallback;
+  if (args[key] === null) return null;
+  return requireColumn(columns, args[key], key);
+}
+
+function setResultTabChart(args: Args): unknown {
+  const tab = requireResultTab(args);
+  const { result } = tab;
+  const view = args.view ?? 'chart';
+  if (view !== 'chart' && view !== 'table') throw new Error('view must be chart or table.');
+  const columns = chartColumnsOf(result);
+  const current = fitChart(savedChartConfig(tab.database, result.name), columns);
+  const type = (args.type ?? current.type) as ChartType;
+  if (!CHART_TYPES.includes(type)) throw new Error(`type must be one of: ${CHART_TYPES.join(', ')}.`);
+  let y = current.y;
+  if (args.y !== undefined && args.y !== null) {
+    if (!Array.isArray(args.y) || args.y.length === 0) throw new Error('y must be a non-empty list of column names.');
+    const numeric = result.columns.filter((column) => isNumericColumn(column.tpe)).map((column) => column.name);
+    y = args.y.map((name) => {
+      if (typeof name !== 'string' || !numeric.includes(name)) {
+        throw new Error(numeric.length === 0 ? 'The result has no number columns to plot.' : `y must name number columns: ${numeric.join(', ')}.`);
+      }
+      return name;
+    });
+  }
+  const requested: ChartConfig = {
+    type,
+    x: optionalColumn(args, 'x', result.columns, current.x),
+    y,
+    splitBy: optionalColumn(args, 'split_by', result.columns, current.splitBy),
+    stacked: optionalBoolean(args, 'stacked', current.stacked),
+    logScale: optionalBoolean(args, 'log_scale', current.logScale),
+  };
+  setChartConfig(tab.database, result.name, fitChart(requested, columns));
+  setResultView(tab.database, result.name, view);
+  bottomTabs.activate(tab.id, optionalBoolean(args, 'activate', true));
+  return { id: tab.id, view, chart: describeChart(tab.database, result) };
 }
 
 function findTab(args: Args): { store: TabStore; tab: Tab } {
@@ -539,6 +592,7 @@ const TOOLS: Record<string, (args: Args) => unknown> = {
   read_result: readResult,
   set_result_tab_filter_and_sort: setResultTabFilterAndSort,
   set_result_tab_selection: setResultTabSelection,
+  set_result_tab_chart: setResultTabChart,
   list_tabs: listTabs,
   open_query_tab: openQueryTabTool,
   open_result_tab: openResultTab,

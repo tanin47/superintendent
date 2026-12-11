@@ -154,7 +154,7 @@ describe('Workspace query', () => {
 
     it('edits the query and re-runs it into the same result', async () => {
         const name = await queryName()
-        await expect(resultTab().$('button=Edit')).toBeDisabled()
+        await expect(resultTab().$('[data-testid="result-edit"]')).toBeDisabled()
 
         await runQuery("SELECT firstname, email FROM normal WHERE firstname = 'Har'")
         await expectTable({ columns: ['firstname', 'email'], rows: [['Har', 'Har"quote"someone@yopmail.com']] })

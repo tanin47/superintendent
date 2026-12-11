@@ -10,6 +10,7 @@ import {Parser} from "csv-parse";
 import {checkAgentQuery} from "./agentQuery";
 import {getRandomName} from "./randomName";
 import {toColumnStats} from "../common/columnStats";
+import {toChartValue, type ChartRows, type ChartValue} from "../common/chart";
 import {ClipboardContent, ColumnStats, ColumnType, CopySelection, CsvExportResult, CsvExportSource, Filter, FilterOp, InsertValues, DatabaseConnection, DatabaseSource, QueryColumn, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, StatsColumn, PROJECT_FILE_VERSION, ProjectManifest} from "../common/types";
 import * as path from "node:path";
 import * as os from "node:os";
@@ -101,6 +102,9 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
       break
     case 'aggregateColumns':
       await reply(data, () => aggregateColumns(data.params))
+      break
+    case 'chartRows':
+      await reply(data, () => chartRows(data.params))
       break
     case 'saveProject':
       await reply(data, () => saveProject(data.params))
@@ -1039,6 +1043,74 @@ async function aggregateWorkspaceColumns(table: string, filters: Filter[], colum
     signal.removeEventListener('abort', interrupt)
     aggregateConnection.closeSync()
   }
+}
+
+async function chartRows({jobId, source, filters, sorts, columns, limit}: {
+  jobId: string
+  source: CsvExportSource
+  filters: Filter[]
+  sorts: Sort[]
+  columns: StatsColumn[]
+  limit: number
+}): Promise<ChartRows> {
+  const controller = new AbortController()
+  jobs.set(jobId, controller)
+  try {
+    const rows = source.kind === 'workspace'
+      ? await workspaceChartRows(source.table, filters, sorts, columns, limit + 1, controller.signal)
+      : await databaseChartRows(source, filters, sorts, columns, limit + 1, controller.signal)
+    return {rows: rows.slice(0, limit), truncated: rows.length > limit}
+  } catch (error) {
+    throw controller.signal.aborted ? new Error('Canceled') : error
+  } finally {
+    jobs.delete(jobId)
+  }
+}
+
+async function workspaceChartRows(table: string, filters: Filter[], sorts: Sort[], columns: StatsColumn[], limit: number, signal: AbortSignal): Promise<ChartValue[][]> {
+  const chartConnection = await instance!.connect()
+  const interrupt = (): void => chartConnection.interrupt()
+  signal.addEventListener('abort', interrupt)
+  try {
+    const select = columns.map(({name}) => quoteIdentifier(name)).join(', ')
+    const filtered = buildFilteredSql(table, filters)
+    const reader = await chartConnection.runAndReadAll(`SELECT ${select} FROM (${filtered.sql})${buildOrderByClause(sorts)} LIMIT ${limit}`, filtered.values)
+    return reader.getRowsJS().map((row) => row.map((value, index) => toChartValue(value, columns[index].tpe)))
+  } finally {
+    signal.removeEventListener('abort', interrupt)
+    chartConnection.closeSync()
+  }
+}
+
+async function databaseChartRows(
+  {connection: databaseConnection, source}: Extract<CsvExportSource, {kind: 'database'}>,
+  filters: Filter[],
+  sorts: Sort[],
+  columns: StatsColumn[],
+  limit: number,
+  signal: AbortSignal,
+): Promise<ChartValue[][]> {
+  const rows: ChartValue[][] = []
+  let indexes: number[] = []
+  await remote.streamRows({
+    connection: databaseConnection,
+    source,
+    filters,
+    sorts,
+    page: {limit, offset: 0},
+    signal,
+    onColumns: async (streamed) => {
+      indexes = columns.map(({name}) => {
+        const index = streamed.findIndex((column) => column.name === name)
+        if (index === -1) throw new Error(`The result has no column named "${name}". Run the query again.`)
+        return index
+      })
+    },
+    onRows: async (batch) => {
+      for (const row of batch) rows.push(indexes.map((index, column) => toChartValue(row[index], columns[column].tpe)))
+    },
+  })
+  return rows
 }
 
 function buildLimitClause(selection: CopySelection): string {

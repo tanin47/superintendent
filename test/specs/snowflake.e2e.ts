@@ -46,14 +46,14 @@ describe('Snowflake', () => {
     })
 
     it('says editing is not supported', async () => {
-        const edit = resultTab().$('button=Edit')
+        const edit = resultTab().$('[data-testid="result-edit"]')
         await expect(edit).toBeDisabled()
         await expect(edit.parentElement()).toHaveAttribute('data-tip', "Editing isn't supported for Snowflake.")
 
         await chooseQuerySource(DATABASE)
         await runQuery('SELECT NAME FROM USERS ORDER BY ID')
         await expectTable({ columns: ['NAME'], rows: [['Har'], ['Joy'], ['Ann']] })
-        await expect(resultTab().$('button=Edit').parentElement()).toHaveAttribute('data-tip', "Editing isn't supported for Snowflake.")
+        await expect(resultTab().$('[data-testid="result-edit"]').parentElement()).toHaveAttribute('data-tip', "Editing isn't supported for Snowflake.")
     })
 
     it('sorts and filters a table', async () => {
@@ -125,7 +125,7 @@ describe('Snowflake', () => {
     })
 
     it('downloads a table to the Workspace and queries it there', async () => {
-        await resultTab().$('button=Download to Workspace').click()
+        await resultTab().$('[data-testid="result-download"]').click()
         const dialog = $('dialog[open]')
         await dialog.$('button=Download').click()
         await expect(dialog).not.toBeExisting()
