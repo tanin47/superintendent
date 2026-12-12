@@ -18,7 +18,7 @@ import {addWindow, allWindows, bringToFront, lastFocusedWindow, removeWindow, wi
 import {CSV_DELIMITERS, formatCsv, type CsvImportOptions} from "../common/csv";
 import type {PivotQuery} from "../common/pivot";
 import type {MenuCommand} from "../preload";
-import type {CopySelection, CsvExportSource, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResultType, QueryRowId, Preferences, ProjectManifest, HistoryChange, SavedDatabase, Sort, SqliteConnectionConfig, StatsColumn} from "../common/types";
+import type {ClipboardContent, CopySelection, CsvExportSource, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResultType, QueryRowId, Preferences, ProjectManifest, HistoryChange, SavedDatabase, Sort, SqliteConnectionConfig, StatsColumn} from "../common/types";
 import {PROJECT_EXTENSION} from "../common/types";
 
 initializeErrorReporting();
@@ -474,6 +474,9 @@ app.whenReady().then(() => {
     const content = await databaseApiFor(event).copyCells(jobId, source, filters, sorts, selection, (done) => {
       if (!event.sender.isDestroyed()) event.sender.send('job-progress', jobId, done)
     });
+    await clipboard.write([new ClipboardItem({'text/plain': content.text, 'text/html': content.html})]);
+  });
+  ipcMain.handle('write-clipboard', async (_event, content: ClipboardContent) => {
     await clipboard.write([new ClipboardItem({'text/plain': content.text, 'text/html': content.html})]);
   });
   ipcMain.handle('aggregate-columns', (event, jobId: string, source: CsvExportSource, filters: Filter[], columns: StatsColumn[]) =>

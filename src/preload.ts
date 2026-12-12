@@ -5,7 +5,7 @@ import type { McpStatus } from './common/mcp';
 import type { ChartRows } from './common/chart';
 import type { PivotGroups, PivotQuery } from './common/pivot';
 import type { Agent, AgentChatEvent, AgentChatOptions, AgentModel, AgentStatus, AgentUsage } from './common/agent';
-import type {ColumnStats, CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, SqliteConnectionConfig, DatabaseSource, TableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, StatsColumn, ProjectManifest, HistoryChange, HistoryEntry} from "./common/types";
+import type {ClipboardContent, ColumnStats, CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, SqliteConnectionConfig, DatabaseSource, TableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, StatsColumn, ProjectManifest, HistoryChange, HistoryEntry} from "./common/types";
 
 export type MenuCommand = 'save' | 'save-as' | 'import-csv' | 'toggle-claude' | 'toggle-sidebar' | 'new-query';
 
@@ -69,6 +69,7 @@ const electron = {
   chooseCsvPath: (name: string): Promise<string | null> => ipcRenderer.invoke('choose-csv-path', name),
   exportCsv: (jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], path: string, delimiter: string): Promise<CsvExportResult> =>
     ipcRenderer.invoke('export-csv', jobId, source, filters, sorts, path, delimiter),
+  writeClipboard: (content: ClipboardContent): Promise<void> => ipcRenderer.invoke('write-clipboard', content),
   copyCells: (jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], selection: CopySelection): Promise<void> =>
     ipcRenderer.invoke('copy-cells', jobId, source, filters, sorts, selection),
   aggregateColumns: (jobId: string, source: CsvExportSource, filters: Filter[], columns: StatsColumn[]): Promise<ColumnStats[]> =>

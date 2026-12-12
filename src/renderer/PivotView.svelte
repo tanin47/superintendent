@@ -247,13 +247,7 @@
     builder.addHeader(selectColumns(header, copy));
     const rowsToCopy = copy.rows === null ? body : body.slice(copy.rows.start, copy.rows.end + 1);
     for (const row of rowsToCopy) builder.addRow(selectColumns(row, copy));
-    const content = builder.build();
-    await navigator.clipboard.write([
-      new ClipboardItem({
-        'text/plain': new Blob([content.text], { type: 'text/plain' }),
-        'text/html': new Blob([content.html], { type: 'text/html' }),
-      }),
-    ]);
+    await window.electron.writeClipboard(builder.build());
     const colCount = copy.cols === null ? header.length : copy.cols.end - copy.cols.start + 1;
     const description =
       copy.rows === null && copy.cols === null
