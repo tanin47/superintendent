@@ -3,6 +3,7 @@ import * as fs from 'node:fs'
 import {DatabaseSync, type StatementSync} from 'node:sqlite'
 import {buildInsertValues} from '../common/insert'
 import {toColumnStats} from '../common/columnStats'
+import {buildPivotSql, toPivotGroups, type PivotBucket, type PivotDialect, type PivotGroups, type PivotQuery} from '../common/pivot'
 import type {ColumnStats, ColumnType, DatabaseQueryResult, DatabaseSource, DatabaseTableInfo, Filter, FilterOp, InsertValues, QueryColumn, QueryRow, QueryRowId, Sort, SqliteConnectionConfig, StatsColumn, TableRef} from '../common/types'
 
 type Value = null | bigint | number | string | Uint8Array
@@ -543,6 +544,40 @@ function aggregateColumns({connection, source, filters, columns}: {connection: S
   })
 }
 
+function sqliteBucket(column: string, bucket: PivotBucket): string {
+  switch (bucket) {
+    case 'day': return `date(${column})`
+    case 'week': return `date(${column}, 'weekday 0', '-6 days')`
+    case 'month': return `strftime('%Y-%m-01', ${column})`
+    case 'quarter': return `printf('%s-%02d-01', strftime('%Y', ${column}), (CAST(strftime('%m', ${column}) AS INTEGER) - 1) / 3 * 3 + 1)`
+    case 'year': return `strftime('%Y-01-01', ${column})`
+  }
+}
+
+function pivotGroups({connection, source, filters, query}: {connection: SqliteConnectionConfig, source: DatabaseSource, filters: Filter[], query: PivotQuery}): PivotGroups {
+  return withDatabase(connection, true, (db) => {
+    const run = (sum: string): PivotGroups => {
+      const dialect: PivotDialect = {
+        quote: quoteIdentifier,
+        bucket: sqliteBucket,
+        timestampText: (column) => column,
+        measure: (measure, column) => (measure.kind === 'sum' ? `${sum}(${column})` : null),
+      }
+      const {select, groupBy, orderBy} = buildPivotSql(query, dialect)
+      const statement = source.kind === 'table'
+        ? buildTableCountStatement(source.table, tableColumns(db, source.table), filters, select)
+        : buildCountStatement(db, source.sql, filters, select)
+      return toPivotGroups(all(db, `${statement.text}${groupBy}${orderBy} LIMIT ${query.limit + 1}`, statement.values), query)
+    }
+    try {
+      return run('SUM')
+    } catch (error) {
+      if (!(error instanceof Error && /integer overflow/i.test(error.message))) throw error
+      return run('TOTAL')
+    }
+  })
+}
+
 function describeError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error)
   if (/readonly database|unable to open database file/i.test(message)) {
@@ -551,7 +586,7 @@ function describeError(error: unknown): string {
   return message
 }
 
-const handlers = {loadTables, runQuery, viewTable, updateCell, insertRow, deleteRow, aggregateColumns}
+const handlers = {loadTables, runQuery, viewTable, updateCell, insertRow, deleteRow, aggregateColumns, pivotGroups}
 
 export type SqliteOperation = keyof typeof handlers | 'streamRows'
 

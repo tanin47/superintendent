@@ -12,11 +12,10 @@ The planted answer: on 2026-06-01 the Slack integration moved from the Team plan
 
 ## Setup
 
+The `postgres` service in `docker-compose.yml` loads `pagewell.sql` into a `pagewell` database when it is first created. After regenerating `pagewell.sql`, recreate the container (this also resets `super_dev` and `super_test`):
+
 ```sh
-cd test/demo
-export PGPASSWORD=dev
-psql -U postgres -h localhost -d postgres -c "DROP DATABASE IF EXISTS pagewell" -c "DROP ROLE IF EXISTS super_dev_user" -c "CREATE ROLE super_dev_user LOGIN PASSWORD 'dev'" -c "CREATE DATABASE pagewell"
-psql -q -U postgres -h localhost -d pagewell -f pagewell.sql -c "GRANT SELECT ON ALL TABLES IN SCHEMA public TO super_dev_user"
+docker compose rm -sfv postgres && docker compose up -d --wait postgres
 ```
 
 Before each take, start from an empty project and keep `test/demo` open in Finder.
@@ -30,7 +29,7 @@ Drag `subscriptions.csv` onto the left panel. The `subscriptions` table opens wi
 Add database → PostgreSQL. Name: `pagewell-prod`. Paste into Connection URL:
 
 ```
-postgres://super_dev_user:dev@localhost:5432/pagewell
+postgres://super_dev_user:dev@localhost:55432/pagewell
 ```
 
 ### 3. Download integrations

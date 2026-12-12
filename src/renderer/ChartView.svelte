@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, type Snippet } from 'svelte';
   import * as echarts from 'echarts/core';
   import { BarChart, LineChart, PieChart, ScatterChart } from 'echarts/charts';
   import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
@@ -20,13 +20,26 @@
     rows,
     complete,
     onmessage,
+    pivot = null,
+    pivotSettings,
   }: {
     result: QueryResult;
     database: string | null;
     rows: QueryRow[];
     complete: boolean;
     onmessage: (message: string) => void;
+    pivot?: PivotChartData | null;
+    pivotSettings?: Snippet;
   } = $props();
+
+  type PivotChartData = {
+    columns: StatsColumn[];
+    rows: ChartValue[][] | null;
+    config: ChartConfig;
+    notes: string[];
+    loading: boolean;
+    errorMessage: string | null;
+  };
 
   const TYPES: { type: ChartType; label: string; icon: string }[] = [
     { type: 'bar', label: 'Bar', icon: 'ph-chart-bar' },
@@ -36,14 +49,21 @@
     { type: 'pie', label: 'Pie', icon: 'ph-chart-pie-slice' },
   ];
 
-  const columns = $derived<StatsColumn[]>(result.columns.map((column) => ({ name: column.name, tpe: column.tpe })));
+  const resultColumns = $derived<StatsColumn[]>(result.columns.map((column) => ({ name: column.name, tpe: column.tpe })));
+  const columns = $derived(pivot?.columns ?? resultColumns);
   const numericColumns = $derived(columns.filter((column) => isNumericColumn(column.tpe)).map((column) => column.name));
-  const config = $derived(fitChart(savedChartConfig(database, result.name), columns));
+  const config = $derived(pivot?.config ?? fitChart(savedChartConfig(database, result.name), resultColumns));
   const neededKey = $derived(config.y.length === 0 ? '' : chartColumns(config).join('\u0000'));
   const isPie = $derived(config.type === 'pie');
   const seriesCount = $derived(config.splitBy !== null ? 2 : config.y.length);
 
   function update(patch: Partial<ChartConfig>): void {
+    if (pivot !== null) {
+      const { type, stacked, logScale } = { ...config, ...patch };
+      setChartConfig(database, result.name, { ...fitChart(savedChartConfig(database, result.name), resultColumns), type, stacked, logScale });
+      track('chart_change', { source: sourceOf(database), type, series: config.y.length, split: config.splitBy !== null, pivot: true });
+      return;
+    }
     const next = fitChart({ ...config, ...patch }, columns);
     setChartConfig(database, result.name, next);
     track('chart_change', { source: sourceOf(database), type: next.type, series: next.y.length, split: next.splitBy !== null });
@@ -60,7 +80,7 @@
     const base = result;
     errorMessage = null;
     loading = false;
-    if (key === '') {
+    if (key === '' || pivot !== null) {
       data = null;
       return;
     }
@@ -128,7 +148,10 @@
     }
   });
 
-  const built = $derived(data !== null && theme !== null && data.key === neededKey ? buildChart(config, columns, data.rows, theme) : null);
+  const chartRows = $derived(pivot !== null ? pivot.rows : data !== null && data.key === neededKey ? data.rows : null);
+  const built = $derived(chartRows !== null && theme !== null ? buildChart(config, columns, chartRows, theme) : null);
+  const shownError = $derived(pivot !== null ? pivot.errorMessage : errorMessage);
+  const shownLoading = $derived(pivot !== null ? pivot.loading : loading);
 
   $effect(() => {
     if (chart === null) return;
@@ -139,8 +162,8 @@
   onDestroy(() => chart?.dispose());
 
   const notes = $derived.by(() => {
-    const list: string[] = [];
-    if (data?.truncated) {
+    const list: string[] = [...(pivot?.notes ?? [])];
+    if (pivot === null && data?.truncated) {
       const shown = data.rows.length.toLocaleString();
       list.push(complete ? `Showing the first ${shown} rows.` : `Showing the first ${shown} of ${result.count.toLocaleString()} rows. Aggregate in the query to chart all of them.`);
     }
@@ -210,11 +233,11 @@
     <div bind:this={container} bind:clientWidth={width} bind:clientHeight={height} class="min-h-0 flex-1" data-testid="chart-canvas" data-series={built?.summary ?? ''}></div>
     {#if emptyMessage !== null}
       <div class="absolute inset-0 flex items-center justify-center p-6 text-center text-xs opacity-60" data-testid="chart-empty">{emptyMessage}</div>
-    {:else if errorMessage !== null}
+    {:else if shownError !== null}
       <div class="absolute inset-0 flex items-center justify-center gap-2 p-6 text-center text-xs text-error" data-testid="chart-error">
-        <i class="ph ph-warning-circle text-base"></i>{errorMessage}
+        <i class="ph ph-warning-circle text-base"></i>{shownError}
       </div>
-    {:else if loading && built === null}
+    {:else if shownLoading && built === null}
       <div class="absolute inset-0 flex items-center justify-center"><span class="loading loading-spinner loading-sm opacity-60"></span></div>
     {/if}
     {#if notes.length > 0 && emptyMessage === null}
@@ -244,76 +267,82 @@
       </div>
     </div>
 
-    <label class="flex flex-col gap-1">
-      <span class="opacity-60">{isPie ? 'Label' : 'X axis'}</span>
-      <select
-        class="select select-xs w-full"
-        value={config.x ?? ''}
-        onchange={(event) => update({ x: event.currentTarget.value === '' ? null : event.currentTarget.value })}
-        data-testid="chart-x"
-      >
-        <option value="">Row number</option>
-        {#each columns as column (column.name)}
-          <option value={column.name}>{column.name}</option>
-        {/each}
-      </select>
-    </label>
-
-    <div class="flex flex-col gap-1">
-      <span class="opacity-60">{isPie ? 'Value' : 'Y axis'}</span>
-      {#each config.y as name (name)}
-        <div class="flex items-center gap-1 rounded bg-base-content/5 py-0.5 pr-0.5 pl-2" data-testid="chart-y">
-          <span class="min-w-0 flex-1 truncate" title={name}>{name}</span>
-          {#if config.y.length > 1}
-            <button class="btn btn-ghost btn-xs btn-square h-5 min-h-5 w-5" onclick={() => update({ y: config.y.filter((other) => other !== name) })} data-testid="chart-y-remove">
-              <i class="ph ph-x text-xs"></i>
-            </button>
-          {/if}
-        </div>
-      {/each}
-      {#if config.y.length === 0 && numericColumns.length > 0}
-        <select class="select select-xs w-full" value="" onchange={(event) => update({ y: [event.currentTarget.value] })} data-testid="chart-y-pick">
-          <option value="" disabled>Pick a column</option>
-          {#each numericColumns as name (name)}
-            <option value={name}>{name}</option>
-          {/each}
-        </select>
-      {:else if canAddY}
-        <select
-          class="select select-xs select-ghost w-full opacity-70"
-          value=""
-          onchange={(event) => {
-            update({ y: [...config.y, event.currentTarget.value] });
-            event.currentTarget.value = '';
-          }}
-          data-testid="chart-y-add"
-        >
-          <option value="" disabled>Add a series</option>
-          {#each availableY as name (name)}
-            <option value={name}>{name}</option>
-          {/each}
-        </select>
-      {/if}
-    </div>
-
-    {#if !isPie}
+    {#if pivot !== null}
+      {@render pivotSettings?.()}
+    {:else}
       <label class="flex flex-col gap-1">
-        <span class="opacity-60">Split by</span>
+        <span class="opacity-60">{isPie ? 'Label' : 'X axis'}</span>
         <select
           class="select select-xs w-full"
-          value={config.splitBy ?? ''}
-          onchange={(event) => update({ splitBy: event.currentTarget.value === '' ? null : event.currentTarget.value })}
-          data-testid="chart-split"
+          value={config.x ?? ''}
+          onchange={(event) => update({ x: event.currentTarget.value === '' ? null : event.currentTarget.value })}
+          data-testid="chart-x"
         >
-          <option value="">None</option>
-          {#each columns.filter((column) => column.name !== config.x && !config.y.includes(column.name)) as column (column.name)}
+          <option value="">Row number</option>
+          {#each columns as column (column.name)}
             <option value={column.name}>{column.name}</option>
           {/each}
         </select>
-        {#if config.splitBy !== null}
-          <span class="opacity-50">One series for each {config.splitBy} value.</span>
-        {/if}
       </label>
+
+      <div class="flex flex-col gap-1">
+        <span class="opacity-60">{isPie ? 'Value' : 'Y axis'}</span>
+        {#each config.y as name (name)}
+          <div class="flex items-center gap-1 rounded bg-base-content/5 py-0.5 pr-0.5 pl-2" data-testid="chart-y">
+            <span class="min-w-0 flex-1 truncate" title={name}>{name}</span>
+            {#if config.y.length > 1}
+              <button class="btn btn-ghost btn-xs btn-square h-5 min-h-5 w-5" onclick={() => update({ y: config.y.filter((other) => other !== name) })} data-testid="chart-y-remove">
+                <i class="ph ph-x text-xs"></i>
+              </button>
+            {/if}
+          </div>
+        {/each}
+        {#if config.y.length === 0 && numericColumns.length > 0}
+          <select class="select select-xs w-full" value="" onchange={(event) => update({ y: [event.currentTarget.value] })} data-testid="chart-y-pick">
+            <option value="" disabled>Pick a column</option>
+            {#each numericColumns as name (name)}
+              <option value={name}>{name}</option>
+            {/each}
+          </select>
+        {:else if canAddY}
+          <select
+            class="select select-xs select-ghost w-full opacity-70"
+            value=""
+            onchange={(event) => {
+              update({ y: [...config.y, event.currentTarget.value] });
+              event.currentTarget.value = '';
+            }}
+            data-testid="chart-y-add"
+          >
+            <option value="" disabled>Add a series</option>
+            {#each availableY as name (name)}
+              <option value={name}>{name}</option>
+            {/each}
+          </select>
+        {/if}
+      </div>
+    {/if}
+
+    {#if !isPie}
+      {#if pivot === null}
+        <label class="flex flex-col gap-1">
+          <span class="opacity-60">Split by</span>
+          <select
+            class="select select-xs w-full"
+            value={config.splitBy ?? ''}
+            onchange={(event) => update({ splitBy: event.currentTarget.value === '' ? null : event.currentTarget.value })}
+            data-testid="chart-split"
+          >
+            <option value="">None</option>
+            {#each columns.filter((column) => column.name !== config.x && !config.y.includes(column.name)) as column (column.name)}
+              <option value={column.name}>{column.name}</option>
+            {/each}
+          </select>
+          {#if config.splitBy !== null}
+            <span class="opacity-50">One series for each {config.splitBy} value.</span>
+          {/if}
+        </label>
+      {/if}
 
       <div class="flex flex-col gap-1.5">
         {#if config.type !== 'scatter' && seriesCount > 1}

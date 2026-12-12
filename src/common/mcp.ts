@@ -41,6 +41,7 @@ const TITLES: Record<string, string> = {
   set_result_tab_filter_and_sort: 'Filter and sort result tab',
   set_result_tab_selection: 'Select in result tab',
   set_result_tab_chart: 'Chart result tab',
+  set_result_tab_pivot: 'Pivot result tab',
   list_tabs: 'List tabs',
   open_query_tab: 'Open query tab',
   open_result_tab: 'Open result tab',
@@ -53,6 +54,23 @@ const TITLES: Record<string, string> = {
 
 export function mcpToolTitle(name: string): string {
   return TITLES[name] ?? name.replace(/_/g, ' ').replace(/^./, (letter) => letter.toUpperCase())
+}
+
+const PIVOT_ROW_ARG = {
+  type: 'object',
+  properties: {
+    column: {type: 'string'},
+  },
+  required: ['column'],
+}
+
+const PIVOT_FIELD_ARG = {
+  type: 'object',
+  properties: {
+    column: {type: 'string'},
+    bucket: {type: 'string', enum: ['day', 'week', 'month', 'quarter', 'year'], description: 'Groups a timestamp column by this period. Ignored for other columns.'},
+  },
+  required: ['column'],
 }
 
 function tool(name: string, description: string, properties: Record<string, unknown> = {}, required: string[] = []) {
@@ -234,7 +252,8 @@ export const MCP_TOOLS = [
   tool(
     'set_result_tab_chart',
     'Show a result tab as a chart, or switch it back to the table. The chart plots the tab\'s rows as they are, after its filters and sorts, up to the first 50,000 rows. ' +
-      'It doesn\'t aggregate, so run a query that groups and sums the rows first, for example one row per month or per category. ' +
+      'It doesn\'t aggregate, so run a query that groups and sums the rows first, for example one row per month or per category, or pivot the tab with set_result_tab_pivot. ' +
+      'When the tab is pivoted, the chart plots the pivot instead: its first row field is the X axis and the other fields split the series, so x, y and split_by can\'t be set. ' +
       'Omitted settings keep their current value, or are picked from the column types when the tab has no chart yet. ' +
       'The chart is saved with the project. Returns the chart settings in use.',
     {
@@ -246,6 +265,31 @@ export const MCP_TOOLS = [
       split_by: {type: ['string', 'null'], description: 'A column whose values each get their own series, for example a region column to draw one line per region. Pass null to stop splitting.'},
       stacked: {type: 'boolean', description: 'Whether to stack the series of a bar, line or area chart.'},
       log_scale: {type: 'boolean', description: 'Whether the Y axis uses a log scale.'},
+      activate: activateArg(),
+    },
+    ['id'],
+  ),
+  tool(
+    'set_result_tab_pivot',
+    'Pivot a result tab, or turn its pivot off. The pivot groups the tab\'s rows, after its filters, by the row fields and the column field, and aggregates one value for each group. ' +
+      'The database does the grouping, so it covers every row, not only the loaded ones. The table view shows the pivot grid, and the chart view charts it. ' +
+      'Omitted settings keep their current value, or are picked from the column types when the tab has no pivot yet. ' +
+      'The pivot is saved with the project. Returns the pivot settings in use.',
+    {
+      id: {...TAB_ID_ARG, description: 'A result tab id from list_tabs.'},
+      enabled: {type: 'boolean', description: 'Defaults to true. Pass false to show the rows again; the pivot settings are kept.'},
+      view: {type: 'string', enum: ['table', 'chart'], description: 'Whether to show the pivot as a grid or as a chart. Omit to keep the current view.'},
+      rows: {type: 'array', items: PIVOT_ROW_ARG, description: 'The columns to group the rows by, outermost first. Pass an empty list for a single row that aggregates every row.'},
+      column: {anyOf: [PIVOT_FIELD_ARG, {type: 'null'}], description: 'The column whose values each get their own column in the grid, or their own series in the chart. Pass null for none.'},
+      value: {
+        type: 'object',
+        properties: {
+          aggregate: {type: 'string', enum: ['sum', 'count', 'count_distinct', 'avg', 'max', 'min']},
+          column: {type: 'string', description: 'The column to aggregate. Leave it out for count, which counts the rows. Sum, avg, min and max need a number column.'},
+        },
+        required: ['aggregate'],
+        description: 'What to show for each group.',
+      },
       activate: activateArg(),
     },
     ['id'],

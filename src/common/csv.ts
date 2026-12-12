@@ -18,3 +18,9 @@ export type CsvImportOptions = {
 export function isParquetFile(path: string): boolean {
   return /\.parquet$/i.test(path);
 }
+
+export function formatCsv(rows: string[][], delimiter: string): string {
+  const field = (text: string): string =>
+    /["\r\n]/.test(text) || text.includes(delimiter) ? `"${text.replaceAll('"', '""')}"` : text;
+  return rows.map((row) => row.map(field).join(delimiter)).join('\n') + '\n';
+}

@@ -138,6 +138,37 @@ describe('Copy', () => {
         })
     })
 
+    describe('Pivot', () => {
+        afterEach(async () => {
+            await restartApp()
+        })
+
+        it('copies the selected rows, columns, and cells of the pivot', async () => {
+            await runQuery(`SELECT * FROM (VALUES ('a', 'x', 1), ('b', 'x', 2), ('a', 'y', 3)) AS t(cat, region, n)`)
+            await resultTab().$('[data-testid="result-pivot"]').click()
+            await resultTab().$('[data-testid="pivot-column"]').selectByVisibleText('region')
+            await expect(resultTab().$$('[data-testid="pivot-value-header"]')).toBeElementsArrayOfSize(2)
+
+            await resultTab().$$('[data-testid="pivot-row-number"]')[1].click()
+            await copySelection('Copied 1 row')
+            const { text, html } = await readClipboard()
+            expect(text).toBe('cat,x,y\nb,2,0')
+            expect(html).toContain(`<tr><td ${BORDER}>2</td><td ${BORDER}>b</td><td ${BORDER}>2</td><td ${BORDER}>0</td></tr>`)
+
+            await resultTab().$$('[data-testid="pivot-value-header"]')[1].click()
+            await copySelection('Copied 1 column')
+            expect((await readClipboard()).text).toBe('y\n3\n0')
+
+            await resultTab().$$('[data-testid="pivot-cell"]')[2].click()
+            await copySelection('Copied 1 cell')
+            expect((await readClipboard()).text).toBe('2')
+
+            await resultTab().$('[data-testid="pivot-select-all"]').click()
+            await copySelection('Copied all 2 rows')
+            expect((await readClipboard()).text).toBe('cat,x,y\na,1,3\nb,2,0')
+        })
+    })
+
     describe('PostgreSQL', () => {
         beforeEach(async () => {
             await withPostgres(async (client) => {

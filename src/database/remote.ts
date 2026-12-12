@@ -6,6 +6,8 @@ import * as sqlserver from './sqlserver'
 import * as sqlite from './sqlite'
 import {isClickhouseConnection, isMysqlConnection, isSnowflakeConnection, isSqliteConnection, isSqlServerConnection, type ColumnStats, type DatabaseConnection, type DatabaseQueryResult, type DatabaseSource, type DatabaseTableInfo, type Filter, type InsertValues, type QueryRow, type QueryRowId, type Sort, type StatsColumn, type TableRef} from '../common/types'
 
+import type {PivotGroups, PivotQuery} from '../common/pivot'
+
 export type {StreamColumn} from './postgres'
 
 export function loadTables({connection}: {connection: DatabaseConnection}): Promise<DatabaseTableInfo[]> {
@@ -81,4 +83,13 @@ export function aggregateColumns({connection, ...params}: {connection: DatabaseC
   if (isMysqlConnection(connection)) return mysql.aggregateColumns({connection, ...params})
   if (isSqlServerConnection(connection)) return sqlserver.aggregateColumns({connection, ...params})
   return postgres.aggregateColumns({connection, ...params})
+}
+
+export function pivotGroups({connection, ...params}: {connection: DatabaseConnection, source: DatabaseSource, filters: Filter[], query: PivotQuery, signal: AbortSignal}): Promise<PivotGroups> {
+  if (isSqliteConnection(connection)) return sqlite.pivotGroups({connection, ...params})
+  if (isClickhouseConnection(connection)) return clickhouse.pivotGroups({connection, ...params})
+  if (isSnowflakeConnection(connection)) return snowflake.pivotGroups({connection, ...params})
+  if (isMysqlConnection(connection)) return mysql.pivotGroups({connection, ...params})
+  if (isSqlServerConnection(connection)) return sqlserver.pivotGroups({connection, ...params})
+  return postgres.pivotGroups({connection, ...params})
 }

@@ -19,7 +19,8 @@ import {
 } from './workspaceActions';
 import { track } from './tracking';
 import { CHART_TYPES, fitChart, isNumericColumn, type ChartConfig, type ChartType } from '../common/chart';
-import { resultView, savedChartConfig, setChartConfig, setResultView } from './chartStore.svelte';
+import { pivotEnabled, resultView, savedChartConfig, savedPivotConfig, setChartConfig, setPivotConfig, setResultView } from './chartStore.svelte';
+import { PIVOT_AGGREGATES, PIVOT_BUCKETS, fitPivot, guessPivot, needsNumber, type PivotAggregate, type PivotBucket, type PivotField, type PivotValue } from '../common/pivot';
 
 const MAX_CELL_LENGTH = 1000;
 
@@ -271,13 +272,20 @@ function describeTab(store: TabStore, tab: Tab, position: number): unknown {
     ...(tab.result && tab.result.filters.length > 0 ? { filters: plainFilters(tab.result.filters) } : {}),
     ...(tab.result && tab.result.sorts.length > 0 ? { sorts: plainSorts(tab.result.sorts) } : {}),
     ...(tab.result && tab.selection ? { selection: describeSelection(tab.selection, tab.result.columns) } : {}),
+    ...(tab.result && pivotEnabled(tab.database, tab.result.name) ? { pivot: describePivot(tab.database, tab.result) } : {}),
     ...(tab.result && resultView(tab.database, tab.result.name) === 'chart' ? { chart: describeChart(tab.database, tab.result) } : {}),
   };
 }
 
 function describeChart(database: string | null, result: QueryResult): unknown {
   const { type, x, y, splitBy, stacked, logScale } = fitChart(savedChartConfig(database, result.name), chartColumnsOf(result));
+  if (pivotEnabled(database, result.name)) return { type, stacked, log_scale: logScale, plots: 'pivot' };
   return { type, x, y, split_by: splitBy, stacked, log_scale: logScale };
+}
+
+function describePivot(database: string | null, result: QueryResult): unknown {
+  const { enabled, rows, column, value } = fitPivot(savedPivotConfig(database, result.name), chartColumnsOf(result));
+  return { enabled, rows, column, value: value.column === null ? { aggregate: value.aggregate } : value };
 }
 
 function chartColumnsOf(result: QueryResult): { name: string; tpe: QueryColumn['tpe'] }[] {
@@ -521,6 +529,9 @@ function setResultTabChart(args: Args): unknown {
   const { result } = tab;
   const view = args.view ?? 'chart';
   if (view !== 'chart' && view !== 'table') throw new Error('view must be chart or table.');
+  if (pivotEnabled(tab.database, result.name) && ['x', 'y', 'split_by'].some((key) => args[key] !== undefined)) {
+    throw new Error('The tab is pivoted, so the chart plots the pivot. Change its rows, column and value with set_result_tab_pivot, or turn the pivot off first.');
+  }
   const columns = chartColumnsOf(result);
   const current = fitChart(savedChartConfig(tab.database, result.name), columns);
   const type = (args.type ?? current.type) as ChartType;
@@ -548,6 +559,53 @@ function setResultTabChart(args: Args): unknown {
   setResultView(tab.database, result.name, view);
   bottomTabs.activate(tab.id, optionalBoolean(args, 'activate', true));
   return { id: tab.id, view, chart: describeChart(tab.database, result) };
+}
+
+function parsePivotField(value: unknown, columns: QueryColumn[], what: string): PivotField {
+  if (typeof value !== 'object' || value === null) throw new Error(`${what} must be an object with a column.`);
+  const { column, bucket } = value as { column?: unknown; bucket?: unknown };
+  const name = requireColumn(columns, column, `${what}.column`);
+  if (bucket !== undefined && bucket !== null && !PIVOT_BUCKETS.includes(bucket as PivotBucket)) throw new Error(`${what}.bucket must be one of: ${PIVOT_BUCKETS.join(', ')}.`);
+  const isTime = columns.find((candidate) => candidate.name === name)!.tpe === 'timestamp';
+  return { column: name, bucket: isTime ? ((bucket as PivotBucket | undefined) ?? 'day') : null };
+}
+
+function parsePivotValue(value: unknown, columns: QueryColumn[]): PivotValue {
+  if (typeof value !== 'object' || value === null) throw new Error('value must be an object with an aggregate.');
+  const { aggregate, column } = value as { aggregate?: unknown; column?: unknown };
+  if (!PIVOT_AGGREGATES.includes(aggregate as PivotAggregate)) throw new Error(`aggregate must be one of: ${PIVOT_AGGREGATES.join(', ')}.`);
+  if (aggregate === 'count') return { aggregate: 'count', column: null };
+  const name = requireColumn(columns, column, `The column of ${aggregate}`);
+  if (needsNumber(aggregate as PivotAggregate) && !isNumericColumn(columns.find((candidate) => candidate.name === name)!.tpe)) {
+    const numeric = columns.filter((candidate) => isNumericColumn(candidate.tpe)).map((candidate) => candidate.name);
+    throw new Error(numeric.length === 0 ? `The result has no number columns to ${aggregate}.` : `${aggregate} needs a number column: ${numeric.join(', ')}.`);
+  }
+  return { aggregate: aggregate as PivotAggregate, column: name };
+}
+
+function setResultTabPivot(args: Args): unknown {
+  const tab = requireResultTab(args);
+  const { result } = tab;
+  const columns = chartColumnsOf(result);
+  const saved = savedPivotConfig(tab.database, result.name);
+  const current = saved === null ? guessPivot(columns) : fitPivot(saved, columns);
+  if (args.view !== undefined && args.view !== 'table' && args.view !== 'chart') throw new Error('view must be table or chart.');
+  let rows = current.rows;
+  if (args.rows !== undefined && args.rows !== null) {
+    if (!Array.isArray(args.rows)) throw new Error('rows must be a list.');
+    rows = args.rows.map((field, index) => ({ ...parsePivotField(field, result.columns, `rows[${index}]`), bucket: null }));
+  }
+  let column = current.column;
+  if (args.column === null) column = null;
+  else if (args.column !== undefined) column = parsePivotField(args.column, result.columns, 'column');
+  if (column !== null && rows.some((field) => field.column === column!.column)) throw new Error(`${column.column} can't be both a row and the column.`);
+  let value = current.value;
+  if (args.value !== undefined && args.value !== null) value = parsePivotValue(args.value, result.columns);
+  const enabled = optionalBoolean(args, 'enabled', true);
+  setPivotConfig(tab.database, result.name, fitPivot({ enabled, rows, column, value }, columns));
+  if (args.view !== undefined) setResultView(tab.database, result.name, args.view);
+  bottomTabs.activate(tab.id, optionalBoolean(args, 'activate', true));
+  return { id: tab.id, view: resultView(tab.database, result.name), pivot: describePivot(tab.database, result) };
 }
 
 function findTab(args: Args): { store: TabStore; tab: Tab } {
@@ -593,6 +651,7 @@ const TOOLS: Record<string, (args: Args) => unknown> = {
   set_result_tab_filter_and_sort: setResultTabFilterAndSort,
   set_result_tab_selection: setResultTabSelection,
   set_result_tab_chart: setResultTabChart,
+  set_result_tab_pivot: setResultTabPivot,
   list_tabs: listTabs,
   open_query_tab: openQueryTabTool,
   open_result_tab: openResultTab,

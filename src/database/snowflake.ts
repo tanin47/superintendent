@@ -1,6 +1,7 @@
 import * as crypto from 'node:crypto'
 import {reportError} from './errorReporting'
 import {toColumnStats} from '../common/columnStats'
+import {buildPivotSql, toPivotGroups, type PivotDialect, type PivotGroups, type PivotQuery} from '../common/pivot'
 import type {ColumnStats, ColumnType, DatabaseQueryResult, DatabaseSource, DatabaseTableInfo, Filter, FilterOp, QueryColumn, QueryRow, Sort, SnowflakeConnectionConfig, StatsColumn, TableRef} from '../common/types'
 import type {StreamColumn} from './postgres'
 
@@ -552,4 +553,27 @@ export async function aggregateColumns({connection, source, filters, columns, si
     : buildCountStatement(source.sql, filters, select)
   const result = await submit(connection, statement, signal)
   return toColumnStats(result.data[0], columns)
+}
+
+const PIVOT_DIALECT: PivotDialect = {
+  quote: quoteIdentifier,
+  bucket: (column, bucket) => `TO_VARCHAR(DATE_TRUNC('${bucket.toUpperCase()}', CAST(${column} AS TIMESTAMP_NTZ)), 'YYYY-MM-DD HH24:MI:SS')`,
+  timestampText: (column) => `TO_VARCHAR(CAST(${column} AS TIMESTAMP_NTZ), 'YYYY-MM-DD HH24:MI:SS.FF3')`,
+}
+
+export async function pivotGroups({connection, source, filters, query, signal}: {
+  connection: SnowflakeConnectionConfig
+  source: DatabaseSource
+  filters: Filter[]
+  query: PivotQuery
+  signal: AbortSignal
+}): Promise<PivotGroups> {
+  const {select, groupBy, orderBy} = buildPivotSql(query, PIVOT_DIALECT)
+  const statement = source.kind === 'table'
+    ? buildTableCountStatement(source.table, filters, select)
+    : buildCountStatement(source.sql, filters, select)
+  const result = await submit(connection, {...statement, text: `${statement.text}${groupBy}${orderBy} LIMIT ${query.limit + 1}`}, signal)
+  const rows: unknown[][] = []
+  for await (const chunk of readRows(connection, result, signal)) rows.push(...chunk)
+  return toPivotGroups(rows, query)
 }

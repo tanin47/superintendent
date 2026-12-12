@@ -10,6 +10,8 @@ services:
     volumes:
       - ./setup/postgres.sql:/docker-entrypoint-initdb.d/1_postgres.sql:ro
       - ./setup/dev_data/postgres.sql:/docker-entrypoint-initdb.d/2_dev_data.sql:ro
+      - ./setup/pagewell.sql:/docker-entrypoint-initdb.d/3_pagewell.sql:ro
+      - ./test/demo/pagewell.sql:/setup/pagewell_data.sql:ro
     healthcheck:
       test: pg_isready -U postgres
       interval: 2s

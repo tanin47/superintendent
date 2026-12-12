@@ -1,4 +1,5 @@
 import type {ColumnType, StatsColumn} from './types'
+import type {PivotConfig} from './pivot'
 
 export const CHART_TYPES = ['bar', 'line', 'area', 'scatter', 'pie'] as const
 
@@ -20,6 +21,7 @@ export interface SavedChart {
   name: string
   view: ResultView
   config: ChartConfig | null
+  pivot?: PivotConfig
 }
 
 export const CHART_MAX_POINTS = 50_000

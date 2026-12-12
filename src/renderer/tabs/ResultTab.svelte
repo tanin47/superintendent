@@ -3,7 +3,7 @@ import VirtualTable, {type Item} from "svelte-virtual-table-by-tanin";
 import {reportError} from "../errorReporting";
 import {onDestroy, tick} from "svelte";
 import {fade} from "svelte/transition";
-import type {CopySelection, Filter, InsertValues, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort, SortDirection} from "../../common/types";
+import type {ColumnStats, CopySelection, Filter, InsertValues, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort, SortDirection} from "../../common/types";
 import ColumnFilterDialog from "../ColumnFilterDialog.svelte";
 import CellEditDialog from "../CellEditDialog.svelte";
 import CellTextDialog from "../CellTextDialog.svelte";
@@ -14,8 +14,10 @@ import CopyDialog from "../CopyDialog.svelte";
 import SourceChip from "../SourceChip.svelte";
 import SelectionStats from "../SelectionStats.svelte";
 import ChartView from "../ChartView.svelte";
-import {setResultView} from "../chartStore.svelte";
+import PivotView from "../PivotView.svelte";
+import {savedPivotConfig, setPivotConfig, setResultView} from "../chartStore.svelte";
 import type {ResultView} from "../../common/chart";
+import {fitPivot, guessPivot} from "../../common/pivot";
 import {deleteStoreRow, ENGINES, findDatabase, insertStoreRow, isDatabaseTable, isMockResult, loadMoreStoreResult, requeryStoreResult, updateStoreCell} from "../databaseStore.svelte";
 import {markDirty} from "../projectStore.svelte";
 import {sourceOf, track} from "../tracking";
@@ -28,6 +30,7 @@ export let active = true
 export let selection: Selection | null = null
 export let revealSelection = false
 export let view: ResultView = 'table'
+export let pivoted = false
 
 function switchView(next: ResultView) {
   if (next === view) return
@@ -36,7 +39,36 @@ function switchView(next: ResultView) {
   track('result_view', {source: sourceOf(database), view: next})
 }
 
+function setPivoted(enabled: boolean) {
+  const columns = result.columns.map((column) => ({name: column.name, tpe: column.tpe}))
+  const saved = savedPivotConfig(database, result.name)
+  const current = saved === null ? guessPivot(columns) : fitPivot(saved, columns)
+  if (enabled) {
+    editing = false
+    selection = null
+    selectionAnchor = null
+  }
+  setPivotConfig(database, result.name, {...current, enabled})
+  track('pivot', {source: sourceOf(database), enabled})
+}
+
+function drill(filters: Filter[]) {
+  setPivoted(false)
+  setResultView(database, result.name, 'table')
+  const names = new Set(filters.map((filter) => filter.name))
+  void requery([...result.filters.filter((filter) => !names.has(filter.name)), ...filters], result.sorts)
+}
+
 let transferMode: 'export' | 'download' | null = null
+let pivotView: PivotView | undefined
+let pivotRows: string[][] | null = null
+let pivotStats: ColumnStats | null = null
+
+function startExport() {
+  pivotRows = pivoted ? pivotView?.csvRows() ?? null : null
+  if (pivoted && pivotRows === null) return
+  transferMode = 'export'
+}
 
 let loading = false
 let editing = false
@@ -394,7 +426,7 @@ function isEditing(): boolean {
 }
 
 function handleKeydown(event: KeyboardEvent) {
-  if (view !== 'table' || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'c') return
+  if (view !== 'table' || pivoted || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'c') return
   if (selection === null || copying !== null || textSelectCell !== null || !root.contains(document.activeElement) || isEditing()) return
 
   event.preventDefault()
@@ -651,6 +683,16 @@ function handleResize(event: MouseEvent) {
         </button>
       </div>
     </div>
+    <div class="tooltip tooltip-bottom z-60" data-tip={pivoted ? 'Turn off pivot' : 'Pivot'}>
+      <button
+        class="btn btn-ghost btn-xs btn-square h-5 min-h-5 {pivoted ? 'bg-base-content/15' : 'opacity-60'}"
+        onclick={() => setPivoted(!pivoted)}
+        data-testid="result-pivot"
+        data-active={pivoted ? '' : undefined}
+      >
+        <i class="ph ph-sigma text-sm"></i>
+      </button>
+    </div>
     {#if database !== null}
       <SourceChip {database} />
       <span class="shrink-0 opacity-30">|</span>
@@ -697,9 +739,13 @@ function handleResize(event: MouseEvent) {
       <span class="min-w-0 truncate text-error" title={errorMessage}>{errorMessage}</span>
     {/if}
     <div class="ml-auto -mr-2 flex min-w-0 items-center gap-1">
-      {#if view === 'table'}
+      {#if view === 'table' && !pivoted}
         <span class="mr-2 flex min-w-0 items-center">
           <SelectionStats {result} {rows} {database} {selection} complete={!canLoadMore} oncopy={showCopyMessage} />
+        </span>
+      {:else if view === 'table' && pivoted}
+        <span class="mr-2 flex min-w-0 items-center">
+          <SelectionStats {result} {rows} {database} selection={null} complete={!canLoadMore} computed={pivotStats} oncopy={showCopyMessage} />
         </span>
       {/if}
       {#if editing}
@@ -709,7 +755,7 @@ function handleResize(event: MouseEvent) {
           </button>
         </div>
       {/if}
-      {#if view === 'table' && (isEditableTable || canEdit || isQueryResult)}
+      {#if view === 'table' && !pivoted && (isEditableTable || canEdit || isQueryResult)}
         <div class="tooltip tooltip-bottom tooltip-end z-60" data-tip={editDisabledMessage ?? (editing ? 'Done editing' : 'Edit')}>
           <button
             class="btn btn-xs btn-square {editing ? 'btn-warning' : 'btn-ghost'}"
@@ -729,13 +775,15 @@ function handleResize(event: MouseEvent) {
         </div>
       {/if}
       <div class="tooltip tooltip-bottom tooltip-end z-60" data-tip="Export CSV">
-        <button class="btn btn-ghost btn-xs btn-square" onclick={() => (transferMode = 'export')} data-testid="result-export-csv">
+        <button class="btn btn-ghost btn-xs btn-square" onclick={startExport} data-testid="result-export-csv">
           <i class="ph ph-download-simple text-sm"></i>
         </button>
       </div>
     </div>
   </div>
-  {#if view === 'chart'}
+  {#if pivoted}
+    <PivotView bind:this={pivotView} bind:selectionStats={pivotStats} {result} {database} {rows} {view} complete={!canLoadMore} onmessage={showCopyMessage} ondrill={drill} />
+  {:else if view === 'chart'}
     <ChartView {result} {database} {rows} complete={!canLoadMore} onmessage={showCopyMessage} />
   {:else if lineHeight > 0}
     <VirtualTable
@@ -925,7 +973,7 @@ function handleResize(event: MouseEvent) {
     />
   {/if}
   {#if transferMode !== null}
-    <TransferDialog mode={transferMode} {result} {database} onclose={() => (transferMode = null)} />
+    <TransferDialog mode={transferMode} {result} {database} pivotRows={transferMode === 'export' ? pivotRows : null} onclose={() => (transferMode = null)} />
   {/if}
   {#if copying !== null}
     {@const target = copying}
