@@ -1,5 +1,6 @@
 import {app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, shell, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions} from 'electron';
 import {existsSync, statSync} from 'node:fs';
+import {writeFile} from 'node:fs/promises';
 import * as path from 'node:path';
 import {DatabaseApi} from "./databaseApi";
 import {accessBookmark, accessProjectBookmarks, fillDatabaseSecrets, loadOpenProjects, loadRecentProjects, saveOpenProjects, saveProjectBookmark, saveRecentProjects, storeDatabaseSecrets, stripDatabaseSecrets} from "./machineStore";
@@ -14,9 +15,10 @@ import {initializeErrorReporting, reportError} from "./errorReporting";
 import {initializeTracking, track, trackCrashes, type TrackingProps} from "./tracking";
 import {checkForUpdatesFromMenu, initializeUpdater, updateRemindersSupported, updatesSupported} from "./updater";
 import {addWindow, allWindows, bringToFront, lastFocusedWindow, removeWindow, windowFor, type AppWindow} from "./windows";
-import type {CsvImportOptions} from "../common/csv";
+import {CSV_DELIMITERS, formatCsv, type CsvImportOptions} from "../common/csv";
+import type {PivotQuery} from "../common/pivot";
 import type {MenuCommand} from "../preload";
-import type {CopySelection, CsvExportSource, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResultType, QueryRowId, Preferences, ProjectManifest, HistoryChange, SavedDatabase, Sort, SqliteConnectionConfig, StatsColumn} from "../common/types";
+import type {ClipboardContent, CopySelection, CsvExportSource, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResultType, QueryRowId, Preferences, ProjectManifest, HistoryChange, SavedDatabase, Sort, SqliteConnectionConfig, StatsColumn} from "../common/types";
 import {PROJECT_EXTENSION} from "../common/types";
 
 initializeErrorReporting();
@@ -460,6 +462,10 @@ app.whenReady().then(() => {
     const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
     return result.canceled || !result.filePath ? null : result.filePath;
   });
+  ipcMain.handle('write-csv', async (_event, filePath: string, rows: string[][], delimiter: string) => {
+    if (!CSV_DELIMITERS.some((option) => option.value === delimiter)) throw new Error(`Unsupported delimiter: ${JSON.stringify(delimiter)}`);
+    await writeFile(filePath, formatCsv(rows, delimiter));
+  });
   ipcMain.handle('export-csv', (event, jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], filePath: string, delimiter: string) =>
     databaseApiFor(event).exportCsv(jobId, source, filters, sorts, filePath, delimiter, (done) => {
       if (!event.sender.isDestroyed()) event.sender.send('job-progress', jobId, done)
@@ -470,10 +476,15 @@ app.whenReady().then(() => {
     });
     await clipboard.write([new ClipboardItem({'text/plain': content.text, 'text/html': content.html})]);
   });
+  ipcMain.handle('write-clipboard', async (_event, content: ClipboardContent) => {
+    await clipboard.write([new ClipboardItem({'text/plain': content.text, 'text/html': content.html})]);
+  });
   ipcMain.handle('aggregate-columns', (event, jobId: string, source: CsvExportSource, filters: Filter[], columns: StatsColumn[]) =>
     databaseApiFor(event).aggregateColumns(jobId, source, filters, columns));
   ipcMain.handle('chart-rows', (event, jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], columns: StatsColumn[], limit: number) =>
     databaseApiFor(event).chartRows(jobId, source, filters, sorts, columns, limit));
+  ipcMain.handle('pivot-groups', (event, jobId: string, source: CsvExportSource, filters: Filter[], query: PivotQuery) =>
+    databaseApiFor(event).pivotGroups(jobId, source, filters, query));
   ipcMain.handle('choose-project-save-path', async (event, name: string) => {
     // End-to-end tests can't drive the native file dialogs, so they pass the project file to use instead.
     const e2eProjectFile = app.commandLine.getSwitchValue('e2e-project-file');

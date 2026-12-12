@@ -8,6 +8,7 @@ import { bottomTabs, topTabs } from './tabStore.svelte';
 import { markDirty } from './projectStore.svelte';
 import { deleteDatabaseCharts, renameDatabaseCharts } from './chartStore.svelte';
 import type { ChartRows } from '../common/chart';
+import type { PivotGroups, PivotQuery } from '../common/pivot';
 
 export type { DatabaseEngine };
 
@@ -839,6 +840,11 @@ export function fetchChartRows(database: string | null, result: QueryResult, col
   return runJob(() => undefined, signal, (jobId) =>
     window.electron.chartRows(jobId, source, $state.snapshot(result.filters), $state.snapshot(result.sorts), columns, limit),
   );
+}
+
+export function fetchPivotGroups(database: string | null, result: QueryResult, query: PivotQuery, signal: AbortSignal): Promise<PivotGroups> {
+  const source = toCsvExportSource(database, result);
+  return runJob(() => undefined, signal, (jobId) => window.electron.pivotGroups(jobId, source, $state.snapshot(result.filters), query));
 }
 
 export function copyCells(

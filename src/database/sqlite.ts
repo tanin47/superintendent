@@ -3,6 +3,7 @@ import * as path from 'node:path'
 import {reportError} from './errorReporting'
 import type {ColumnStats, DatabaseQueryResult, DatabaseSource, DatabaseTableInfo, Filter, InsertValues, QueryRow, QueryRowId, Sort, SqliteConnectionConfig, StatsColumn, TableRef} from '../common/types'
 import type {StreamColumn} from './postgres'
+import type {PivotGroups, PivotQuery} from '../common/pivot'
 import type {SqliteOperation} from './sqliteWorker'
 
 type WorkerMessage =
@@ -84,6 +85,10 @@ export function deleteRow(params: {connection: SqliteConnectionConfig, table: Ta
 
 export function aggregateColumns({signal, ...params}: {connection: SqliteConnectionConfig, source: DatabaseSource, filters: Filter[], columns: StatsColumn[], signal: AbortSignal}): Promise<ColumnStats[]> {
   return call('aggregateColumns', params, signal)
+}
+
+export function pivotGroups({signal, ...params}: {connection: SqliteConnectionConfig, source: DatabaseSource, filters: Filter[], query: PivotQuery, signal: AbortSignal}): Promise<PivotGroups> {
+  return call('pivotGroups', params, signal)
 }
 
 export async function streamRows({connection, source, filters, sorts, page = null, signal, onColumns, onRows}: {

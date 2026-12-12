@@ -15,15 +15,18 @@
     mode,
     result,
     database,
+    pivotRows = null,
     onclose,
   }: {
     mode: 'export' | 'download';
     result: QueryResult;
     database: string | null;
+    pivotRows?: string[][] | null;
     onclose: () => void;
   } = $props();
 
   const source = untrack(() => result);
+  const pivot = untrack(() => pivotRows);
 
   const previous = csvTables.find((table) => table.origin?.database === database && table.origin?.name === source.name);
 
@@ -112,7 +115,13 @@
     controller = new AbortController();
     const signal = controller.signal;
     try {
-      if (mode === 'export') {
+      if (mode === 'export' && pivot !== null) {
+        rememberDelimiter('exportDelimiter', delimiter);
+        await window.electron.writeCsv(exportPath!, pivot, delimiter);
+        track('export_pivot_csv', { source: sourceOf(database), rows: pivot.length - 1 });
+        savedRows = pivot.length - 1;
+        savedPath = exportPath;
+      } else if (mode === 'export') {
         rememberDelimiter('exportDelimiter', delimiter);
         const exported = await exportCsv(database, source, exportPath!, delimiter, (count) => (done = count), signal);
         track('export_csv', { source: sourceOf(database), rows: exported.rows });
@@ -166,7 +175,9 @@
         <span class="opacity-40">/</span>
         <span class="truncate">{source.name}</span>
       </div>
-      <div class="text-xs opacity-70">{pluralize(source.count, 'row')} · {describeView()}</div>
+      <div class="text-xs opacity-70">
+        {#if pivot !== null}Pivot table · {pluralize(pivot.length - 1, 'row')}{:else}{pluralize(source.count, 'row')} · {describeView()}{/if}
+      </div>
     </div>
 
     {#if mode === 'export'}
@@ -211,7 +222,7 @@
       {/if}
     {/if}
 
-    {#if running}
+    {#if running && pivot === null}
       <div class="flex flex-col gap-1">
         <progress class="progress progress-info w-full" value={done} max={Math.max(source.count, 1)}></progress>
         <span class="text-xs tabular-nums opacity-70">{done.toLocaleString()} / {pluralize(source.count, 'row')}</span>

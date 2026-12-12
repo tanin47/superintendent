@@ -113,19 +113,30 @@ function groupSeries(config: ChartConfig, rows: ChartValue[][], kind: 'category'
   return { series, dropped: Math.max(0, groups.size - MAX_SERIES) };
 }
 
+// ECharts stacks series on a time or value axis by array index rather than by x, so series with different x values
+// would be stacked onto the wrong points. Every series is given the same x values, with 0 where it has none.
+function alignForStack(series: Series[]): Series[] {
+  const xs = [...new Set(series.flatMap((entry) => entry.data.map(([x]) => x)))].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return series.map(({ name, data }) => {
+    const byX = new Map(data);
+    return { name, data: xs.map((x): Point => [x, byX.get(x) ?? 0]) };
+  });
+}
+
 export function buildChart(config: ChartConfig, columns: StatsColumn[], rows: ChartValue[][], theme: ChartTheme): BuiltChart {
   if (config.type === 'pie') return buildPie(config, rows, theme);
 
   const kind = axisKind(config, columns);
-  const { series, dropped } = groupSeries(config, rows, kind);
+  const grouped = groupSeries(config, rows, kind);
+  const { dropped } = grouped;
   const notes: string[] = [];
-  if (dropped > 0) notes.push(`${config.splitBy} has ${(series.length + dropped).toLocaleString()} values. Showing the first ${MAX_SERIES}.`);
-  if (config.x !== null && series.some((entry) => hasRepeats(entry.data))) {
-    notes.push(`${config.x} repeats, so some points share a spot. Aggregate them with GROUP BY in the query.`);
-  }
+  if (dropped > 0) notes.push(`${config.splitBy} has ${(grouped.series.length + dropped).toLocaleString()} values. Showing the first ${MAX_SERIES}.`);
+  const repeats = config.x !== null && grouped.series.some((entry) => hasRepeats(entry.data));
+  if (repeats) notes.push(`${config.x} repeats, so some points share a spot. Aggregate them with GROUP BY in the query.`);
 
-  const points = series.reduce((sum, entry) => sum + entry.data.length, 0);
   const stack = config.stacked && config.type !== 'scatter' ? 'total' : undefined;
+  const series = stack !== undefined && kind !== 'category' && !repeats && grouped.series.length > 1 ? alignForStack(grouped.series) : grouped.series;
+  const points = series.reduce((sum, entry) => sum + entry.data.length, 0);
   const categories = kind === 'category' ? [...new Set(series.flatMap((entry) => entry.data.map(([x]) => x as string)))] : undefined;
   const axisLine = { lineStyle: { color: theme.grid } };
   const splitLine = { lineStyle: { color: theme.grid } };
@@ -140,7 +151,7 @@ export function buildChart(config: ChartConfig, columns: StatsColumn[], rows: Ch
       animationDuration: 300,
       textStyle: { color: theme.text, fontFamily: 'inherit' },
       legend: series.length > 1 ? { type: 'scroll', top: 0, textStyle: { color: theme.text }, pageTextStyle: { color: theme.muted } } : { show: false },
-      grid: { left: 12, right: 24, top: series.length > 1 ? 36 : 20, bottom: 32, containLabel: true },
+      grid: { left: 12, right: 24, top: series.length > 1 ? 36 : 20, bottom: 12, outerBoundsMode: 'same', outerBoundsContain: 'all' },
       tooltip: {
         trigger: config.type === 'scatter' ? 'item' : 'axis',
         confine: true,
@@ -150,7 +161,8 @@ export function buildChart(config: ChartConfig, columns: StatsColumn[], rows: Ch
         type: kind,
         name: config.x ?? 'Row number',
         nameLocation: 'middle',
-        nameGap: 28,
+        nameMoveOverlap: true,
+        nameGap: 12,
         nameTextStyle,
         data: categories,
         scale: kind === 'value',
@@ -162,6 +174,10 @@ export function buildChart(config: ChartConfig, columns: StatsColumn[], rows: Ch
       yAxis: {
         type: config.logScale ? 'log' : 'value',
         name: config.splitBy === null && config.y.length > 1 ? undefined : config.y[0],
+        nameLocation: 'middle',
+        nameRotate: 90,
+        nameMoveOverlap: true,
+        nameGap: 12,
         nameTextStyle,
         scale: config.type === 'scatter' || (config.type === 'line' && !stack),
         axisLine: { show: false },

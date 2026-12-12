@@ -2,6 +2,7 @@ import sql from 'mssql'
 import {reportError} from './errorReporting'
 import {buildInsertValues} from '../common/insert'
 import {toColumnStats} from '../common/columnStats'
+import {buildPivotSql, toPivotGroups, type PivotBucket, type PivotDialect, type PivotGroups, type PivotMeasure, type PivotQuery} from '../common/pivot'
 import type {ColumnStats, ColumnType, DatabaseQueryResult, DatabaseSource, DatabaseTableInfo, Filter, FilterOp, InsertValues, QueryColumn, QueryRow, QueryRowId, Sort, SqlServerConnectionConfig, StatsColumn, TableRef} from '../common/types'
 import type {StreamColumn} from './postgres'
 
@@ -710,4 +711,53 @@ export async function aggregateColumns({connection, source, filters, columns, si
   return withPool(connection, (pool) => inTransaction(pool, (transaction) => source.kind === 'table'
     ? run(transaction, buildTableCountStatement(source.table, filters, select))
     : withOrderedRetry((ordered) => run(transaction, buildCountStatement(source.sql, filters, ordered, select))), false), signal)
+}
+
+// Day 0 is 1900-01-01, a Monday, so the days since then modulo 7 count back to the week's Monday.
+function sqlServerBucket(column: string, bucket: PivotBucket): string {
+  const date = (() => {
+    switch (bucket) {
+      case 'day': return `CAST(${column} AS date)`
+      case 'week': return `DATEADD(day, -(DATEDIFF(day, 0, ${column}) % 7), CAST(${column} AS date))`
+      case 'month': return `DATEFROMPARTS(YEAR(${column}), MONTH(${column}), 1)`
+      case 'quarter': return `DATEFROMPARTS(YEAR(${column}), (DATEPART(quarter, ${column}) - 1) * 3 + 1, 1)`
+      case 'year': return `DATEFROMPARTS(YEAR(${column}), 1, 1)`
+    }
+  })()
+  return `CONVERT(varchar(10), ${date}, 23)`
+}
+
+function sqlServerMeasure(measure: PivotMeasure, column: string): string | null {
+  if (measure.kind === 'count') return 'COUNT_BIG(*)'
+  if (measure.kind === 'count_column') return `COUNT_BIG(${column})`
+  if (measure.kind === 'count_distinct') return `COUNT_BIG(DISTINCT ${column})`
+  if (measure.kind === 'sum' && measure.tpe === 'bigint') return `CAST(SUM(CAST(${column} AS DECIMAL(38, 0))) AS VARCHAR(50))`
+  return null
+}
+
+const PIVOT_DIALECT: PivotDialect = {
+  quote: quoteIdentifier,
+  bucket: sqlServerBucket,
+  timestampText: (column) => `CONVERT(varchar(33), ${column}, 126)`,
+  measure: sqlServerMeasure,
+}
+
+export async function pivotGroups({connection, source, filters, query, signal}: {
+  connection: SqlServerConnectionConfig
+  source: DatabaseSource
+  filters: Filter[]
+  query: PivotQuery
+  signal: AbortSignal
+}): Promise<PivotGroups> {
+  const {select, groupBy, orderBy} = buildPivotSql(query, PIVOT_DIALECT)
+  const top = `TOP ${query.limit + 1} ${select}`
+  const run = async (parent: Parent, statement: Statement): Promise<PivotGroups> => {
+    const req = request(parent, statement.values)
+    req.arrayRowMode = true
+    const result = await req.query(`${statement.text}${groupBy}${orderBy}`)
+    return toPivotGroups(result.recordset as unknown as unknown[][], query)
+  }
+  return withPool(connection, (pool) => inTransaction(pool, (transaction) => source.kind === 'table'
+    ? run(transaction, buildTableCountStatement(source.table, filters, top))
+    : withOrderedRetry((ordered) => run(transaction, buildCountStatement(source.sql, filters, ordered, top))), false), signal)
 }

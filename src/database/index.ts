@@ -11,6 +11,7 @@ import {checkAgentQuery} from "./agentQuery";
 import {getRandomName} from "./randomName";
 import {toColumnStats} from "../common/columnStats";
 import {toChartValue, type ChartRows, type ChartValue} from "../common/chart";
+import {buildPivotSql, toPivotGroups, type PivotDialect, type PivotGroups, type PivotQuery} from "../common/pivot";
 import {ClipboardContent, ColumnStats, ColumnType, CopySelection, CsvExportResult, CsvExportSource, Filter, FilterOp, InsertValues, DatabaseConnection, DatabaseSource, QueryColumn, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, StatsColumn, PROJECT_FILE_VERSION, ProjectManifest} from "../common/types";
 import * as path from "node:path";
 import * as os from "node:os";
@@ -105,6 +106,9 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
       break
     case 'chartRows':
       await reply(data, () => chartRows(data.params))
+      break
+    case 'pivotGroups':
+      await reply(data, () => pivotGroups(data.params))
       break
     case 'saveProject':
       await reply(data, () => saveProject(data.params))
@@ -1064,6 +1068,47 @@ async function chartRows({jobId, source, filters, sorts, columns, limit}: {
     throw controller.signal.aborted ? new Error('Canceled') : error
   } finally {
     jobs.delete(jobId)
+  }
+}
+
+async function pivotGroups({jobId, source, filters, query}: {
+  jobId: string
+  source: CsvExportSource
+  filters: Filter[]
+  query: PivotQuery
+}): Promise<PivotGroups> {
+  const controller = new AbortController()
+  jobs.set(jobId, controller)
+  try {
+    if (source.kind === 'database') {
+      return await remote.pivotGroups({connection: source.connection, source: source.source, filters, query, signal: controller.signal})
+    }
+    return await workspacePivotGroups(source.table, filters, query, controller.signal)
+  } catch (error) {
+    throw controller.signal.aborted ? new Error('Canceled') : error
+  } finally {
+    jobs.delete(jobId)
+  }
+}
+
+const WORKSPACE_PIVOT_DIALECT: PivotDialect = {
+  quote: quoteIdentifier,
+  bucket: (column, bucket) => `CAST(date_trunc('${bucket}', CAST(${column} AS TIMESTAMP)) AS VARCHAR)`,
+  timestampText: (column) => `CAST(${column} AS VARCHAR)`,
+}
+
+async function workspacePivotGroups(table: string, filters: Filter[], query: PivotQuery, signal: AbortSignal): Promise<PivotGroups> {
+  const pivotConnection = await instance!.connect()
+  const interrupt = (): void => pivotConnection.interrupt()
+  signal.addEventListener('abort', interrupt)
+  try {
+    const {select, groupBy, orderBy} = buildPivotSql(query, WORKSPACE_PIVOT_DIALECT)
+    const filtered = buildFilteredSql(table, filters)
+    const reader = await pivotConnection.runAndReadAll(`SELECT ${select} FROM (${filtered.sql})${groupBy}${orderBy} LIMIT ${query.limit + 1}`, filtered.values)
+    return toPivotGroups(reader.getRowsJS(), query)
+  } finally {
+    signal.removeEventListener('abort', interrupt)
+    pivotConnection.closeSync()
   }
 }
 

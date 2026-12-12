@@ -1,4 +1,5 @@
 import type { ChartConfig, ResultView, SavedChart } from '../common/chart';
+import type { PivotConfig } from '../common/pivot';
 import { markDirty } from './projectStore.svelte';
 
 export const charts = $state<SavedChart[]>([]);
@@ -20,6 +21,19 @@ export function resultView(database: string | null, name: string): ResultView {
 
 export function savedChartConfig(database: string | null, name: string): ChartConfig | null {
   return find(database, name)?.config ?? null;
+}
+
+export function savedPivotConfig(database: string | null, name: string): PivotConfig | null {
+  return find(database, name)?.pivot ?? null;
+}
+
+export function pivotEnabled(database: string | null, name: string): boolean {
+  return find(database, name)?.pivot?.enabled === true;
+}
+
+export function setPivotConfig(database: string | null, name: string, pivot: PivotConfig): void {
+  findOrAdd(database, name).pivot = pivot;
+  markDirty();
 }
 
 export function setResultView(database: string | null, name: string, view: ResultView): void {

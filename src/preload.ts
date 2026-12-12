@@ -3,8 +3,9 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'ele
 import type { CsvImportOptions } from './common/csv';
 import type { McpStatus } from './common/mcp';
 import type { ChartRows } from './common/chart';
+import type { PivotGroups, PivotQuery } from './common/pivot';
 import type { Agent, AgentChatEvent, AgentChatOptions, AgentModel, AgentStatus, AgentUsage } from './common/agent';
-import type {ColumnStats, CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, SqliteConnectionConfig, DatabaseSource, TableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, StatsColumn, ProjectManifest, HistoryChange, HistoryEntry} from "./common/types";
+import type {ClipboardContent, ColumnStats, CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, SqliteConnectionConfig, DatabaseSource, TableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, StatsColumn, ProjectManifest, HistoryChange, HistoryEntry} from "./common/types";
 
 export type MenuCommand = 'save' | 'save-as' | 'import-csv' | 'toggle-claude' | 'toggle-sidebar' | 'new-query';
 
@@ -64,15 +65,19 @@ const electron = {
     ipcRenderer.invoke('database-view-table', connection, table, filters, sorts, offset),
   databaseDownload: (jobId: string, connection: DatabaseConnection, source: DatabaseSource, filters: Filter[], sorts: Sort[], table: string, replace: boolean): Promise<QueryResult> =>
     ipcRenderer.invoke('database-download', jobId, connection, source, filters, sorts, table, replace),
+  writeCsv: (path: string, rows: string[][], delimiter: string): Promise<void> => ipcRenderer.invoke('write-csv', path, rows, delimiter),
   chooseCsvPath: (name: string): Promise<string | null> => ipcRenderer.invoke('choose-csv-path', name),
   exportCsv: (jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], path: string, delimiter: string): Promise<CsvExportResult> =>
     ipcRenderer.invoke('export-csv', jobId, source, filters, sorts, path, delimiter),
+  writeClipboard: (content: ClipboardContent): Promise<void> => ipcRenderer.invoke('write-clipboard', content),
   copyCells: (jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], selection: CopySelection): Promise<void> =>
     ipcRenderer.invoke('copy-cells', jobId, source, filters, sorts, selection),
   aggregateColumns: (jobId: string, source: CsvExportSource, filters: Filter[], columns: StatsColumn[]): Promise<ColumnStats[]> =>
     ipcRenderer.invoke('aggregate-columns', jobId, source, filters, columns),
   chartRows: (jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], columns: StatsColumn[], limit: number): Promise<ChartRows> =>
     ipcRenderer.invoke('chart-rows', jobId, source, filters, sorts, columns, limit),
+  pivotGroups: (jobId: string, source: CsvExportSource, filters: Filter[], query: PivotQuery): Promise<PivotGroups> =>
+    ipcRenderer.invoke('pivot-groups', jobId, source, filters, query),
   showItemInFolder: (path: string): Promise<void> => ipcRenderer.invoke('show-item-in-folder', path),
   chooseProjectSavePath: (name: string): Promise<string | null> => ipcRenderer.invoke('choose-project-save-path', name),
   openProject: (): Promise<void> => ipcRenderer.invoke('open-project'),

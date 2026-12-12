@@ -1,4 +1,5 @@
 import {toColumnStats} from '../common/columnStats'
+import {buildPivotSql, toPivotGroups, type PivotBucket, type PivotDialect, type PivotGroups, type PivotMeasure, type PivotQuery} from '../common/pivot'
 import type {ClickhouseConnectionConfig, ColumnStats, ColumnType, DatabaseQueryResult, DatabaseSource, DatabaseTableInfo, Filter, FilterOp, QueryColumn, QueryRow, Sort, StatsColumn, TableRef} from '../common/types'
 import {reportError} from './errorReporting'
 import type {StreamColumn} from './postgres'
@@ -484,5 +485,51 @@ export async function aggregateColumns({connection, source, filters, columns, si
   return withResult(connection, statement, async ({rows}) => {
     const first = await rows.next()
     return toColumnStats(first.done ? [] : first.value, columns)
+  }, signal)
+}
+
+const CLICKHOUSE_BUCKETS: Record<PivotBucket, string> = {
+  day: 'toDate',
+  week: 'toMonday',
+  month: 'toStartOfMonth',
+  quarter: 'toStartOfQuarter',
+  year: 'toStartOfYear',
+}
+
+// Aggregates of no values return the type's default, such as 0, so the OrNull variants are used. Integer sums wrap
+// around on overflow, so they are summed as Int256.
+function clickhouseMeasure(measure: PivotMeasure, column: string): string {
+  switch (measure.kind) {
+    case 'count': return 'count()'
+    case 'count_column': return `count(${column})`
+    case 'sum': return measure.tpe === 'bigint' ? `toString(sumOrNull(toInt256(${column})))` : `sumOrNull(${column})`
+    case 'min': return `minOrNull(${column})`
+    case 'max': return `maxOrNull(${column})`
+    case 'count_distinct': return `uniqExact(${column})`
+  }
+}
+
+const PIVOT_DIALECT: PivotDialect = {
+  quote: quoteIdentifier,
+  bucket: (column, bucket) => `toString(${CLICKHOUSE_BUCKETS[bucket]}(${column}))`,
+  timestampText: (column) => `toString(${column})`,
+  measure: clickhouseMeasure,
+}
+
+export async function pivotGroups({connection, source, filters, query, signal}: {
+  connection: ClickhouseConnectionConfig
+  source: DatabaseSource
+  filters: Filter[]
+  query: PivotQuery
+  signal: AbortSignal
+}): Promise<PivotGroups> {
+  const {select, groupBy, orderBy} = buildPivotSql(query, PIVOT_DIALECT)
+  const statement = source.kind === 'table'
+    ? buildTableCountStatement(source.table, await loadTableInfo(connection, source.table), filters, select)
+    : {...buildCountStatement(source.sql, await describeQuery(connection, source.sql, filters), filters, select), readOnly: true}
+  return withResult(connection, {...statement, text: `${statement.text}${groupBy}${orderBy} LIMIT ${query.limit + 1}`}, async ({rows}) => {
+    const all: unknown[][] = []
+    for await (const row of rows) all.push(row)
+    return toPivotGroups(all, query)
   }, signal)
 }

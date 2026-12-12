@@ -3,6 +3,7 @@ import {reportError} from './errorReporting'
 import mysql, {type Connection, type FieldPacket, type ResultSetHeader} from 'mysql2/promise'
 import {buildInsertValues} from '../common/insert'
 import {toColumnStats} from '../common/columnStats'
+import {buildPivotSql, toPivotGroups, type PivotBucket, type PivotDialect, type PivotGroups, type PivotQuery} from '../common/pivot'
 import type {ColumnStats, ColumnType, DatabaseQueryResult, DatabaseSource, DatabaseTableInfo, Filter, FilterOp, InsertValues, MysqlConnectionConfig, QueryColumn, QueryRow, QueryRowId, Sort, StatsColumn, TableRef} from '../common/types'
 import type {StreamColumn} from './postgres'
 
@@ -625,5 +626,39 @@ export async function aggregateColumns({connection, source, filters, columns, si
     await client.query('SET SESSION TRANSACTION READ ONLY')
     const [rows] = await client.query<mysql.RowDataPacket[]>({sql: statement.text, values: statement.values, rowsAsArray: true})
     return toColumnStats(rows[0] as unknown as unknown[], columns)
+  }, signal)
+}
+
+function mysqlBucket(column: string, bucket: PivotBucket): string {
+  switch (bucket) {
+    case 'day': return `DATE_FORMAT(${column}, '%Y-%m-%d')`
+    case 'week': return `DATE_FORMAT(DATE_SUB(${column}, INTERVAL WEEKDAY(${column}) DAY), '%Y-%m-%d')`
+    case 'month': return `DATE_FORMAT(${column}, '%Y-%m-01')`
+    case 'quarter': return `CONCAT(YEAR(${column}), '-', LPAD((QUARTER(${column}) - 1) * 3 + 1, 2, '0'), '-01')`
+    case 'year': return `DATE_FORMAT(${column}, '%Y-01-01')`
+  }
+}
+
+const PIVOT_DIALECT: PivotDialect = {
+  quote: quoteIdentifier,
+  bucket: mysqlBucket,
+  timestampText: (column) => `CAST(${column} AS CHAR)`,
+}
+
+export async function pivotGroups({connection, source, filters, query, signal}: {
+  connection: MysqlConnectionConfig
+  source: DatabaseSource
+  filters: Filter[]
+  query: PivotQuery
+  signal: AbortSignal
+}): Promise<PivotGroups> {
+  const {select, groupBy, orderBy} = buildPivotSql(query, PIVOT_DIALECT)
+  const statement = source.kind === 'table'
+    ? buildTableCountStatement(source.table, filters, select)
+    : buildCountStatement(source.sql, filters, select)
+  return withConnection(connection, async (client) => {
+    await client.query('SET SESSION TRANSACTION READ ONLY')
+    const [rows] = await client.query<mysql.RowDataPacket[]>({sql: `${statement.text}${groupBy}${orderBy} LIMIT ${query.limit + 1}`, values: statement.values, rowsAsArray: true})
+    return toPivotGroups(rows as unknown as unknown[][], query)
   }, signal)
 }

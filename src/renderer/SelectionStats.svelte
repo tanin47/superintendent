@@ -10,6 +10,7 @@
     database,
     selection,
     complete,
+    computed,
     oncopy,
   }: {
     result: QueryResult;
@@ -17,6 +18,7 @@
     database: string | null;
     selection: TabSelection | null;
     complete: boolean;
+    computed?: ColumnStats | null;
     oncopy: (message: string) => void;
   } = $props();
 
@@ -38,6 +40,10 @@
     stats = null;
     loading = false;
     errorMessage = null;
+    if (computed !== undefined) {
+      stats = computed;
+      return;
+    }
     if (selection === null || selectedColumns.length === 0) return;
 
     const integer = selectedColumns.every(({ column }) => column.tpe === 'bigint');

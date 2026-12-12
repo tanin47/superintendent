@@ -3,6 +3,7 @@ import {reportError} from './errorReporting'
 import Cursor from 'pg-cursor'
 import {buildInsertValues} from '../common/insert'
 import {toColumnStats} from '../common/columnStats'
+import {buildPivotSql, toPivotGroups, type PivotDialect, type PivotGroups, type PivotQuery} from '../common/pivot'
 import type {ColumnStats, ColumnType, DatabaseQueryResult, DatabaseTableInfo, Filter, FilterOp, InsertValues, PostgresConnectionConfig, DatabaseSource, TableRef, QueryColumn, QueryRow, QueryRowId, Sort, StatsColumn} from '../common/types'
 
 const MAX_ROW_INITIAL_LOAD = 1000
@@ -574,5 +575,29 @@ export async function aggregateColumns({connection, source, filters, columns, si
       : buildCountStatement(source.sql, filters, select)
     const result = await client.query({text: statement.text, values: statement.values, rowMode: 'array'})
     return toColumnStats(result.rows[0], columns)
+  }, signal)
+}
+
+const PIVOT_DIALECT: PivotDialect = {
+  quote: quoteIdentifier,
+  bucket: (column, bucket) => `CAST(date_trunc('${bucket}', CAST(${column} AS timestamp)) AS text)`,
+  timestampText: (column) => `CAST(${column} AS text)`,
+}
+
+export async function pivotGroups({connection, source, filters, query, signal}: {
+  connection: PostgresConnectionConfig
+  source: DatabaseSource
+  filters: Filter[]
+  query: PivotQuery
+  signal: AbortSignal
+}): Promise<PivotGroups> {
+  const {select, groupBy, orderBy} = buildPivotSql(query, PIVOT_DIALECT)
+  return withClient(connection, async (client) => {
+    await client.query('BEGIN READ ONLY')
+    const statement = source.kind === 'table'
+      ? buildTableCountStatement(source.table, filters, select)
+      : buildCountStatement(source.sql, filters, select)
+    const result = await client.query({text: `${statement.text}${groupBy}${orderBy} LIMIT ${query.limit + 1}`, values: statement.values, rowMode: 'array', types: rawTextParsers})
+    return toPivotGroups(result.rows, query)
   }, signal)
 }
