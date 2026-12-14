@@ -1,6 +1,6 @@
 import {app} from 'electron';
 import {reportError} from './errorReporting';
-import {execFile, spawn, type SpawnOptions} from 'node:child_process';
+import {execFile, spawn, type ExecFileException, type SpawnOptions} from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -70,13 +70,23 @@ let shellPath: Promise<string> | null = null;
 async function readLoginShellPath(): Promise<string> {
   if (process.platform === 'win32') return process.env.PATH ?? '';
   const marker = '__SUPERINTENDENT_PATH__';
-  try {
-    const output = await run(process.env.SHELL || '/bin/zsh', ['-ilc', `printf '${marker}%s${marker}' "$PATH"`]);
-    return output.split(marker)[1] ?? process.env.PATH ?? '';
-  } catch (error) {
-    reportError('Failed to read the login shell PATH', error);
-    return process.env.PATH ?? '';
+  const {stdout, error} = await new Promise<{stdout: string, error: ExecFileException | null}>((resolve) => {
+    const child = execFile(
+      process.env.SHELL || '/bin/zsh',
+      ['-ilc', `printf '${marker}%s${marker}' "$PATH"`],
+      {timeout: 15000},
+      (error, stdout) => resolve({stdout, error}),
+    );
+    child.stdin?.end();
+  });
+  // A shell profile that ends with a failing command makes the shell exit non-zero after it printed the PATH.
+  const parts = stdout.split(marker);
+  if (parts.length >= 3) return parts[1];
+  if (error) {
+    const reason = error.killed ? `killed by ${error.signal}` : `exit code ${error.code}`;
+    reportError('Failed to read the login shell PATH', new Error(`Login shell failed: ${reason}`));
   }
+  return process.env.PATH ?? '';
 }
 
 function loginShellPath(fresh: boolean): Promise<string> {
