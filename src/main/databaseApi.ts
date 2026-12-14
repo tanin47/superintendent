@@ -4,6 +4,7 @@ import type {CsvImportOptions} from '../common/csv';
 import {redactSecrets} from '../common/redact';
 import {engineOf, type ErrorDetails} from '../common/errorDetails';
 import {track} from './tracking';
+import {markReported} from '../common/reportedErrors';
 import type {ChartRows} from '../common/chart';
 import type {PivotGroups, PivotQuery} from '../common/pivot';
 import type {ClipboardContent, ColumnStats, CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResult, QueryResultType, QueryRow, QueryRowId, Sort, StatsColumn, ProjectManifest} from "../common/types";
@@ -51,7 +52,7 @@ export class DatabaseApi {
       if (e.data.error) {
         const details = e.data.details as ErrorDetails | undefined
         if (!UNTRACKED_ERRORS.has(e.data.error)) track('error', {where: pending.method, source: pending.source, ...details})
-        pending.reject(new Error(e.data.error))
+        pending.reject(markReported(new Error(e.data.error)))
       } else {
         pending.resolve(e.data.result)
       }

@@ -1,5 +1,6 @@
 import { isClickhouseConnection, isMysqlConnection, isSnowflakeConnection, isSqliteConnection, isSqlServerConnection } from '../common/types';
-import { reportError } from './errorReporting';
+import { isIpcError, reportError } from './errorReporting';
+import { isReported, markReported } from '../common/reportedErrors';
 import type { ClickhouseConnectionConfig, MysqlConnectionConfig, ColumnStats, ColumnType, CopySelection, DatabaseConnection, DatabaseEngine, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, PostgresConnectionConfig, DatabaseSource, SavedDatabase, PostgresSslMode, SnowflakeAuth, SnowflakeConnectionConfig, SqlServerConnectionConfig, TableRef, QueryColumn, QueryResult, QueryRow, QueryRowId, Sort, StatsColumn } from '../common/types';
 import { getRandomName } from '../database/randomName';
 import { queries } from './queryStore.svelte';
@@ -182,7 +183,8 @@ function toDatabaseTables(tables: DatabaseTableInfo[], connection: DatabaseConne
 
 export function cleanIpcError(error: unknown): Error {
   const message = error instanceof Error ? error.message : String(error);
-  return new Error(message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
+  const cleaned = new Error(message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
+  return isReported(error) || isIpcError(error) ? markReported(cleaned) : cleaned;
 }
 
 async function loadTables(connection: DatabaseConnection): Promise<DatabaseTableInfo[]> {
@@ -617,7 +619,8 @@ export async function runDatabaseQuery(database: string, sql: string, queryName:
     } catch (error) {
       const hint = signal?.aborted ? null : crossSourceHint(sql, database);
       if (!hint) throw error;
-      throw new HintedError(error instanceof Error ? error.message : String(error), hint);
+      const hinted = new HintedError(error instanceof Error ? error.message : String(error), hint);
+      throw isReported(error) ? markReported(hinted) : hinted;
     }
     saveDatabaseQuery(db, name, sql, result.columns.map((column) => ({ name: column.name, tpe: column.tpe })));
     return result;

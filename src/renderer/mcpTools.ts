@@ -1,3 +1,4 @@
+import { reportError } from './errorReporting';
 import { MCP_DEFAULT_ROWS, MCP_MAX_ROWS } from '../common/mcp';
 import { isSnowflakeConnection, isSqliteConnection } from '../common/types';
 import type { DatabaseConnection, Filter, FilterOp, QueryColumn, QueryResult, QueryResultType, QueryRow, Sort } from '../common/types';
@@ -665,7 +666,12 @@ async function callTool(tool: string, args: Args): Promise<unknown> {
   const run = TOOLS[tool];
   if (!run) throw new Error(`Unknown tool: ${tool}`);
   track('mcp_tool', { tool });
-  return run(args);
+  try {
+    return await run(args);
+  } catch (error) {
+    reportError('Failed to run an MCP tool', error);
+    throw error;
+  }
 }
 
 export function listenForMcpCalls(): () => void {
