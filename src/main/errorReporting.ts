@@ -74,10 +74,10 @@ export function initializeErrorReporting(): void {
   });
 }
 
-export function reportError(source: string, error: unknown): void {
+export function reportError(source: string, error: unknown, tags: Record<string, string> = {}): void {
   console.error(source, error);
   if (isKnownError(error) || isReported(error)) return;
-  Sentry.captureException(error, {tags: {source}});
+  Sentry.captureException(error, {tags: {...tags, source}});
   markReported(error);
 }
 

@@ -133,6 +133,13 @@ export function checkForUpdatesFromMenu(): void {
   }
 }
 
+function updateErrorTags(error: Error & {code?: unknown; domain?: unknown}): Record<string, string> {
+  const tags: Record<string, string> = {};
+  if (error.code !== undefined) tags.code = String(error.code);
+  if (error.domain !== undefined) tags.domain = String(error.domain);
+  return tags;
+}
+
 export function initializeUpdater(options: {beforeRestart: () => void}): void {
   if (updateRemindersSupported()) initializeUpdateReminders();
   if (!updatesSupported()) return;
@@ -164,7 +171,7 @@ export function initializeUpdater(options: {beforeRestart: () => void}): void {
     void promptRestart();
   });
   autoUpdater.on('error', (error) => {
-    reportError('Failed to update', error);
+    reportError('Failed to update', error, updateErrorTags(error));
     const reported = manualCheck;
     if (state !== 'downloaded') state = 'idle';
     manualCheck = false;
