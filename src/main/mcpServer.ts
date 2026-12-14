@@ -1,5 +1,6 @@
 import {app, ipcMain, safeStorage, type WebContents} from 'electron';
-import {reportError} from './errorReporting';
+import {handle, reportError} from './errorReporting';
+import {markReported} from '../common/reportedErrors';
 import {randomBytes, timingSafeEqual} from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import * as http from 'node:http';
@@ -278,9 +279,9 @@ export function initializeMcpServer(): void {
     if (!pending) return;
     pendingCalls.delete(id);
     if (error === null) pending.resolve(result);
-    else pending.reject(new Error(error));
+    else pending.reject(markReported(new Error(error)));
   });
-  ipcMain.handle('get-mcp-status', () => status());
-  ipcMain.handle('set-mcp-enabled', (_event, enabled: boolean) => setEnabled(enabled));
+  handle('get-mcp-status', () => status());
+  handle('set-mcp-enabled', (_event, enabled: boolean) => setEnabled(enabled));
   void apply();
 }

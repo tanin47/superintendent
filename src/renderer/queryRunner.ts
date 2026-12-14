@@ -1,5 +1,6 @@
 import type { QueryResult } from '../common/types';
 import {reportError} from './errorReporting';
+import { markReported } from '../common/reportedErrors';
 import { cleanIpcError, crossSourceHint, HintedError, runDatabaseQuery } from './databaseStore.svelte';
 import { saveQuery } from './queryStore.svelte';
 import { bottomTabs, type Tab } from './tabStore.svelte';
@@ -44,7 +45,7 @@ export async function runTabQuery(tab: Tab, sql: string, activateResult = true, 
       tab.error = workspaceHint ? `${message}\n\n${workspaceHint}` : message;
       tab.errorHint = hinted?.hint ?? workspaceHint;
     }
-    const cleaned = cleanIpcError(new Error(tab.error));
+    const cleaned = markReported(cleanIpcError(new Error(tab.error)));
     const id = recordRun(tab, { sql, database, queryName: name, rows: null, error: cleaned.message, agent: fromAgent });
     if (tab.queryName === null) tab.historyIds = [...tab.historyIds, id];
     throw cleaned;

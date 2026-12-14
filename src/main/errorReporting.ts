@@ -1,7 +1,8 @@
 import * as Sentry from '@sentry/electron/main';
 import type {ErrorEvent} from '@sentry/electron/main';
-import {app} from 'electron';
+import {app, ipcMain, type IpcMainInvokeEvent} from 'electron';
 import {isKnownError} from '../common/knownErrors';
+import {isReported, markReported} from '../common/reportedErrors';
 
 declare const SENTRY_ENVIRONMENT: string;
 
@@ -75,6 +76,18 @@ export function initializeErrorReporting(): void {
 
 export function reportError(source: string, error: unknown): void {
   console.error(source, error);
-  if (isKnownError(error)) return;
+  if (isKnownError(error) || isReported(error)) return;
   Sentry.captureException(error, {tags: {source}});
+  markReported(error);
+}
+
+export function handle(channel: string, listener: (event: IpcMainInvokeEvent, ...args: any[]) => unknown): void {
+  ipcMain.handle(channel, async (event, ...args) => {
+    try {
+      return await listener(event, ...args);
+    } catch (error) {
+      reportError(`Failed to handle ${channel}`, error);
+      throw error;
+    }
+  });
 }

@@ -11,7 +11,7 @@ import {initializeAgents} from "./agentBackend";
 import {claudeCodeBackend} from "./claudeCode";
 import {codexBackend} from "./codex";
 import {handleSquirrelEvent} from "./squirrel";
-import {initializeErrorReporting, reportError} from "./errorReporting";
+import {handle, initializeErrorReporting, reportError} from "./errorReporting";
 import {initializeTracking, track, trackCrashes, type TrackingProps} from "./tracking";
 import {checkForUpdatesFromMenu, initializeUpdater, updateRemindersSupported, updatesSupported} from "./updater";
 import {addWindow, allWindows, bringToFront, lastFocusedWindow, removeWindow, windowFor, type AppWindow} from "./windows";
@@ -420,37 +420,37 @@ app.whenReady().then(() => {
   if (exiting) return;
   track('app_started');
   ipcMain.on('track', (_event, eventName: string, props?: TrackingProps) => track(eventName, props));
-  ipcMain.handle('ping', () => 'pong');
+  handle('ping', () => 'pong');
   ipcMain.on('show-app-menu', (event, x: number, y: number) => {
     const window = BrowserWindow.fromWebContents(event.sender);
     if (window) Menu.getApplicationMenu()?.popup({window, x, y});
   });
-  ipcMain.handle('import-csv', (event, options: CsvImportOptions) => databaseApiFor(event).importCsv(options));
-  ipcMain.handle('delete-table', (event, name: string) => databaseApiFor(event).deleteTable(name));
-  ipcMain.handle('rename-table', (event, from: string, to: string) => databaseApiFor(event).renameTable(from, to));
-  ipcMain.handle('update-cell', (event, table: string, column: string, rowId: QueryRowId, value: string | null) =>
+  handle('import-csv', (event, options: CsvImportOptions) => databaseApiFor(event).importCsv(options));
+  handle('delete-table', (event, name: string) => databaseApiFor(event).deleteTable(name));
+  handle('rename-table', (event, from: string, to: string) => databaseApiFor(event).renameTable(from, to));
+  handle('update-cell', (event, table: string, column: string, rowId: QueryRowId, value: string | null) =>
     databaseApiFor(event).updateCell(table, column, rowId, value));
-  ipcMain.handle('insert-row', (event, table: string, values: InsertValues) => databaseApiFor(event).insertRow(table, values));
-  ipcMain.handle('delete-row', (event, table: string, rowId: QueryRowId) => databaseApiFor(event).deleteRow(table, rowId));
-  ipcMain.handle('run-query', (event, sql: string, replaceTableName: string | null, fromAgent: boolean) =>
+  handle('insert-row', (event, table: string, values: InsertValues) => databaseApiFor(event).insertRow(table, values));
+  handle('delete-row', (event, table: string, rowId: QueryRowId) => databaseApiFor(event).deleteRow(table, rowId));
+  handle('run-query', (event, sql: string, replaceTableName: string | null, fromAgent: boolean) =>
     databaseApiFor(event).runQuery(sql, replaceTableName, fromAgent !== false));
-  ipcMain.handle('load-more', (event, table: string, filters: Filter[], sorts: Sort[], offset: number) =>
+  handle('load-more', (event, table: string, filters: Filter[], sorts: Sort[], offset: number) =>
     databaseApiFor(event).loadMore(table, filters, sorts, offset));
-  ipcMain.handle('database-run-query', (event, connection: DatabaseConnection, sql: string, filters: Filter[], sorts: Sort[], offset: number, readOnly: boolean) =>
+  handle('database-run-query', (event, connection: DatabaseConnection, sql: string, filters: Filter[], sorts: Sort[], offset: number, readOnly: boolean) =>
     databaseApiFor(event).databaseRunQuery(connection, sql, filters, sorts, offset, readOnly !== false));
-  ipcMain.handle('database-update-cell', (event, connection: DatabaseConnection, table: TableRef, column: string, rowId: QueryRowId, value: string | null) =>
+  handle('database-update-cell', (event, connection: DatabaseConnection, table: TableRef, column: string, rowId: QueryRowId, value: string | null) =>
     databaseApiFor(event).databaseUpdateCell(connection, table, column, rowId, value));
-  ipcMain.handle('database-insert-row', (event, connection: DatabaseConnection, table: TableRef, values: InsertValues) =>
+  handle('database-insert-row', (event, connection: DatabaseConnection, table: TableRef, values: InsertValues) =>
     databaseApiFor(event).databaseInsertRow(connection, table, values));
-  ipcMain.handle('database-delete-row', (event, connection: DatabaseConnection, table: TableRef, rowId: QueryRowId) =>
+  handle('database-delete-row', (event, connection: DatabaseConnection, table: TableRef, rowId: QueryRowId) =>
     databaseApiFor(event).databaseDeleteRow(connection, table, rowId));
-  ipcMain.handle('database-view-table', (event, connection: DatabaseConnection, table: TableRef, filters: Filter[], sorts: Sort[], offset: number) =>
+  handle('database-view-table', (event, connection: DatabaseConnection, table: TableRef, filters: Filter[], sorts: Sort[], offset: number) =>
     databaseApiFor(event).databaseViewTable(connection, table, filters, sorts, offset));
-  ipcMain.handle('database-download', (event, jobId: string, connection: DatabaseConnection, source: DatabaseSource, filters: Filter[], sorts: Sort[], table: string, replace: boolean) =>
+  handle('database-download', (event, jobId: string, connection: DatabaseConnection, source: DatabaseSource, filters: Filter[], sorts: Sort[], table: string, replace: boolean) =>
     databaseApiFor(event).databaseDownload(jobId, connection, source, filters, sorts, table, replace, (done) => {
       if (!event.sender.isDestroyed()) event.sender.send('job-progress', jobId, done)
     }));
-  ipcMain.handle('choose-csv-path', async (event, name: string) => {
+  handle('choose-csv-path', async (event, name: string) => {
     // End-to-end tests can't drive the native save dialog, so they pass a directory to export into instead.
     const e2eExportDir = app.commandLine.getSwitchValue('e2e-export-dir');
     if (e2eExportDir) return path.join(e2eExportDir, `${name}.csv`);
@@ -462,30 +462,30 @@ app.whenReady().then(() => {
     const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
     return result.canceled || !result.filePath ? null : result.filePath;
   });
-  ipcMain.handle('write-csv', async (_event, filePath: string, rows: string[][], delimiter: string) => {
+  handle('write-csv', async (_event, filePath: string, rows: string[][], delimiter: string) => {
     if (!CSV_DELIMITERS.some((option) => option.value === delimiter)) throw new Error(`Unsupported delimiter: ${JSON.stringify(delimiter)}`);
     await writeFile(filePath, formatCsv(rows, delimiter));
   });
-  ipcMain.handle('export-csv', (event, jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], filePath: string, delimiter: string) =>
+  handle('export-csv', (event, jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], filePath: string, delimiter: string) =>
     databaseApiFor(event).exportCsv(jobId, source, filters, sorts, filePath, delimiter, (done) => {
       if (!event.sender.isDestroyed()) event.sender.send('job-progress', jobId, done)
     }));
-  ipcMain.handle('copy-cells', async (event, jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], selection: CopySelection) => {
+  handle('copy-cells', async (event, jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], selection: CopySelection) => {
     const content = await databaseApiFor(event).copyCells(jobId, source, filters, sorts, selection, (done) => {
       if (!event.sender.isDestroyed()) event.sender.send('job-progress', jobId, done)
     });
     await clipboard.write([new ClipboardItem({'text/plain': content.text, 'text/html': content.html})]);
   });
-  ipcMain.handle('write-clipboard', async (_event, content: ClipboardContent) => {
+  handle('write-clipboard', async (_event, content: ClipboardContent) => {
     await clipboard.write([new ClipboardItem({'text/plain': content.text, 'text/html': content.html})]);
   });
-  ipcMain.handle('aggregate-columns', (event, jobId: string, source: CsvExportSource, filters: Filter[], columns: StatsColumn[]) =>
+  handle('aggregate-columns', (event, jobId: string, source: CsvExportSource, filters: Filter[], columns: StatsColumn[]) =>
     databaseApiFor(event).aggregateColumns(jobId, source, filters, columns));
-  ipcMain.handle('chart-rows', (event, jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], columns: StatsColumn[], limit: number) =>
+  handle('chart-rows', (event, jobId: string, source: CsvExportSource, filters: Filter[], sorts: Sort[], columns: StatsColumn[], limit: number) =>
     databaseApiFor(event).chartRows(jobId, source, filters, sorts, columns, limit));
-  ipcMain.handle('pivot-groups', (event, jobId: string, source: CsvExportSource, filters: Filter[], query: PivotQuery) =>
+  handle('pivot-groups', (event, jobId: string, source: CsvExportSource, filters: Filter[], query: PivotQuery) =>
     databaseApiFor(event).pivotGroups(jobId, source, filters, query));
-  ipcMain.handle('choose-project-save-path', async (event, name: string) => {
+  handle('choose-project-save-path', async (event, name: string) => {
     // End-to-end tests can't drive the native file dialogs, so they pass the project file to use instead.
     const e2eProjectFile = app.commandLine.getSwitchValue('e2e-project-file');
     if (e2eProjectFile) return e2eProjectFile;
@@ -500,7 +500,7 @@ app.whenReady().then(() => {
     await rememberProjectAccess(result.filePath, result.bookmark);
     return result.filePath;
   });
-  ipcMain.handle('confirm-agent-import', async (event, filePath: string) => {
+  handle('confirm-agent-import', async (event, filePath: string) => {
     // End-to-end tests can't click the native dialog, so they allow the imports up front.
     if (app.commandLine.hasSwitch('e2e-allow-agent-imports')) return true;
     const window = BrowserWindow.fromWebContents(event.sender);
@@ -515,21 +515,21 @@ app.whenReady().then(() => {
     const {response} = window ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options);
     return response === 0;
   });
-  ipcMain.handle('open-project', (event) => openProjectFromDialog(requireWindow(event)));
-  ipcMain.handle('open-paths', (event, paths: string[]) => openPaths(paths, requireWindow(event)));
-  ipcMain.handle('choose-sqlite-file', (event) => chooseSqliteFile(BrowserWindow.fromWebContents(event.sender)));
-  ipcMain.handle('save-project', async (event, filePath: string, manifest: ProjectManifest) => {
+  handle('open-project', (event) => openProjectFromDialog(requireWindow(event)));
+  handle('open-paths', (event, paths: string[]) => openPaths(paths, requireWindow(event)));
+  handle('choose-sqlite-file', (event) => chooseSqliteFile(BrowserWindow.fromWebContents(event.sender)));
+  handle('save-project', async (event, filePath: string, manifest: ProjectManifest) => {
     const databases = manifest.databases ?? [];
     await storeDatabaseSecrets(databases);
     await databaseApiFor(event).saveProject(filePath, {...manifest, databases: databases.map(stripDatabaseSecrets)});
   });
-  ipcMain.handle('load-project', async (event, filePath: string) => {
+  handle('load-project', async (event, filePath: string) => {
     const manifest = await databaseApiFor(event).loadProject(filePath);
     const databases = await fillDatabaseSecrets(manifest.databases ?? []);
     return {...manifest, databases};
   });
-  ipcMain.handle('load-startup-project', (event): string | null => requireWindow(event).projectPath);
-  ipcMain.handle('store-database-secrets', (_event, databases: SavedDatabase[]) => storeDatabaseSecrets(databases));
+  handle('load-startup-project', (event): string | null => requireWindow(event).projectPath);
+  handle('store-database-secrets', (_event, databases: SavedDatabase[]) => storeDatabaseSecrets(databases));
   ipcMain.on('set-project-state', (event, filePath: string | null, dirty: boolean) => {
     const entry = windowFor(event.sender);
     if (!entry) return;
@@ -544,24 +544,24 @@ app.whenReady().then(() => {
     window.setTitle(`${unsaved}${name} — Superintendent`);
     if (process.platform === 'darwin') window.setDocumentEdited(dirty);
   });
-  ipcMain.handle('show-item-in-folder', (_event, filePath: string) => shell.showItemInFolder(filePath));
-  ipcMain.handle('cancel-job', (event, jobId: string) => databaseApiFor(event).cancelJob(jobId));
-  ipcMain.handle('load-preferences', () => loadPreferences());
-  ipcMain.handle('save-preferences', async (event, preferences: Preferences) => {
+  handle('show-item-in-folder', (_event, filePath: string) => shell.showItemInFolder(filePath));
+  handle('cancel-job', (event, jobId: string) => databaseApiFor(event).cancelJob(jobId));
+  handle('load-preferences', () => loadPreferences());
+  handle('save-preferences', async (event, preferences: Preferences) => {
     await savePreferences(preferences);
     for (const entry of allWindows()) {
       if (entry.webContents !== event.sender && !entry.webContents.isDestroyed()) entry.webContents.send('preferences-changed', preferences);
     }
   });
-  ipcMain.handle('load-history', () => loadHistory());
-  ipcMain.handle('change-history', async (_event, change: HistoryChange) => {
+  handle('load-history', () => loadHistory());
+  handle('change-history', async (_event, change: HistoryChange) => {
     await changeHistory(change);
     for (const entry of allWindows()) {
       if (!entry.webContents.isDestroyed()) entry.webContents.send('history-changed', change);
     }
   });
-  ipcMain.handle('database-load-tables', (event, connection: DatabaseConnection) => databaseApiFor(event).databaseLoadTables(connection));
-  ipcMain.handle('query-table', (event, table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]) => databaseApiFor(event).queryTable(table, type, filters, sorts));
+  handle('database-load-tables', (event, connection: DatabaseConnection) => databaseApiFor(event).databaseLoadTables(connection));
+  handle('query-table', (event, table: string, type: QueryResultType, filters: Filter[], sorts: Sort[]) => databaseApiFor(event).queryTable(table, type, filters, sorts));
   initializeMcpServer();
   // quitAndInstall closes the windows before before-quit fires, which would otherwise drop them from the reopened projects.
   initializeUpdater({beforeRestart: () => {
