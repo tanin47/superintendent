@@ -104,7 +104,7 @@ describe('ClickHouse', () => {
     it('shows the error of a failed query', async () => {
         await chooseQuerySource(DATABASE)
         await runQuery('SELECT nope FROM users')
-        await expect(queryTab().$('pre.text-error')).toHaveText(expect.stringContaining('Unknown expression identifier `nope`'))
+        await expect(queryTab().$('pre.text-error')).toHaveText(`There's no column "nope". The available columns are: id, name, email, active, joined_at.`)
     })
 
     it('exports the filtered rows to CSV', async () => {

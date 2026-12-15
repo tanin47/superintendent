@@ -72,7 +72,7 @@ describe('MySQL query', () => {
 
     it('shows the database error', async () => {
         await runQuery('SELECT nope FROM employees')
-        await expect(queryError()).toHaveText(expect.stringContaining("Unknown column 'nope'"))
+        await expect(queryError()).toHaveText("There's no column `nope`. The available columns are: id, name, team, salary.")
     })
 
     it('exports to CSV', async () => {
