@@ -21,6 +21,10 @@
 
 - Use [Phosphor icons](https://phosphoricons.com) via the icon font in `src/renderer/assets/phosphor`, e.g. `<i class="ph ph-file-csv"></i>`. Only the regular weight (`ph`) is loaded, imported in `src/renderer/index.svelte`. Size icons with font-size utilities (`text-base`) and color them with text color utilities. Don't hand-write SVG icons or use text glyphs like `✕`/`+`.
 
+## Error messages
+
+- Error reports are masked before they're sent. To decode a masked error message, read `ERROR_MESSAGE.md` for the instructions.
+
 ## Tests
 
 - Run `npm run package` before end-to-end tests so they use the current app.
