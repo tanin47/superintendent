@@ -29,6 +29,14 @@ describe('Workspace query', () => {
         await expectTable({ columns: ['firstname'], rows: [['Har'], ['Joy']] })
     })
 
+    it('blinks the result tab each time the query runs', async () => {
+        const flash = $('.tab-active [data-testid="tab-flash"]')
+        await expect(flash).toHaveAttribute('data-flashes', '1')
+
+        await runQuery(SQL)
+        await expect(flash).toHaveAttribute('data-flashes', '2')
+    })
+
     it('sorts a column ascending, descending, then back to the query order', async () => {
         await clickSort('firstname')
         await expect(resultTab().$('i.ph-sort-ascending')).toBeDisplayed()

@@ -46,6 +46,7 @@ export async function runTabQuery(tab: Tab, sql: string, activateResult = true, 
     tab.executedSql = sql;
     if (database === null) saveQuery(result.name, sql, result.columns.map((column) => column.name));
     bottomTabs.open('result', result.name, result, database, activateResult);
+    bottomTabs.find('result', result.name, database)!.flashes++;
     return result;
   } catch (error) {
     reportError('Failed to run the query', error);

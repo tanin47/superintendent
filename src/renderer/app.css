@@ -70,6 +70,18 @@ label:has(> input[type="checkbox"], > input[type="radio"]) {
   --tab-surface: oklch(25% 0.04 var(--source-hue));
 }
 
+.tab-flash {
+  background-color: color-mix(in oklch, currentColor 22%, transparent);
+  opacity: 0;
+  animation: tab-flash 0.4s ease-in-out 3;
+}
+
+@keyframes tab-flash {
+  50% {
+    opacity: 1;
+  }
+}
+
 .text-source {
   color: oklch(74% 0.13 var(--source-hue));
 }

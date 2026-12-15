@@ -21,6 +21,7 @@ export class Tab {
   revealSelection = $state(false);
   focusEditor = $state(false);
   pinned = $state(false);
+  flashes = $state(0);
   controller: AbortController | null = null;
 
   constructor(

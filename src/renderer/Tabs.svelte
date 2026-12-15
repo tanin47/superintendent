@@ -161,7 +161,7 @@
           draggable="true"
           data-tab-id={tab.id}
           title={tooltip(tab.title, tab.database)}
-          class="tab min-w-22.5 shrink-0 select-none justify-start gap-1 whitespace-nowrap border-0 py-0 text-xs [--tab-radius-limit:0] {tab.id === store.activeId ? 'bg-(--tab-surface)' : ''}"
+          class="tab relative min-w-22.5 shrink-0 select-none justify-start gap-1 whitespace-nowrap border-0 py-0 text-xs [--tab-radius-limit:0] {tab.id === store.activeId ? 'bg-(--tab-surface)' : ''}"
           class:tab-active={tab.id === store.activeId}
           class:source-database={tab.database !== null}
           class:opacity-40={dragging === tab}
@@ -181,6 +181,11 @@
             menu = { tab, x: event.clientX, y: event.clientY };
           }}
         >
+          {#key tab.flashes}
+            {#if tab.flashes > 0}
+              <span class="tab-flash pointer-events-none absolute inset-0" data-testid="tab-flash" data-flashes={tab.flashes}></span>
+            {/if}
+          {/key}
           {#if tab.kind === 'result' && tab.result}
             <i
               class="ph {tab.result.type === 'csv' ? 'ph-file-csv' : 'ph-file-sql'} shrink-0 text-sm {tab.database !== null
