@@ -156,7 +156,7 @@ describe('Workspace query', () => {
         await newQuery()
         await runQuery('SELECT firstname AS "First Name" FROM normal', 'people')
         const editor = queryTab().$('.cm-content')
-        await editor.click()
+        await focusEditor()
         await browser.keys([Key.Ctrl, 'a'])
         await browser.keys(Key.Backspace)
         await browser.keys('SELECT "First N')
