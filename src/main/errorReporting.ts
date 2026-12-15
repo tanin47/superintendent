@@ -23,7 +23,7 @@ export function maskText(text: string): string {
   return text.replace(/[A-Za-z0-9]|[^\x00-\x7F]/gu, (char) => {
     if (/[A-Z]/.test(char)) return 'A';
     if (/[a-z]/.test(char)) return 'a';
-    if (/\p{Nd}/u.test(char)) return '0';
+    if (/\p{Nd}/u.test(char)) return 'N';
     if (/\p{Lu}|\p{Lt}/u.test(char)) return 'U';
     return 'u';
   });
