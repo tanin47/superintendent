@@ -127,7 +127,9 @@ describe('Query history', () => {
 
         await newQuery()
         await runQuery('SELECT 3 AS n', 'three')
+        await expectTable({ columns: ['n'], rows: [['3']] })
         panel = await openTabHistory()
+        await expect(panel.$$('[data-testid="history-entry"]')).toBeElementsArrayOfSize(1)
         expect(await historySql(panel)).toEqual(['SELECT 3 AS n'])
 
         await panel.$('[data-testid="tab-history-clear"]').click()
