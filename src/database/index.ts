@@ -185,7 +185,7 @@ async function importCsv(options: CsvImportOptions): Promise<QueryResult> {
   }
 
   const create = options.replaceTableName !== null ? 'CREATE OR REPLACE TABLE' : 'CREATE TABLE'
-  const sql = `${create} ${quoteIdentifier(tableName)} AS SELECT ${SUPER_ID_SELECT}, * FROM read_csv(${readCsvOptions.join(', ')})`
+  const sql = `${create} ${quoteIdentifier(tableName)} AS SELECT *, ${SUPER_ID_SELECT} FROM read_csv(${readCsvOptions.join(', ')})`
   await connection!.run(sql)
   await removeLastNullLine(tableName, detectionResult.columns)
   await detectAndChangeMoreColumns(tableName)
@@ -200,7 +200,7 @@ async function importParquet(filePath: string, tableName: string, replace: boole
   const names = uniqueColumnNames(originalNames)
   const columns = originalNames.map((name, index) => `${quoteIdentifier(name)} AS ${quoteIdentifier(names[index])}`)
   const create = replace ? 'CREATE OR REPLACE TABLE' : 'CREATE TABLE'
-  await connection!.run(`${create} ${quoteIdentifier(tableName)} AS SELECT ${SUPER_ID_SELECT}, ${columns.join(', ')} FROM ${source}`)
+  await connection!.run(`${create} ${quoteIdentifier(tableName)} AS SELECT ${columns.join(', ')}, ${SUPER_ID_SELECT} FROM ${source}`)
   return await queryAllFromTable(tableName, 'csv', [], [])
 }
 
@@ -273,7 +273,7 @@ async function loadProject({path: filePath}: {path: string}): Promise<ProjectMan
       const tableNames = new Set(manifest.tables.map((table) => table.name))
       for (const name of workspaceTableNames(manifest)) {
         const source = `${ws}.main.${quoteIdentifier(name)}`
-        const select = tableNames.has(name) && !(await hasColumn(WORKSPACE_ALIAS, name, SUPER_ID_COLUMN)) ? `${SUPER_ID_SELECT}, *` : '*'
+        const select = await workspaceTableSelect(name, tableNames.has(name))
         await connection!.run(`CREATE TABLE ${memory}.main.${quoteIdentifier(name)} AS SELECT ${select} FROM ${source}`)
       }
       await connection!.run('COMMIT')
@@ -285,6 +285,12 @@ async function loadProject({path: filePath}: {path: string}): Promise<ProjectMan
   } finally {
     await connection!.run(`DETACH DATABASE IF EXISTS ${ws}`)
   }
+}
+
+async function workspaceTableSelect(name: string, isTable: boolean): Promise<string> {
+  if (!isTable) return '*'
+  if (await hasColumn(WORKSPACE_ALIAS, name, SUPER_ID_COLUMN)) return `* EXCLUDE (${quoteIdentifier(SUPER_ID_COLUMN)}), ${quoteIdentifier(SUPER_ID_COLUMN)}`
+  return `*, ${SUPER_ID_SELECT}`
 }
 
 async function readProjectManifest(filePath: string): Promise<ProjectManifest> {
@@ -816,14 +822,14 @@ async function downloadFromDatabase(requestId: number, {jobId, connection: datab
       onColumns: async (columns) => {
         types = columns.map((column) => column.tpe)
         const names = uniqueColumnNames(columns.map((column) => column.name))
-        const definitions = [`${quoteIdentifier(SUPER_ID_COLUMN)} BIGINT`, ...columns.map((column, index) => `${quoteIdentifier(names[index])} ${DUCKDB_TYPES[column.tpe]}`)]
+        const definitions = [...columns.map((column, index) => `${quoteIdentifier(names[index])} ${DUCKDB_TYPES[column.tpe]}`), `${quoteIdentifier(SUPER_ID_COLUMN)} BIGINT`]
         await downloadConnection.run(`CREATE TABLE ${quoteIdentifier(stagingTable)} (${definitions.join(', ')})`)
         appender = await downloadConnection.createAppender(stagingTable)
       },
       onRows: async (rows) => {
         for (const row of rows) {
-          appender!.appendBigInt(BigInt(done++))
           types.forEach((tpe, index) => appendPostgresText(appender!, tpe, row[index]))
+          appender!.appendBigInt(BigInt(done++))
           appender!.endRow()
         }
         appender!.flushSync()
