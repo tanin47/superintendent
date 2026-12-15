@@ -1,11 +1,24 @@
 import type { QueryResult } from '../common/types';
 import {reportError} from './errorReporting';
 import { markReported } from '../common/reportedErrors';
-import { cleanIpcError, crossSourceHint, HintedError, runDatabaseQuery } from './databaseStore.svelte';
-import { saveQuery } from './queryStore.svelte';
+import { cleanIpcError, crossSourceHint, findDatabase, HintedError, runDatabaseQuery } from './databaseStore.svelte';
+import { queries, saveQuery } from './queryStore.svelte';
+import { csvTables } from './tableStore.svelte';
+import { queryErrorHint, type HintTable } from '../common/queryErrorHints';
 import { bottomTabs, type Tab } from './tabStore.svelte';
 import { sourceOf, track } from './tracking';
 import { recordRun, renameHistory } from './historyStore.svelte';
+
+function errorHint(sql: string, database: string | null, message: string): string | null {
+  if (database === null) {
+    const tables: HintTable[] = [...csvTables, ...queries].map((table) => ({ name: table.name, columns: [...table.columns] }));
+    return queryErrorHint('duckdb', sql, message, tables);
+  }
+  const db = findDatabase(database);
+  if (!db) return null;
+  const tables = db.tables.map((table) => ({ name: table.name, columns: table.columns.map((column) => column.name) }));
+  return queryErrorHint(db.engine, sql, message, tables);
+}
 
 export async function runTabQuery(tab: Tab, sql: string, activateResult = true, name = tab.queryName, fromAgent = false): Promise<QueryResult> {
   if (tab.running) throw new Error('This query tab is already running a query.');
@@ -41,9 +54,10 @@ export async function runTabQuery(tab: Tab, sql: string, activateResult = true, 
     } else {
       const hinted = error instanceof HintedError ? error : null;
       const workspaceHint = database === null ? crossSourceHint(sql, null) : null;
-      const message = error instanceof Error ? error.message : String(error);
-      tab.error = workspaceHint ? `${message}\n\n${workspaceHint}` : message;
-      tab.errorHint = hinted?.hint ?? workspaceHint;
+      const message = cleanIpcError(error).message;
+      const extraHint = hinted ? null : (workspaceHint ?? errorHint(sql, database, message));
+      tab.error = extraHint ? `${message}\n\n${extraHint}` : message;
+      tab.errorHint = hinted?.hint ?? extraHint;
     }
     const cleaned = markReported(cleanIpcError(new Error(tab.error)));
     const id = recordRun(tab, { sql, database, queryName: name, rows: null, error: cleaned.message, agent: fromAgent });

@@ -152,6 +152,43 @@ describe('Workspace query', () => {
         await expect(editor).toHaveText('SELECT * FROM "5m_sales"')
     })
 
+    it('suggests columns inside double quotes', async () => {
+        await newQuery()
+        await runQuery('SELECT firstname AS "First Name" FROM normal', 'people')
+        const editor = queryTab().$('.cm-content')
+        await focusEditor()
+        await browser.keys([Key.Ctrl, 'a'])
+        await browser.keys(Key.Backspace)
+        await browser.keys('SELECT "First N')
+        await expect(queryTab().$('.cm-tooltip-autocomplete')).toBeDisplayed()
+        const labels = await queryTab().$$('.cm-tooltip-autocomplete .cm-completionLabel').map(async (label) =>
+            String(await label.getProperty('textContent'))
+        )
+        expect(labels).toEqual(['First Name'])
+        await browser.pause(200)
+        await browser.keys(Key.Enter)
+        await expect(editor).toHaveText('SELECT "First Name"')
+    })
+
+    it('hints double quotes when a column name is in single quotes', async () => {
+        await newQuery()
+        await runQuery('SELECT firstname AS "First Name", length(email) AS email_length FROM normal', 'people')
+        await runQuery("SELECT ROUND('First Name' / 'email_length' * 100, 2) AS pct FROM people")
+        await expect(queryTab().$('pre.text-error')).toHaveText(
+            `'First Name' and 'email_length' are text, not columns, because they're in single quotes. Use "First Name" and "email_length" to refer to the columns.`
+        )
+    })
+
+    it('suggests the closest column when a column does not exist', async () => {
+        await newQuery()
+        await runQuery('SELECT firstname AS "First Name", length(email) AS email_length FROM normal', 'people')
+        await runQuery('SELECT First_Name FROM people')
+        await expect(queryTab().$('pre.text-error')).toHaveText(`There's no column "First_Name". Did you mean "First Name"?`)
+
+        await runQuery('SELECT total FROM people')
+        await expect(queryTab().$('pre.text-error')).toHaveText(`There's no column "total". The available columns are: "First Name", email_length.`)
+    })
+
     it('edits the query and re-runs it into the same result', async () => {
         const name = await queryName()
         await expect(resultTab().$('[data-testid="result-edit"]')).toBeDisabled()
@@ -385,6 +422,7 @@ describe('Workspace query', () => {
         const full = String(await dialog.$('textarea.text-error').getValue())
         expect(full).toContain(await error.getText())
         expect(full).toContain('\n')
+        expect(full).not.toContain('Error invoking remote method')
 
         await dialog.$('button=Close').click()
         await expect(dialog).not.toBeExisting()

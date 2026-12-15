@@ -119,7 +119,7 @@ describe('PostgreSQL query', () => {
 
     it('shows the database error', async () => {
         await runQuery('SELECT nope FROM employees')
-        await expect(queryError()).toHaveText(expect.stringContaining('column "nope" does not exist'))
+        await expect(queryError()).toHaveText(`There's no column "nope". The available columns are: id, name, team, salary.`)
     })
 
     it('explains that a Workspace table cannot be queried on the database', async () => {

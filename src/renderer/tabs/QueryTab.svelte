@@ -97,19 +97,40 @@
     return /^[a-z_][a-z0-9_]*$/.test(name) ? name : `"${name.replaceAll('"', '""')}"`;
   }
 
-  const columnCompletion: CompletionSource = (context) => {
-    const word = context.matchBefore(/\w*/);
-    if (word === null || (word.from === word.to && !context.explicit)) return null;
-    if (context.state.sliceDoc(word.from - 1, word.from) === '.') return null;
-    if (NON_CODE_NODES.has(syntaxTree(context.state).resolveInner(context.pos, -1).name)) return null;
-
+  function columnOptions(): Map<string, string[]> {
     const tablesByColumn = new Map<string, string[]>();
     for (const [table, columns] of Object.entries(currentSchema())) {
       for (const column of columns) {
         tablesByColumn.set(column, [...(tablesByColumn.get(column) ?? []), table]);
       }
     }
-    const options: Completion[] = [...tablesByColumn].map(([column, tables]) => ({
+    return tablesByColumn;
+  }
+
+  const quotedColumnCompletion: CompletionSource = (context) => {
+    const node = syntaxTree(context.state).resolveInner(context.pos, -1);
+    if (node.name !== 'QuotedIdentifier' || context.state.sliceDoc(node.from, node.from + 1) !== '"') return null;
+    if (context.state.sliceDoc(node.from - 1, node.from) === '.') return null;
+    const text = context.state.sliceDoc(node.from, node.to);
+    const closed = text.length > 1 && text.endsWith('"') && !text.includes('\n');
+    if (closed && context.pos === node.to) return null;
+    const options: Completion[] = [...columnOptions()].map(([column, tables]) => ({
+      label: `"${column}"`,
+      displayLabel: column,
+      apply: `"${column.replaceAll('"', '""')}"`,
+      type: 'property',
+      detail: tables.join(', '),
+    }));
+    return { from: node.from, to: closed ? node.to : context.pos, options, validFor: /^"[^"\n]*"?$/ };
+  };
+
+  const columnCompletion: CompletionSource = (context) => {
+    const word = context.matchBefore(/\w*/);
+    if (word === null || (word.from === word.to && !context.explicit)) return null;
+    if (context.state.sliceDoc(word.from - 1, word.from) === '.') return null;
+    if (NON_CODE_NODES.has(syntaxTree(context.state).resolveInner(context.pos, -1).name)) return null;
+
+    const options: Completion[] = [...columnOptions()].map(([column, tables]) => ({
       label: column,
       apply: quoteIfNeeded(column),
       type: 'property',
@@ -278,7 +299,7 @@
         },
       ]),
     );
-    view = new EditorView({ parent: container, doc: tab.sql, extensions: [keymapMode.of(keymapExtension()), runKeymap, editorSetup, new LanguageSupport(DuckDB.language), DuckDB.language.data.of({ autocomplete: schemaCompletion }), DuckDB.language.data.of({ autocomplete: columnCompletion }), syntaxHighlighting(highlightStyle), theme, syncSql] });
+    view = new EditorView({ parent: container, doc: tab.sql, extensions: [keymapMode.of(keymapExtension()), runKeymap, editorSetup, new LanguageSupport(DuckDB.language), DuckDB.language.data.of({ autocomplete: schemaCompletion }), DuckDB.language.data.of({ autocomplete: columnCompletion }), DuckDB.language.data.of({ autocomplete: quotedColumnCompletion }), syntaxHighlighting(highlightStyle), theme, syncSql] });
     focusIfRequested();
     return () => view.destroy();
   });
