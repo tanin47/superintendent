@@ -10,8 +10,12 @@ class HistoryStore {
 
 export const queryHistory = new HistoryStore();
 
-function send(change: HistoryChange): void {
-  window.electron.changeHistory(change).catch((error) => reportError('Failed to update the query history', error));
+async function send(change: HistoryChange): Promise<void> {
+  try {
+    await window.electron.changeHistory($state.snapshot(change));
+  } catch (error) {
+    reportError('Failed to update the query history', error);
+  }
 }
 
 export function restoreHistory(): Promise<void> {

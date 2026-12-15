@@ -139,6 +139,20 @@ describe('Query history', () => {
         expect(await historySql(dialog)).toEqual(['SELECT 2 AS n', 'SELECT * FROM missing_table', 'SELECT 1 AS n'])
     })
 
+    it('runs a new query after its first run fails', async () => {
+        await runQuery('SELECT * FROM missing_table', 'numbers')
+        await expect(queryTab().$('pre.text-error')).toBeDisplayed()
+        await expect(activeTopTab()).toHaveText('New query')
+
+        await runQuery('SELECT 1 AS n', 'numbers')
+        await expectTable({ columns: ['n'], rows: [['1']] })
+        await expect(queryTab().$('pre.text-error')).not.toBeExisting()
+        await expect(activeTopTab()).toHaveText('numbers')
+
+        const panel = await openTabHistory()
+        expect(await historySql(panel)).toEqual(['SELECT 1 AS n', 'SELECT * FROM missing_table'])
+    })
+
     it('searches, reopens and clears the global history across restarts', async () => {
         await runQuery('SELECT 1 AS apples', 'apples')
         await newQuery()
