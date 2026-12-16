@@ -72,13 +72,13 @@ describe('Project file', () => {
         await importCsv('pipe.psv', { delimiter: 'Pipe (|)' })
 
         await restartWithoutLastProject()
-        await openImportDialog('normal.csv')
+        await openImportDialog('single_column.csv')
         expect(await dialogDelimiter()).toBe('|')
         await cancelDialog()
 
         await clickOpenProject()
         await expect(projectName()).toHaveText('TEST')
-        await openImportDialog('normal.csv')
+        await openImportDialog('single_column.csv')
         expect(await dialogDelimiter()).toBe(',')
     })
 
