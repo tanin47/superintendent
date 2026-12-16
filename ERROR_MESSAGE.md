@@ -37,6 +37,8 @@ A user's own column could have the same shape, so confirm from context, e.g. the
 3. In SQL, all-caps words are usually keywords: `AAA` between conditions is `AND`, `AA (...)` is `IN`, `AAAAA` is `WHERE`, `AAAA N:` is `LINE 1:`. A three-letter all-caps word followed by `(` is usually an aggregate such as `SUM`, `AVG`, `MIN`, `MAX`.
 4. Treat user data (identifiers, string literals, numbers, file names) as unrecoverable. Describe only its shape, e.g. "a two-word string literal" or "a four-digit number", and never guess specific values.
 5. Report the decoded message, which parts are certain versus inferred, what the error means and how to fix it.
+6. Conclude whether it's a user error (e.g. a typo or invalid SQL in the user's query) or a real bug in the app that we can fix (e.g. SQL the app generates, a hidden column leaking into a user-facing error, a crash in the app's own code). Give the evidence for the verdict and, for a bug, point to the code that likely causes it.
+7. If it's a user error, recommend whether we can add or improve a hint that helps users fix it themselves. Hints live in `queryErrorHint` in `src/common/queryErrorHints.ts` (e.g. suggesting the closest column for a missing one, or explaining that a single-quoted name is text). Say whether an existing hint should have fired, whether the error is common and recognizable enough for a new pattern, and what the hint would say. Recommend no hint when DuckDB's own message is already clear or the mistake is too varied to detect reliably.
 
 ## Example
 
@@ -50,4 +52,4 @@ decodes to
 Binder Error: WHERE clause cannot contain aggregates! LINE 1: ... <column> = '<two words>' AND <column> IN (<n>, <n>) AND SUM(<column>) > <4 digits>
 ```
 
-The user's query has an aggregate in `WHERE`. The fix is to move that condition to `HAVING` with a `GROUP BY`, or use `QUALIFY` with a window function.
+The user's query has an aggregate in `WHERE`. The fix is to move that condition to `HAVING` with a `GROUP BY`, or use `QUALIFY` with a window function. This is a user error: the SQL is the user's own and DuckDB rejects it correctly. A hint could suggest `HAVING` or `QUALIFY` when the message is `WHERE clause cannot contain aggregates`.

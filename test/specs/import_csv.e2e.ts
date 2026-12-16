@@ -142,6 +142,17 @@ describe('Import CSV', () => {
         await expectImported('tab.tsv', { delimiter: 'Tab' }, { columns: QUOTE_HEADER, rows: quoteRows('\t') })
     })
 
+    it('import: thousands_separator.csv', async () => {
+        await expectImported('thousands_separator.csv', {}, {
+            columns: ['name', 'amount', 'price', 'count', 'code', 'note'],
+            rows: [
+                ['apple', '1234', '1234.5', '12', '1,2', 'a'],
+                ['banana', '-12345678', '99.5', '3000', '12,34', 'b'],
+                ['cherry', '7', '1000000.25', null, '5', 'c'],
+            ],
+        })
+    })
+
     it('import: tilde_incomplete_line_no_header.csv', async () => {
         await expectImported('tilde_incomplete_line_no_header.csv', { delimiter: 'Tilde (~)', withHeader: false }, {
             columns: ['albatross', 'anhinga', 'auklet', 'avocet', 'bishop', 'bittern'],

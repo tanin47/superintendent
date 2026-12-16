@@ -1,0 +1,4 @@
+name,amount,price,count,code,note
+apple,"1,234","1,234.50",12,"1,2",a
+banana,"-12,345,678",99.5,"3,000","12,34",b
+cherry,7,"1,000,000.25",,"5",c
