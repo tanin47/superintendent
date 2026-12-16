@@ -197,6 +197,13 @@ describe('Workspace query', () => {
         await expect(queryTab().$('pre.text-error')).toHaveText(`There's no column "total". The available columns are: "First Name", email_length.`)
     })
 
+    it('suggests single quotes when a bare word is compared like text', async () => {
+        await newQuery()
+        await runQuery('SELECT firstname AS "First Name", length(email) AS email_length FROM normal', 'people')
+        await runQuery('SELECT * FROM people WHERE "First Name" = Joy')
+        await expect(queryTab().$('pre.text-error')).toHaveText(`There's no column "Joy". To compare with the text Joy, put it in single quotes: 'Joy'.`)
+    })
+
     it('explains that only queries returning rows can run', async () => {
         await newQuery()
         await runQuery('DELETE FROM normal')
