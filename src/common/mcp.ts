@@ -94,7 +94,7 @@ export const MCP_TOOLS = [
     'Import a CSV or Parquet file on this computer into the Workspace as a table, and open it in a result tab. A file ending in .parquet is read as Parquet, and the delimiter and header options are ignored. The user is asked to allow each import.',
     {
       path: {type: 'string', description: 'The absolute path of the CSV or Parquet file.'},
-      delimiter: {type: 'string', description: 'The column delimiter. Defaults to a comma.'},
+      delimiter: {type: 'string', description: 'The column delimiter. Detected from the file by default, or a comma if it can\'t be detected.'},
       with_header: {type: 'boolean', description: 'Whether the first row holds the column names. Defaults to true.'},
       replace_table: {type: 'string', description: 'The name of a Workspace table to replace with this file. Omit it to create a new table.'},
       activate: activateArg(),

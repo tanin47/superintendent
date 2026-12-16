@@ -23,6 +23,7 @@ const electron = {
   track: (eventName: string, props?: Record<string, string | number | boolean>): void => ipcRenderer.send('track', eventName, props),
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   importCsv: (options: CsvImportOptions): Promise<QueryResult> => ipcRenderer.invoke('import-csv', options),
+  detectCsvDelimiter: (path: string): Promise<string | null> => ipcRenderer.invoke('detect-csv-delimiter', path),
   confirmAgentImport: (path: string): Promise<boolean> => ipcRenderer.invoke('confirm-agent-import', path),
   deleteTable: (name: string): Promise<void> => ipcRenderer.invoke('delete-table', name),
   renameTable: (from: string, to: string): Promise<void> => ipcRenderer.invoke('rename-table', from, to),

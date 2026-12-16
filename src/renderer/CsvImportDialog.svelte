@@ -46,7 +46,16 @@
   const remaining = $derived(entries.filter((entry) => entry.status === 'Not imported' || entry.status === 'Failed'));
   const hasCsv = $derived(entries.some((entry) => !isParquetFile(entry.path)));
 
-  onMount(() => dialog.showModal());
+  let delimiterChosen = false;
+
+  onMount(() => {
+    dialog.showModal();
+    const csv = entries.find((entry) => !isParquetFile(entry.path));
+    if (csv === undefined) return;
+    window.electron.detectCsvDelimiter(csv.path).then((detected) => {
+      if (detected !== null && !delimiterChosen) delimiter = detected;
+    }).catch((error) => reportError('Failed to detect the CSV delimiter', error));
+  });
 
   async function importFiles(): Promise<void> {
     importing = true;
@@ -165,7 +174,7 @@
         </div>
 
         <span class="opacity-70">Delimiter</span>
-        <select class="select select-sm w-48" bind:value={delimiter}>
+        <select class="select select-sm w-48" bind:value={delimiter} onchange={() => (delimiterChosen = true)}>
           {#each CSV_DELIMITERS as option (option.value)}
             <option value={option.value}>{option.label}</option>
           {/each}

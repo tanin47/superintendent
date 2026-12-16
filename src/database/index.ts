@@ -3,10 +3,10 @@ import {MessageEvent, MessagePortMain} from 'electron';
 import {errorDetails} from '../common/errorDetails'
 import {reportError} from './errorReporting'
 import {DuckDBAppender, DuckDBArrayType, DuckDBConnection, DuckDBInstance, DuckDBResultReader, DuckDBTimestampValue, DuckDBTypeId, timestampValue} from "@duckdb/node-api";
-import {CSV_DELIMITERS, isParquetFile, type CsvImportOptions} from "../common/csv";
+import {CSV_DELIMITERS, delimiterLabel, isParquetFile, type CsvImportOptions} from "../common/csv";
 import {redactSecrets} from "../common/redact";
 import * as fs from "node:fs";
-import {Parser} from "csv-parse";
+import {CsvError, Parser} from "csv-parse";
 import {checkAgentQuery} from "./agentQuery";
 import {getRandomName} from "./randomName";
 import {toColumnStats} from "../common/columnStats";
@@ -712,18 +712,25 @@ async function detectColumns(filePath: string, withHeader: boolean, separator: s
     }
   }
 
-  for await (const row of stream) {
-    row.forEach((candidate: string) => {
-      if (!withHeader) {
-        candidate = getRandomName()
-      }
+  try {
+    for await (const row of stream) {
+      row.forEach((candidate: string) => {
+        if (!withHeader) {
+          candidate = getRandomName()
+        }
 
-      const newName = getColumnName(sanitizeName(candidate))
+        const newName = getColumnName(sanitizeName(candidate))
 
-      columnNames.push(newName)
-      sanitizedColumnNames.add(newName.toLowerCase())
-    })
-    break
+        columnNames.push(newName)
+        sanitizedColumnNames.add(newName.toLowerCase())
+      })
+      break
+    }
+  } catch (error) {
+    if (error instanceof CsvError) {
+      throw new Error(`Couldn't read the first line of the file with the delimiter ${delimiterLabel(separator)}. The file may use a different delimiter, so try another one.`)
+    }
+    throw error
   }
 
   let types: string[]

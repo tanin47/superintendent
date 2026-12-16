@@ -132,7 +132,7 @@ async function importFile(args: Args): Promise<unknown> {
       path,
       withHeader: optionalBoolean(args, 'with_header', true),
       autoDetectTypes: true,
-      delimiter: optionalString(args, 'delimiter') ?? ',',
+      delimiter: optionalString(args, 'delimiter') ?? (await window.electron.detectCsvDelimiter(path)) ?? ',',
       replaceTableName: replacing,
     });
   } catch (error) {
