@@ -85,11 +85,25 @@ function referencedColumns(sql: string, tables: HintTable[]): string[] {
   return [...new Set(columns)]
 }
 
-function missingColumnHint(engine: HintEngine, message: string, columns: string[]): string | null {
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function bareComparedWord(sql: string, name: string): string | null {
+  const word = `(${escapeRegExp(name)})(?![\\w"'\`.(])`
+  const compared = new RegExp(`(?:=|<>|!=|<=|>=|<|>|\\blike|\\bilike)\\s*${word}`, 'i').exec(sql)
+  const listed = new RegExp(`\\bin\\s*\\([^)]*?(?<![\\w"'\`.])${word}`, 'i').exec(sql)
+  return compared?.[1] ?? listed?.[1] ?? null
+}
+
+function missingColumnHint(engine: HintEngine, sql: string, message: string, columns: string[]): string | null {
   const missing = MISSING_COLUMN_PATTERNS[engine].map((pattern) => pattern.exec(message)?.[1]).find((name) => name !== undefined)?.trim()
-  if (missing === undefined || columns.length === 0) return null
-  const closest = closestColumn(missing, columns)
+  if (missing === undefined) return null
+  const closest = columns.length > 0 ? closestColumn(missing, columns) : null
   if (closest !== null && closest !== missing) return `There's no column ${quoteColumn(engine, missing)}. Did you mean ${displayColumn(engine, closest)}?`
+  const text = bareComparedWord(sql, missing)
+  if (text !== null) return `There's no column ${quoteColumn(engine, missing)}. To compare with the text ${text}, put it in single quotes: '${text.replaceAll("'", "''")}'.`
+  if (columns.length === 0) return null
   const listed = columns.slice(0, MAX_LISTED_COLUMNS).map((column) => displayColumn(engine, column)).join(', ')
   const more = columns.length > MAX_LISTED_COLUMNS ? `, and ${columns.length - MAX_LISTED_COLUMNS} more` : ''
   return `There's no column ${quoteColumn(engine, missing)}. The available columns are: ${listed}${more}.`
@@ -117,5 +131,5 @@ function textAsNumberHint(engine: HintEngine, sql: string, message: string, colu
 
 export function queryErrorHint(engine: HintEngine, sql: string, message: string, tables: HintTable[]): string | null {
   const columns = referencedColumns(sql, tables)
-  return missingColumnHint(engine, message, columns) ?? textAsNumberHint(engine, sql, message, columns)
+  return missingColumnHint(engine, sql, message, columns) ?? textAsNumberHint(engine, sql, message, columns)
 }
