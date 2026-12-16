@@ -189,6 +189,7 @@ async function importCsv(options: CsvImportOptions): Promise<QueryResult> {
   await connection!.run(sql)
   await removeLastNullLine(tableName, detectionResult.columns)
   await detectAndChangeMoreColumns(tableName)
+  if (options.autoDetectTypes) await convertThousandsSeparatedColumns(tableName)
 
   return await queryAllFromTable(tableName, 'csv', [], [])
 }
@@ -609,6 +610,33 @@ async function detectAndChangeMoreColumns (table: string): Promise<void> {
       } catch (_unknown) {
         // Ignore error
       }
+    }
+  }
+}
+
+const THOUSANDS_SEPARATED_NUMBER = '^[+-]?(\\d{1,3}(,\\d{3})+|\\d+)(\\.\\d+)?$'
+
+async function convertThousandsSeparatedColumns(table: string): Promise<void> {
+  const reader = await connection!.runAndReadAll(`SELECT * FROM ${quoteIdentifier(table)} LIMIT 0`)
+  const columnTypes = reader.columnTypes()
+  const columnNames = reader.columnNames()
+
+  for (const [index, col] of columnTypes.entries()) {
+    if (col.typeId !== DuckDBTypeId.VARCHAR) continue
+
+    const column = quoteIdentifier(columnNames[index])
+    const value = `trim(${column})`
+    const check = await connection!.runAndReadAll(
+      `SELECT bool_and(regexp_full_match(${value}, '${THOUSANDS_SEPARATED_NUMBER}')), bool_or(contains(${value}, ',')), bool_or(contains(${value}, '.')) FROM ${quoteIdentifier(table)} WHERE ${column} IS NOT NULL AND ${value} <> ''`,
+    )
+    const [allNumbers, hasSeparator, hasDecimal] = check.getRows()[0]
+    if (allNumbers !== true || hasSeparator !== true) continue
+
+    const newType = hasDecimal === true ? 'DOUBLE' : 'BIGINT'
+    try {
+      await connection!.run(`ALTER TABLE ${quoteIdentifier(table)} ALTER COLUMN ${column} SET DATA TYPE ${newType} USING CAST(NULLIF(replace(${value}, ',', ''), '') AS ${newType})`)
+    } catch (_unknown) {
+      // Keep the column as text, e.g. when an integer doesn't fit in BIGINT.
     }
   }
 }
