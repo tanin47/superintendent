@@ -375,7 +375,14 @@ async function runQuery({sql, replaceTableName, fromAgent = false}: {sql: string
   if (fromAgent) await checkAgentQuery(connection!, statement)
   const tableName = replaceTableName ?? await getUniqueTableName(getRandomName())
   const create = replaceTableName !== null ? 'CREATE OR REPLACE TABLE' : 'CREATE TABLE'
-  await connection!.run(`${create} ${quoteIdentifier(tableName)} AS ${statement}`)
+  try {
+    await connection!.run(`${create} ${quoteIdentifier(tableName)} AS ${statement}`)
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('CREATE TABLE AS requires a SELECT clause')) {
+      throw new Error('Only queries that return rows (e.g. SELECT, WITH, PIVOT, DESCRIBE) can run here. To change data, edit the cells in the table.')
+    }
+    throw error
+  }
   await dropSuperIdColumns(tableName)
   return await queryAllFromTable(tableName, 'query', [], [])
 }

@@ -197,6 +197,14 @@ describe('Workspace query', () => {
         await expect(queryTab().$('pre.text-error')).toHaveText(`There's no column "total". The available columns are: "First Name", email_length.`)
     })
 
+    it('explains that only queries returning rows can run', async () => {
+        await newQuery()
+        await runQuery('DELETE FROM normal')
+        await expect(queryTab().$('pre.text-error')).toHaveText(
+            'Only queries that return rows (e.g. SELECT, WITH, PIVOT, DESCRIBE) can run here. To change data, edit the cells in the table.'
+        )
+    })
+
     it('edits the query and re-runs it into the same result', async () => {
         const name = await queryName()
         await expect(resultTab().$('[data-testid="result-edit"]')).toBeDisabled()
