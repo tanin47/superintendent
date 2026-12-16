@@ -1,7 +1,7 @@
 {
   "name": "superintendent",
   "productName": "Superintendent",
-  "version": "9.0.3",
+  "version": "9.0.4",
   "description": "A local workspace for all your data: CSVs, Parquets, Postgres, MySQL, ClickHouse, Snowflake, SQL Server, SQLite, and more.",
   "homepage": "https://github.com/tanin47/superintendent#readme",
   "bugs": {
