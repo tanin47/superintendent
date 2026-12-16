@@ -1,4 +1,6 @@
-import { $$, expect } from '@wdio/globals'
+import { $, $$, expect } from '@wdio/globals'
+import path from 'node:path'
+import { CSV_DIR } from '../paths.ts'
 import { importCsv, readTable, restartApp, type ImportOptions, type Table } from '../pageobjects/workspace.ts'
 
 async function expectImported(file: string, options: ImportOptions, expected: Table): Promise<void> {
@@ -147,6 +149,26 @@ describe('Import CSV', () => {
                 ['nanakorn, " tanin', ' somename ', 'some email'],
             ],
         })
+    })
+
+    it('detects the delimiter of quoted_semicolon.csv', async () => {
+        await $('input[type="file"][accept=".csv,text/csv,.parquet"]').addValue(path.join(CSV_DIR, 'quoted_semicolon.csv'))
+        const dialog = $('dialog[open]')
+        await expect(dialog.$('select.select-sm')).toHaveValue(';')
+        await dialog.$('button=Import').click()
+        await expect(dialog).not.toBeDisplayed()
+        expect(await readTable()).toEqual({ columns: ['name', 'email'], rows: [['john', 'john@example.com']] })
+    })
+
+    it('explains a delimiter that does not match quoted_semicolon.csv', async () => {
+        await $('input[type="file"][accept=".csv,text/csv,.parquet"]').addValue(path.join(CSV_DIR, 'quoted_semicolon.csv'))
+        const dialog = $('dialog[open]')
+        await expect(dialog.$('select.select-sm')).toHaveValue(';')
+        await dialog.$('select.select-sm').selectByVisibleText('Comma (,)')
+        await dialog.$('button=Import').click()
+        await expect(dialog.$('textarea.text-error')).toHaveValue(expect.stringContaining(
+            "Couldn't read the first line of the file with the delimiter Comma (,). The file may use a different delimiter, so try another one."
+        ))
     })
 
     it('import: semicolon.csv', async () => {

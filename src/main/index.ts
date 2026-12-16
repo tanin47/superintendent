@@ -1,6 +1,6 @@
 import {app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, shell, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions} from 'electron';
 import {existsSync, statSync} from 'node:fs';
-import {writeFile} from 'node:fs/promises';
+import {open, writeFile} from 'node:fs/promises';
 import * as path from 'node:path';
 import {DatabaseApi} from "./databaseApi";
 import {accessBookmark, accessProjectBookmarks, fillDatabaseSecrets, loadOpenProjects, loadRecentProjects, saveOpenProjects, saveProjectBookmark, saveRecentProjects, storeDatabaseSecrets, stripDatabaseSecrets} from "./machineStore";
@@ -15,7 +15,7 @@ import {handle, initializeErrorReporting, reportError} from "./errorReporting";
 import {initializeTracking, track, trackCrashes, type TrackingProps} from "./tracking";
 import {checkForUpdatesFromMenu, initializeUpdater, updateRemindersSupported, updatesSupported} from "./updater";
 import {addWindow, allWindows, bringToFront, lastFocusedWindow, removeWindow, windowFor, type AppWindow} from "./windows";
-import {CSV_DELIMITERS, formatCsv, type CsvImportOptions} from "../common/csv";
+import {CSV_DELIMITERS, detectDelimiter, formatCsv, type CsvImportOptions} from "../common/csv";
 import type {PivotQuery} from "../common/pivot";
 import type {MenuCommand} from "../preload";
 import type {ClipboardContent, CopySelection, CsvExportSource, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResultType, QueryRowId, Preferences, ProjectManifest, HistoryChange, SavedDatabase, Sort, SqliteConnectionConfig, StatsColumn} from "../common/types";
@@ -416,6 +416,21 @@ if (!exiting) {
   trackCrashes();
 }
 
+async function detectFileDelimiter(filePath: string): Promise<string | null> {
+  try {
+    const file = await open(filePath, 'r');
+    try {
+      const buffer = Buffer.alloc(64 * 1024);
+      const {bytesRead} = await file.read(buffer, 0, buffer.length, 0);
+      return detectDelimiter(buffer.subarray(0, bytesRead).toString('utf8'));
+    } finally {
+      await file.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
 app.whenReady().then(() => {
   if (exiting) return;
   track('app_started');
@@ -426,6 +441,7 @@ app.whenReady().then(() => {
     if (window) Menu.getApplicationMenu()?.popup({window, x, y});
   });
   handle('import-csv', (event, options: CsvImportOptions) => databaseApiFor(event).importCsv(options));
+  handle('detect-csv-delimiter', (_event, filePath: string) => detectFileDelimiter(filePath));
   handle('delete-table', (event, name: string) => databaseApiFor(event).deleteTable(name));
   handle('rename-table', (event, from: string, to: string) => databaseApiFor(event).renameTable(from, to));
   handle('update-cell', (event, table: string, column: string, rowId: QueryRowId, value: string | null) =>
