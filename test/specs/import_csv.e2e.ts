@@ -95,6 +95,21 @@ describe('Import CSV', () => {
         })
     })
 
+    it("import: it's quoted.csv", async () => {
+        await expectImported("it's quoted.csv", {}, { columns: ['name', 'amount'], rows: [['john', '12']] })
+    })
+
+    it('import: mixed_line_endings.csv', async () => {
+        await expectImported('mixed_line_endings.csv', {}, {
+            columns: ['id', 'day'],
+            rows: [
+                ['1', '2024-02-01T00:00:00.000Z'],
+                ['2', '2024-02-02T00:00:00.000Z'],
+                ['3', '2024-02-03T00:00:00.000Z'],
+            ],
+        })
+    })
+
     it('import: normal.csv', async () => {
         await expectImported('normal.csv', {}, { columns: QUOTE_HEADER, rows: quoteRows(',') })
     })

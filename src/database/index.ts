@@ -724,12 +724,19 @@ async function detectColumns(filePath: string, withHeader: boolean, separator: s
   let timestampFormat = ''
 
   if (autoDetect) {
-    // sample_size = -1 would scan the whole file and makes auto detection robust. It seems to add 10% of the run time of a 800MB file.
-    const reader = await connection!.runAndReadAll(`SELECT Columns, DateFormat, TimestampFormat FROM sniff_csv('${filePath}', sample_size = -1)`)
-    const sniffedRows = reader.getRowObjectsJS()
-    types = (sniffedRows[0].Columns as any[]).map((c) => c.type)
-    dateFormat = (sniffedRows[0].DateFormat as string | null) ?? ''
-    timestampFormat = (sniffedRows[0].TimestampFormat as string | null) ?? ''
+    try {
+      // sample_size = -1 would scan the whole file and makes auto detection robust. It seems to add 10% of the run time of a 800MB file.
+      const reader = await connection!.runAndReadAll(
+        `SELECT Columns, DateFormat, TimestampFormat FROM sniff_csv(${quoteString(filePath)}, sample_size = -1, delim = ${quoteString(separator)}, header = ${withHeader}, escape = '"', null_padding = true, strict_mode = false)`,
+      )
+      const sniffedRows = reader.getRowObjectsJS()
+      types = (sniffedRows[0].Columns as any[]).map((c) => c.type)
+      dateFormat = (sniffedRows[0].DateFormat as string | null) ?? ''
+      timestampFormat = (sniffedRows[0].TimestampFormat as string | null) ?? ''
+    } catch (error) {
+      reportError('Failed to detect the column types', error)
+      types = columnNames.map(() => 'varchar')
+    }
   } else {
     types = columnNames.map(() => 'varchar')
   }
