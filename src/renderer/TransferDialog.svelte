@@ -10,6 +10,7 @@
   import { csvTables } from './tableStore.svelte';
   import { bottomTabs } from './tabStore.svelte';
   import { preferredDelimiter, rememberDelimiter } from './preferencesStore.svelte';
+  import LoadingLabel from './LoadingLabel.svelte';
 
   let {
     mode,
@@ -257,10 +258,7 @@
       {:else}
         <button type="button" class="btn btn-sm" onclick={cancel}>Cancel</button>
         <button type="submit" class="btn btn-sm btn-info" disabled={!canStart}>
-          {#if running || choosingPath}
-            <span class="loading loading-spinner loading-xs"></span>
-          {/if}
-          {mode === 'export' ? 'Export…' : 'Download'}
+          <LoadingLabel loading={running || choosingPath}>{mode === 'export' ? 'Export…' : 'Download'}</LoadingLabel>
         </button>
       {/if}
     </div>

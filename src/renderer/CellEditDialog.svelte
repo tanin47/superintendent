@@ -3,6 +3,7 @@
   import { reportError } from './errorReporting';
   import type { QueryColumn } from '../common/types';
   import CellInput, { initialInputText, isInputValid, toInputValue } from './CellInput.svelte';
+  import LoadingLabel from './LoadingLabel.svelte';
 
   let {
     column,
@@ -98,10 +99,7 @@
     <div class="modal-action mt-0">
       <button type="button" class="btn btn-sm" onclick={close} disabled={updating}>Cancel</button>
       <button type="submit" class="btn btn-sm btn-info" disabled={!canUpdate}>
-        {#if updating}
-          <span class="loading loading-spinner loading-xs"></span>
-        {/if}
-        Update
+        <LoadingLabel loading={updating}>Update</LoadingLabel>
       </button>
     </div>
   </form>

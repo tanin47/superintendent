@@ -3,6 +3,7 @@
   import { reportError } from './errorReporting';
   import type { InsertValues, QueryColumn } from '../common/types';
   import CellInput, { initialInputText, isInputValid, toInputValue } from './CellInput.svelte';
+  import LoadingLabel from './LoadingLabel.svelte';
 
   type Mode = 'value' | 'null' | 'default' | 'now';
   type Field = { column: QueryColumn; mode: Mode; text: string };
@@ -156,10 +157,7 @@
     <div class="modal-action mt-0">
       <button type="button" class="btn btn-sm" onclick={close} disabled={inserting}>Cancel</button>
       <button type="submit" class="btn btn-sm btn-info" disabled={!canInsert}>
-        {#if inserting}
-          <span class="loading loading-spinner loading-xs"></span>
-        {/if}
-        Insert
+        <LoadingLabel loading={inserting}>Insert</LoadingLabel>
       </button>
     </div>
   </form>
