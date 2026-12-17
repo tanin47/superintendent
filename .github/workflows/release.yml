@@ -90,7 +90,11 @@ jobs:
 
   windows:
     needs: validate
+    name: windows ${{ matrix.arch }}
     runs-on: windows-2025
+    strategy:
+      matrix:
+        arch: [x64, arm64]
     timeout-minutes: 90
     steps:
       - name: Keep line endings as committed
@@ -113,6 +117,11 @@ jobs:
 
       - run: npm ci
 
+      - name: Install the arm64 DuckDB bindings
+        if: matrix.arch == 'arm64'
+        shell: bash
+        run: npm install --no-save --force @duckdb/node-bindings-win32-arm64@$(node -p "require('@duckdb/node-bindings/package.json').version")
+
       - name: Build and sign the installer
         env:
           SIGN: 1
@@ -125,11 +134,11 @@ jobs:
           SSL_COM_PASSWORD: ${{ secrets.SSL_COM_PASSWORD }}
           SSL_COM_TOTP_SECRET: ${{ secrets.SSL_COM_TOTP_SECRET }}
           DEBUG: electron-windows-installer:*
-        run: npx electron-forge make --platform=win32 --arch=x64 --targets squirrel
+        run: npx electron-forge make --platform=win32 --arch=${{ matrix.arch }} --targets squirrel
 
       - name: Verify the signature
         run: |
-          $installer = Get-Item out/make/squirrel.windows/x64/*-Setup.exe
+          $installer = Get-Item out/make/squirrel.windows/${{ matrix.arch }}/*-Setup.exe
           if (-not $installer) {
             Get-ChildItem -Recurse out/make | Select-Object -ExpandProperty FullName
             Get-ChildItem -Recurse -Filter electron-windows-sign.log node_modules/electron-winstaller | Get-Content
@@ -144,7 +153,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
         shell: bash
-        run: gh release upload "$TAG" out/make/squirrel.windows/x64/*-Setup.exe out/make/squirrel.windows/x64/*-full.nupkg out/make/squirrel.windows/x64/RELEASES --clobber
+        run: |
+          if [ "${{ matrix.arch }}" = x64 ]; then
+            gh release upload "$TAG" out/make/squirrel.windows/x64/*-Setup.exe out/make/squirrel.windows/x64/*-full.nupkg out/make/squirrel.windows/x64/RELEASES --clobber
+          else
+            # Only the installer: the arm64 RELEASES and nupkg would replace the x64 ones that auto-update reads.
+            gh release upload "$TAG" out/make/squirrel.windows/arm64/*-Setup.exe --clobber
+          fi
 
   linux:
     needs: validate

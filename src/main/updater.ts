@@ -16,13 +16,17 @@ let manualCheck = false;
 let downloadedVersion = '';
 let beforeRestart: () => void = () => undefined;
 
+// update.electronjs.org reads a single RELEASES file per GitHub release, which belongs to the x64 Windows build,
+// so the arm64 Windows build can't update itself.
+const isWindowsArm = process.platform === 'win32' && process.arch === 'arm64';
+
 // The Mac App Store and the Snap Store update the app themselves, and deb and rpm packages can't update themselves.
 export function updatesSupported(): boolean {
-  return (process.platform === 'darwin' || process.platform === 'win32') && !process.mas && app.isPackaged && !app.commandLine.hasSwitch('e2e-machine-file');
+  return (process.platform === 'darwin' || (process.platform === 'win32' && !isWindowsArm)) && !process.mas && app.isPackaged && !app.commandLine.hasSwitch('e2e-machine-file');
 }
 
 export function updateRemindersSupported(): boolean {
-  return process.platform === 'linux' && !process.env.SNAP && app.isPackaged && !app.commandLine.hasSwitch('e2e-machine-file');
+  return ((process.platform === 'linux' && !process.env.SNAP) || isWindowsArm) && app.isPackaged && !app.commandLine.hasSwitch('e2e-machine-file');
 }
 
 function openReleases(): void {
@@ -80,7 +84,7 @@ async function promptDownload(version: string): Promise<void> {
   const {response} = await showMessage({
     type: 'info',
     message: `Superintendent ${version} is available`,
-    detail: `You're on version ${app.getVersion()}. Superintendent can't update itself on Linux, so please download and install the new package.`,
+    detail: `You're on version ${app.getVersion()}. Superintendent can't update itself on ${isWindowsArm ? 'Windows on Arm' : 'Linux'}, so please download and install the new package.`,
     buttons: ['Download', 'Later'],
     defaultId: 0,
     cancelId: 1,
