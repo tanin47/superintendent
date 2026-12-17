@@ -11,7 +11,7 @@ const enabled = APTABASE_APP_KEY !== '';
 
 export function initializeTracking(): void {
   if (!enabled) return;
-  initialize(APTABASE_APP_KEY).catch((error) => reportError('Failed to initialize tracking', error));
+  initialize(APTABASE_APP_KEY, {host: 'https://atb.superintendent.app'}).catch((error) => reportError('Failed to initialize tracking', error));
 }
 
 export function track(eventName: string, props?: TrackingProps): void {
