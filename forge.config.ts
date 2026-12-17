@@ -137,12 +137,13 @@ const config: ForgeConfig = {
     },
   },
   makers: [
-    new MakerSquirrel({
+    // update.electronjs.org treats an installer without "arm" in its name as x64, so the arm64 one must have it.
+    new MakerSquirrel((arch) => ({
       setupIcon: 'assets/icon.ico',
       iconUrl: 'https://raw.githubusercontent.com/tanin47/superintendent/main/assets/icon.ico',
-      setupExe: `Superintendent-${version}-Setup.exe`,
+      setupExe: arch === 'arm64' ? `Superintendent-${version}-arm64-Setup.exe` : `Superintendent-${version}-Setup.exe`,
       ...(sign && { windowsSign }),
-    }),
+    })),
     new MakerZIP({}, ['darwin']),
     // A per-arch volume name keeps the arm64 and x64 builds from racing over /Volumes/Superintendent.
     new MakerDMG((arch) => ({ format: 'ULFO', icon: 'assets/icon.icns', title: `Superintendent-${arch}` })),

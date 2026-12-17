@@ -111,6 +111,8 @@ How to build the Windows app
 
 Build on Windows. DuckDB's native bindings come from `npm install` for the platform it runs on, so the app can't be cross-built from a Mac or Linux.
 
+The arm64 app is cross-built on x64 Windows. Install its DuckDB bindings first with `npm install --no-save --force @duckdb/node-bindings-win32-arm64@<version>`, using the version of `@duckdb/node-bindings`, then use `--arch=arm64` below. Its installer is named `Superintendent-<version>-arm64-Setup.exe`. Only that installer is uploaded to the release: update.electronjs.org reads one `RELEASES` file per release, which belongs to x64, so the arm64 app doesn't auto-update and reminds users to download new versions instead, like the Linux packages.
+
 The installer is signed with an SSL.com code signing certificate through [CodeSignTool](https://www.ssl.com/guide/esigner-codesigntool-command-guide/), called from `scripts/windows-sign.cjs`.
 
 Unsigned build:
@@ -145,5 +147,5 @@ How to release a new version
 
 1. Bump the version in `package.json` and merge.
 2. Create a release on GitHub with the tag `vX.Y.Z`.
-3. The Release GitHub Action is triggered automatically. It builds the signed and notarized Mac DMGs and zips, the signed Windows installer, and the Linux deb and rpm packages for x64 and arm64, and uploads them all to the release. It also builds the snaps for x64 and arm64 and publishes them to the stable channel of the Snap Store.
+3. The Release GitHub Action is triggered automatically. It builds the signed and notarized Mac DMGs and zips, the signed Windows installers for x64 and arm64, and the Linux deb and rpm packages for x64 and arm64, and uploads them all to the release. It also builds the snaps for x64 and arm64 and publishes them to the stable channel of the Snap Store.
 4. Trigger the "Publish to TestFlight (Mac)" workflow on `vX.Y.Z`. It uses 100 + the workflow run number as the build number (`CFBundleVersion`), so each upload is higher than the last. Re-running a run that already uploaded reuses its build number, so start a new run instead.
