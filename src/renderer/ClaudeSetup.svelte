@@ -3,6 +3,7 @@
   import { reportError } from './errorReporting';
   import type { Agent } from '../common/agent';
   import { agentInfo, agents, refreshAgentStatus, setAgentStatus } from './claudeStore.svelte';
+  import LoadingLabel from './LoadingLabel.svelte';
 
   let { agent }: { agent: Agent } = $props();
 
@@ -100,20 +101,17 @@
   <div class="flex flex-wrap justify-center gap-2">
     {#if status?.needsPermission}
       <button type="button" class="btn btn-sm" onclick={allow} disabled={busy !== null}>
-        {#if busy === 'allowing'}<span class="loading loading-spinner loading-xs"></span>{/if}
-        Allow access
+        <LoadingLabel loading={busy === 'allowing'}>Allow access</LoadingLabel>
       </button>
     {/if}
     {#if status !== null && !status.needsPermission && status.installed && !status.loggedIn}
       <button type="button" class="btn btn-sm" onclick={logIn} disabled={busy !== null}>
-        {#if busy === 'logging-in'}<span class="loading loading-spinner loading-xs"></span>{/if}
-        Log in
+        <LoadingLabel loading={busy === 'logging-in'}>Log in</LoadingLabel>
       </button>
     {/if}
     {#if status !== null || loadError !== null}
       <button type="button" class="btn btn-sm btn-ghost" onclick={checkAgain} disabled={busy !== null}>
-        {#if busy === 'checking'}<span class="loading loading-spinner loading-xs"></span>{/if}
-        Check again
+        <LoadingLabel loading={busy === 'checking'}>Check again</LoadingLabel>
       </button>
     {/if}
   </div>

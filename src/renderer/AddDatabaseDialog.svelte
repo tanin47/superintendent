@@ -14,6 +14,7 @@
     type ConnectionConfig,
     type DatabaseEngine,
   } from './databaseStore.svelte';
+  import LoadingLabel from './LoadingLabel.svelte';
 
   let { onclose, editing = null }: { onclose: () => void; editing?: string | null } = $props();
 
@@ -507,10 +508,7 @@
         </button>
         <button type="button" class="btn btn-sm" onclick={close} disabled={busy}>Cancel</button>
         <button type="submit" class="btn btn-sm btn-info" disabled={!canAdd}>
-          {#if adding}
-            <span class="loading loading-spinner loading-xs"></span>
-          {/if}
-          {editing === null ? 'Add' : 'Save'}
+          <LoadingLabel loading={adding}>{editing === null ? 'Add' : 'Save'}</LoadingLabel>
         </button>
       </div>
     </form>

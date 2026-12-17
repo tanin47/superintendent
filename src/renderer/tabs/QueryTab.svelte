@@ -334,19 +334,25 @@
     </div>
     <div class="mx-1 h-4 w-px bg-base-content/15"></div>
     {#if tab.running && tab.database !== null}
-      <button class="btn btn-ghost btn-xs" onclick={() => tab.controller?.abort()}>
-        <span class="loading loading-spinner loading-xs"></span>
-        Cancel
-      </button>
-      <span class="text-xs tabular-nums opacity-60">{(Math.max(0, now - tab.startedAt) / 1000).toFixed(1)}s</span>
+      <div class="tooltip tooltip-bottom" data-tip="Cancel this query">
+        <button class="group btn btn-ghost btn-xs hover:text-error" onclick={() => tab.controller?.abort()} data-testid="cancel-query">
+          <span class="inline-flex size-4 items-center justify-center">
+            <span class="loading loading-spinner loading-xs group-hover:hidden"></span>
+            <i class="ph ph-stop hidden text-sm group-hover:inline"></i>
+          </span>
+          Run
+        </button>
+      </div>
     {:else}
       <div class="tooltip tooltip-bottom" data-tip="Run ({shortcutLabel('Mod', 'Enter')})">
         <button class="btn btn-ghost btn-xs" onclick={run} disabled={tab.running}>
-          {#if tab.running}
-            <span class="loading loading-spinner loading-xs"></span>
-          {:else}
-            <i class="ph ph-play text-sm"></i>
-          {/if}
+          <span class="inline-flex size-4 items-center justify-center">
+            {#if tab.running}
+              <span class="loading loading-spinner loading-xs"></span>
+            {:else}
+              <i class="ph ph-play text-sm"></i>
+            {/if}
+          </span>
           Run
         </button>
       </div>
@@ -381,6 +387,9 @@
         </button>
       </div>
     </div>
+    {#if tab.running && tab.database !== null}
+      <span class="px-1 text-xs tabular-nums opacity-60">{(Math.max(0, now - tab.startedAt) / 1000).toFixed(1)}s</span>
+    {/if}
     {#if tab.dirty}
       <div class="tooltip tooltip-bottom" data-tip={tab.executedSql === '' ? "This SQL hasn't run yet." : 'The SQL changed since it last ran. Run it to update the result.'}>
         <span class="flex items-center gap-1 px-1 text-xs opacity-60" data-testid="query-dirty">

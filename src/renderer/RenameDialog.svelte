@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { reportError } from './errorReporting';
+  import LoadingLabel from './LoadingLabel.svelte';
 
   let {
     label,
@@ -86,10 +87,7 @@
     <div class="modal-action mt-0">
       <button type="button" class="btn btn-sm" onclick={close} disabled={renaming}>Cancel</button>
       <button type="submit" class="btn btn-sm btn-info" disabled={!canRename}>
-        {#if renaming}
-          <span class="loading loading-spinner loading-xs"></span>
-        {/if}
-        Rename
+        <LoadingLabel loading={renaming}>Rename</LoadingLabel>
       </button>
     </div>
   </form>

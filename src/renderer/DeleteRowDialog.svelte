@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { reportError } from './errorReporting';
+  import LoadingLabel from './LoadingLabel.svelte';
 
   let {
     rowNumber,
@@ -85,10 +86,7 @@
     <div class="modal-action mt-0">
       <button type="button" class="btn btn-sm" onclick={close} disabled={deleting}>Cancel</button>
       <button type="submit" class="btn btn-sm btn-error" disabled={deleting}>
-        {#if deleting}
-          <span class="loading loading-spinner loading-xs"></span>
-        {/if}
-        Delete
+        <LoadingLabel loading={deleting}>Delete</LoadingLabel>
       </button>
     </div>
   </form>
