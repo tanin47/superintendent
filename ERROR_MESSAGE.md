@@ -2,6 +2,8 @@
 
 Error reports sent to GlitchTip are masked before they leave the user's machine so they don't leak table names, column names, values or file paths. The masking happens in `maskText` in `src/main/errorReporting.ts`, applied to the event message, exception values and stack frame paths.
 
+To look up a reported error, use the GlitchTip MCP. The app's project slug is `superintendent`.
+
 ## How text is masked
 
 Each character is replaced by its class, one character for one code point:
