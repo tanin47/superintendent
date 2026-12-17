@@ -370,7 +370,15 @@ async function deleteRow({table, rowId}: {table: string, rowId: QueryRowId}): Pr
   return null
 }
 
-async function runQuery({sql, replaceTableName, fromAgent = false}: {sql: string, replaceTableName: string | null, fromAgent?: boolean}): Promise<QueryResult> {
+function hideSuperIdCandidates(message: string): string {
+  return message.replace(/\nCandidate bindings: ([^\n]*)/, (_, list: string) => {
+    const candidates = list.match(/"(?:[^"]|"")*"/g) ?? []
+    const visible = candidates.filter((candidate) => !SUPER_ID_PATTERN.test(candidate.slice(1, -1).split('.').pop()!))
+    return visible.length > 0 ? `\nCandidate bindings: ${visible.join(', ')}` : ''
+  })
+}
+
+async function runQuery({sql,replaceTableName, fromAgent = false}: {sql: string, replaceTableName: string | null, fromAgent?: boolean}): Promise<QueryResult> {
   const statement = sql.trim().replace(/;+$/, '')
   if (fromAgent) await checkAgentQuery(connection!, statement)
   const tableName = replaceTableName ?? await getUniqueTableName(getRandomName())
@@ -381,6 +389,7 @@ async function runQuery({sql, replaceTableName, fromAgent = false}: {sql: string
     if (error instanceof Error && error.message.includes('CREATE TABLE AS requires a SELECT clause')) {
       throw new Error('Only queries that return rows (e.g. SELECT, WITH, PIVOT, DESCRIBE) can run here. To change data, edit the cells in the table.')
     }
+    if (error instanceof Error) error.message = hideSuperIdCandidates(error.message)
     throw error
   }
   await dropSuperIdColumns(tableName)

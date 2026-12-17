@@ -204,6 +204,34 @@ describe('Workspace query', () => {
         await expect(queryTab().$('pre.text-error')).toHaveText(`There's no column "Joy". To compare with the text Joy, put it in single quotes: 'Joy'.`)
     })
 
+    it('suggests single quotes when double-quoted text is compared', async () => {
+        await newQuery()
+        await runQuery('SELECT firstname AS "First Name", length(email) AS email_length FROM normal', 'people')
+        await runQuery('SELECT * FROM people WHERE "First Name" = "Joy"')
+        await expect(queryTab().$('pre.text-error')).toHaveText(
+            `There's no column "Joy". Double quotes refer to a column. To compare with the text Joy, put it in single quotes: 'Joy'.`
+        )
+    })
+
+    it('suggests double quotes for a column name with spaces', async () => {
+        await newQuery()
+        await runQuery('SELECT firstname AS First Name FROM normal')
+        await expect(queryTab().$('pre.text-error')).toHaveText(`To name a column with spaces, put the name in double quotes: AS "First Name".`)
+    })
+
+    it('hides the row ids from the candidate columns of an error', async () => {
+        await newQuery()
+        await runQuery('SELECT * FROM normal a JOIN normal b ON a.firstname = b.firstname WHERE super')
+        await queryTab().$('[data-testid="query-error-more"]').click()
+        const dialog = $('[data-testid="query-error-dialog"]')
+        await expect(dialog).toBeDisplayed()
+        const full = String(await dialog.$('textarea.text-error').getValue())
+        expect(full).toContain('Referenced column "super" not found')
+        expect(full).not.toContain('_super_id')
+        await dialog.$('button=Close').click()
+        await expect(dialog).not.toBeExisting()
+    })
+
     it('explains that only queries returning rows can run', async () => {
         await newQuery()
         await runQuery('DELETE FROM normal')

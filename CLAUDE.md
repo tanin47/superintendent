@@ -24,6 +24,7 @@
 ## Error messages
 
 - Error reports are masked before they're sent. To decode a masked error message, read `ERROR_MESSAGE.md` for the instructions.
+- When triaging an error from GlitchTip, follow `ERROR_MESSAGE.md` as the guide.
 
 ## Tests
 

@@ -89,11 +89,27 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-function bareComparedWord(sql: string, name: string): string | null {
-  const word = `(${escapeRegExp(name)})(?![\\w"'\`.(])`
+function comparedWord(sql: string, word: string): RegExpExecArray | null {
   const compared = new RegExp(`(?:=|<>|!=|<=|>=|<|>|\\blike|\\bilike)\\s*${word}`, 'i').exec(sql)
   const listed = new RegExp(`\\bin\\s*\\([^)]*?(?<![\\w"'\`.])${word}`, 'i').exec(sql)
-  return compared?.[1] ?? listed?.[1] ?? null
+  return compared ?? listed
+}
+
+function bareComparedWord(sql: string, name: string): string | null {
+  return comparedWord(sql, `(${escapeRegExp(name)})(?![\\w"'\`.(])`)?.[1] ?? null
+}
+
+function quotedComparedWord(sql: string, name: string): boolean {
+  return comparedWord(sql, `"${escapeRegExp(name.replaceAll('"', '""'))}"`) !== null
+}
+
+function spacedAliasHint(engine: HintEngine, sql: string, message: string): string | null {
+  if (engine !== 'duckdb' && engine !== 'postgresql') return null
+  const token = /syntax error at or near "(\w+)"/.exec(message)?.[1]
+  if (token === undefined) return null
+  const alias = new RegExp(`\\bas\\s+(\\w+)\\s+(${escapeRegExp(token)})\\b`, 'i').exec(sql)
+  if (alias === null) return null
+  return `To name a column with spaces, put the name in double quotes: AS ${quoteColumn(engine, `${alias[1]} ${alias[2]}`)}.`
 }
 
 function missingColumnHint(engine: HintEngine, sql: string, message: string, columns: string[]): string | null {
@@ -103,6 +119,9 @@ function missingColumnHint(engine: HintEngine, sql: string, message: string, col
   if (closest !== null && closest !== missing) return `There's no column ${quoteColumn(engine, missing)}. Did you mean ${displayColumn(engine, closest)}?`
   const text = bareComparedWord(sql, missing)
   if (text !== null) return `There's no column ${quoteColumn(engine, missing)}. To compare with the text ${text}, put it in single quotes: '${text.replaceAll("'", "''")}'.`
+  if (engine !== 'mysql' && engine !== 'sqlserver' && quotedComparedWord(sql, missing)) {
+    return `There's no column ${quoteColumn(engine, missing)}. Double quotes refer to a column. To compare with the text ${missing}, put it in single quotes: '${missing.replaceAll("'", "''")}'.`
+  }
   if (columns.length === 0) return null
   const listed = columns.slice(0, MAX_LISTED_COLUMNS).map((column) => displayColumn(engine, column)).join(', ')
   const more = columns.length > MAX_LISTED_COLUMNS ? `, and ${columns.length - MAX_LISTED_COLUMNS} more` : ''
@@ -131,5 +150,5 @@ function textAsNumberHint(engine: HintEngine, sql: string, message: string, colu
 
 export function queryErrorHint(engine: HintEngine, sql: string, message: string, tables: HintTable[]): string | null {
   const columns = referencedColumns(sql, tables)
-  return missingColumnHint(engine, sql, message, columns) ?? textAsNumberHint(engine, sql, message, columns)
+  return missingColumnHint(engine, sql, message, columns) ?? textAsNumberHint(engine, sql, message, columns) ?? spacedAliasHint(engine, sql, message)
 }
