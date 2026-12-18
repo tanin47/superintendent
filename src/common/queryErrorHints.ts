@@ -5,6 +5,8 @@ export type HintTable = {name: string, columns: string[]}
 
 const MAX_LISTED_COLUMNS = 30
 
+export const ONE_QUERY_AT_A_TIME = 'Only one query can run at a time. Run each query in its own tab.'
+
 const MISSING_COLUMN_PATTERNS: Record<HintEngine, RegExp[]> = {
   duckdb: [/Referenced column "([^"]+)" not found/, /does not have a column named "([^"]+)"/],
   postgresql: [/column (?:[\w"]+\.)?"([^"]+)" does not exist/, /column \w+\.(\w+) does not exist/],
@@ -112,6 +114,16 @@ function spacedAliasHint(engine: HintEngine, sql: string, message: string): stri
   return `To name a column with spaces, put the name in double quotes: AS ${quoteColumn(engine, `${alias[1]} ${alias[2]}`)}.`
 }
 
+function multipleStatementsHint(engine: HintEngine, sql: string, message: string): string | null {
+  if (engine === 'postgresql' && /cannot insert multiple commands into a prepared statement/.test(message)) return ONE_QUERY_AT_A_TIME
+  if (engine === 'snowflake' && /Actual statement count \d+ did not match the desired statement count/.test(message)) return ONE_QUERY_AT_A_TIME
+  if (engine === 'clickhouse' && /Multi-statements are not allowed/.test(message)) return ONE_QUERY_AT_A_TIME
+  if (engine !== 'mysql') return null
+  const near = /You have an error in your SQL syntax;[^\n]* near '([^\n]+)' at line \d+/.exec(message)?.[1]
+  if (near === undefined || near.trim() === '') return null
+  return new RegExp(`;\\s*${escapeRegExp(near.slice(0, 40))}`).test(sql) ? ONE_QUERY_AT_A_TIME : null
+}
+
 function missingColumnHint(engine: HintEngine, sql: string, message: string, columns: string[]): string | null {
   const missing = MISSING_COLUMN_PATTERNS[engine].map((pattern) => pattern.exec(message)?.[1]).find((name) => name !== undefined)?.trim()
   if (missing === undefined) return null
@@ -150,5 +162,5 @@ function textAsNumberHint(engine: HintEngine, sql: string, message: string, colu
 
 export function queryErrorHint(engine: HintEngine, sql: string, message: string, tables: HintTable[]): string | null {
   const columns = referencedColumns(sql, tables)
-  return missingColumnHint(engine, sql, message, columns) ?? textAsNumberHint(engine, sql, message, columns) ?? spacedAliasHint(engine, sql, message)
+  return multipleStatementsHint(engine, sql, message) ?? missingColumnHint(engine, sql, message, columns) ?? textAsNumberHint(engine, sql, message, columns) ?? spacedAliasHint(engine, sql, message)
 }

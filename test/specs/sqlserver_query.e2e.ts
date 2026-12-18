@@ -53,6 +53,15 @@ describeSqlServer('SQL Server query', () => {
         await expectTable({ columns: COLUMNS, rows: [JOY] })
     })
 
+    it('refuses to run more than one statement', async () => {
+        await runQuery("SELECT name FROM employees DELETE FROM employees WHERE name = 'Joy'")
+        await expect(queryError()).toHaveText('Only one query can run at a time. Run each query in its own tab.')
+        expect(await sqlServerRows('SELECT name FROM employees ORDER BY name')).toEqual([{ name: 'Ann' }, { name: 'Har' }, { name: 'Joy' }])
+
+        await runQuery("IF 1 < 2 SELECT name FROM employees WHERE salary > 90 ORDER BY name ELSE SELECT 'none' AS name")
+        await expectTable({ columns: ['name'], rows: [['Ann'], ['Har']] })
+    })
+
     it('runs a query with bracket-quoted identifiers and a CTE', async () => {
         await runQuery("WITH ops AS (SELECT [name] FROM [dbo].[employees] WHERE [team] = 'ops') SELECT * FROM ops")
         await expectTable({ columns: ['name'], rows: [['Joy']] })

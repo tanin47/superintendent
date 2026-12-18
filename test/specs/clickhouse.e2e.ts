@@ -107,6 +107,12 @@ describe('ClickHouse', () => {
         await expect(queryTab().$('pre.text-error')).toHaveText(`There's no column "nope". The available columns are: id, name, email, active, joined_at.`)
     })
 
+    it('refuses to run more than one statement', async () => {
+        await chooseQuerySource(DATABASE)
+        await runQuery('SELECT name FROM users; SELECT email FROM users')
+        await expect(queryTab().$('pre.text-error')).toHaveText('Only one query can run at a time. Run each query in its own tab.')
+    })
+
     it('exports the filtered rows to CSV', async () => {
         await applyFilter('name', 'Joy')
         await expectTable({ columns: COLUMNS, rows: [JOY] })

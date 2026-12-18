@@ -8,6 +8,7 @@ import {redactSecrets} from "../common/redact";
 import * as fs from "node:fs";
 import {CsvError, Parser} from "csv-parse";
 import {checkAgentQuery} from "./agentQuery";
+import {ONE_QUERY_AT_A_TIME} from "../common/queryErrorHints";
 import {getRandomName} from "./randomName";
 import {toColumnStats} from "../common/columnStats";
 import {toChartValue, type ChartRows, type ChartValue} from "../common/chart";
@@ -378,9 +379,20 @@ function hideSuperIdCandidates(message: string): string {
   })
 }
 
+// Unparseable SQL counts as one statement so that running it reports the usual error.
+async function countStatements(sql: string): Promise<number> {
+  try {
+    return (await connection!.extractStatements(sql)).count
+  } catch {
+    return 1
+  }
+}
+
 async function runQuery({sql,replaceTableName, fromAgent = false}: {sql: string, replaceTableName: string | null, fromAgent?: boolean}): Promise<QueryResult> {
   const statement = sql.trim().replace(/;+$/, '')
   if (fromAgent) await checkAgentQuery(connection!, statement)
+  const count = await countStatements(statement)
+  if (count > 1) throw new Error(ONE_QUERY_AT_A_TIME)
   const tableName = replaceTableName ?? await getUniqueTableName(getRandomName())
   const create = replaceTableName !== null ? 'CREATE OR REPLACE TABLE' : 'CREATE TABLE'
   try {
