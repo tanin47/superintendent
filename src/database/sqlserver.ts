@@ -399,22 +399,34 @@ async function readPlans(transaction: sql.Transaction, text: string): Promise<st
   }
 }
 
-// Only the statements directly under a batch count. A plan also nests the statements of a scalar function's body or of
-// an IF's branches, which belong to a single statement.
-function countStatements(plans: string[]): number {
-  let count = 0
+type PlanStatement = {type: string, topLevel: boolean, inFunction: boolean}
+
+// A plan nests the statements of an IF's branches under the IF, and the statements of a function's body under a UDF
+// element. Only the statements directly under a batch are the query's own.
+function planStatements(plans: string[]): PlanStatement[] {
+  const statements: PlanStatement[] = []
   for (const plan of plans) {
     const open: string[] = []
-    for (const [, closing, name, selfClosing] of plan.matchAll(/<(\/?)([\w:]+)(?:\s+[\w:]+\s*=\s*(?:"[^"]*"|'[^']*'))*\s*(\/?)>/g)) {
+    for (const [, closing, name, attributes, selfClosing] of plan.matchAll(/<(\/?)([\w:]+)((?:\s+[\w:]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/g)) {
       if (closing) {
         open.pop()
         continue
       }
-      if (name.startsWith('Stmt') && open.at(-1) === 'Statements' && open.at(-2) === 'Batch') count++
+      if (name.startsWith('Stmt')) {
+        statements.push({
+          type: /\bStatementType="([^"]*)"/.exec(attributes)?.[1] ?? '',
+          topLevel: open.at(-1) === 'Statements' && open.at(-2) === 'Batch',
+          inFunction: open.includes('UDF'),
+        })
+      }
       if (!selfClosing) open.push(name)
     }
   }
-  return count
+  return statements
+}
+
+function countStatements(plans: string[]): number {
+  return planStatements(plans).filter((statement) => statement.topLevel).length
 }
 
 // Counting the statements needs the SHOWPLAN permission. Without it, the query runs, and only its first result is shown.
@@ -437,7 +449,8 @@ async function checkReadOnly(transaction: sql.Transaction, text: string): Promis
     throw new Error('Read-only queries on SQL Server need the SHOWPLAN permission, which checks that the query only reads data. Grant it with GRANT SHOWPLAN TO <user>.')
   }
   if (countStatements(plans) > 1) throw new Error(ONE_QUERY_AT_A_TIME)
-  const writes = [...new Set(plans.flatMap((plan) => [...plan.matchAll(/StatementType="([^"]*)"/g)].map((match) => match[1])))]
+  // SQL Server doesn't let a function change the database, so the statements in a function's body are left out.
+  const writes = [...new Set(planStatements(plans).filter((statement) => !statement.inFunction).map((statement) => statement.type))]
     .filter((type) => !READ_ONLY_STATEMENTS.includes(type))
   if (writes.length > 0) throw new Error(`This query can't run here because the session is read-only. Only SELECT statements are allowed, but it has ${writes.join(', ')}.`)
 }
