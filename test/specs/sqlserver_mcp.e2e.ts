@@ -15,6 +15,14 @@ describeSqlServer('MCP server with SQL Server', () => {
             CREATE TABLE mcp_sqlserver_rows (id int PRIMARY KEY, name nvarchar(100) NOT NULL);
             INSERT INTO mcp_sqlserver_rows VALUES (1, 'Har'), (2, 'Joy');
         `)
+        await sqlServerBatch(`
+            CREATE OR ALTER FUNCTION dbo.mcp_shout(@name nvarchar(100)) RETURNS nvarchar(100) WITH INLINE = OFF AS
+            BEGIN
+                DECLARE @result nvarchar(100) = UPPER(@name);
+                IF LEN(@result) > 2 SET @result = @result + '!';
+                RETURN @result
+            END
+        `)
         await restartFresh()
         await addSqlServer(DATABASE)
         await setEnabled(true)
@@ -28,7 +36,7 @@ describeSqlServer('MCP server with SQL Server', () => {
         await setEnabled(false)
         await closeDialog()
         await restartFresh()
-        await sqlServerBatch('DROP TABLE IF EXISTS mcp_sqlserver_rows, mcp_created')
+        await sqlServerBatch('DROP TABLE IF EXISTS mcp_sqlserver_rows, mcp_created; DROP FUNCTION IF EXISTS dbo.mcp_shout')
     })
 
     it('runs SELECT queries, including CTEs', async () => {
@@ -36,6 +44,13 @@ describeSqlServer('MCP server with SQL Server', () => {
         expect(result.isError).toBe(false)
         expect(result.text).toContain('Har')
         expect(result.text).toContain('Joy')
+    })
+
+    it('runs a query that calls a scalar function', async () => {
+        const result = await callTool(client, 'run_query', { database: DATABASE, sql: 'SELECT dbo.mcp_shout(name) AS shout FROM mcp_sqlserver_rows ORDER BY id' })
+        expect(result.isError).toBe(false)
+        expect(result.text).toContain('HAR!')
+        expect(result.text).toContain('JOY!')
     })
 
     it('rejects writes, DDL, transaction control and dynamic SQL', async () => {
@@ -47,6 +62,7 @@ describeSqlServer('MCP server with SQL Server', () => {
             'DROP TABLE mcp_sqlserver_rows',
             "EXEC('DELETE FROM mcp_sqlserver_rows')",
             'SELECT * INTO mcp_created FROM mcp_sqlserver_rows',
+            'IF 1 = 1 DELETE FROM mcp_sqlserver_rows',
         ]) {
             const result = await callTool(client, 'run_query', { database: DATABASE, sql })
             expect(result.isError).withContext(sql).toBe(true)
