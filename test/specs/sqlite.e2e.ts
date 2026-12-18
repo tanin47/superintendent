@@ -9,6 +9,7 @@ import {
     newQuery,
     openFilter,
     openInsertRow,
+    queryTab,
     resultTab,
     runQuery,
     setInsertValue,
@@ -131,6 +132,13 @@ describe('SQLite', () => {
         await $('dialog[open] input[type="number"]').setValue('9')
         await $('dialog[open]').$('button=Apply').click()
         await expectTable({ columns: ['name', 'points'], rows: [['Joy', '10'], ['Ann', '15']] })
+    })
+
+    it('refuses to run more than one statement', async () => {
+        await chooseQuerySource(DATABASE)
+        await runQuery('SELECT name FROM users; DELETE FROM users')
+        await expect(queryTab().$('pre.text-error')).toHaveText('Only one query can run at a time. Run each query in its own tab.')
+        expect(querySqlite('SELECT count(*) AS n FROM users')).toEqual([{ n: 3 }])
     })
 
     it('exports the filtered rows to CSV', async () => {

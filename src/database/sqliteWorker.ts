@@ -2,6 +2,7 @@ import {parentPort} from 'node:worker_threads'
 import * as fs from 'node:fs'
 import {DatabaseSync, type StatementSync} from 'node:sqlite'
 import {buildInsertValues} from '../common/insert'
+import {ONE_QUERY_AT_A_TIME} from '../common/queryErrorHints'
 import {toColumnStats} from '../common/columnStats'
 import {buildPivotSql, toPivotGroups, type PivotBucket, type PivotDialect, type PivotGroups, type PivotQuery} from '../common/pivot'
 import type {ColumnStats, ColumnType, DatabaseQueryResult, DatabaseSource, DatabaseTableInfo, Filter, FilterOp, InsertValues, QueryColumn, QueryRow, QueryRowId, Sort, SqliteConnectionConfig, StatsColumn, TableRef} from '../common/types'
@@ -314,6 +315,23 @@ function loadTables({connection}: {connection: SqliteConnectionConfig}): Databas
   )
 }
 
+// SQLite prepares only the first statement and ignores the rest, whose text is what follows sourceSQL.
+function hasMoreStatements(db: DatabaseSync, sql: string): boolean {
+  let first: StatementSync
+  try {
+    first = db.prepare(sql)
+  } catch {
+    return false
+  }
+  if (!sql.startsWith(first.sourceSQL)) return false
+  try {
+    db.prepare(sql.slice(first.sourceSQL.length))
+    return true
+  } catch (error) {
+    return (error as {code?: string}).code !== 'ERR_INVALID_ARG_VALUE'
+  }
+}
+
 function runQuery({connection, sql, filters = [], sorts = [], offset = 0, readOnly = true}: {
   connection: SqliteConnectionConfig
   sql: string
@@ -323,14 +341,17 @@ function runQuery({connection, sql, filters = [], sorts = [], offset = 0, readOn
   readOnly?: boolean
 }): DatabaseQueryResult {
   const {page, maxRows} = pageAt(offset)
-  return withDatabase(connection, readOnly, (db) => readPage(
-    db,
-    buildStatement(db, sql, filters, sorts, page.offset === 0 ? null : page),
-    () => page.offset === 0 ? buildCountStatement(db, sql, filters) : null,
-    null,
-    maxRows,
-    page.offset,
-  ))
+  return withDatabase(connection, readOnly, (db) => {
+    if (hasMoreStatements(db, sql)) throw new Error(ONE_QUERY_AT_A_TIME)
+    return readPage(
+      db,
+      buildStatement(db, sql, filters, sorts, page.offset === 0 ? null : page),
+      () => page.offset === 0 ? buildCountStatement(db, sql, filters) : null,
+      null,
+      maxRows,
+      page.offset,
+    )
+  })
 }
 
 function buildTableStatement(table: TableRef, columns: TableColumn[], keyColumns: string[], filters: Filter[], sorts: Sort[], page: Page | null): Statement {

@@ -75,6 +75,14 @@ describe('MySQL query', () => {
         await expect(queryError()).toHaveText("There's no column `nope`. The available columns are: id, name, team, salary.")
     })
 
+    it('refuses to run more than one statement', async () => {
+        await newQuery()
+        await chooseQuerySource(DATABASE)
+        await runQuery('SELECT name FROM employees; DELETE FROM employees')
+        await expect(queryError()).toHaveText('Only one query can run at a time. Run each query in its own tab.')
+        expect(await mysqlRows('SELECT count(*) AS n FROM employees')).toEqual([{ n: 3 }])
+    })
+
     it('exports to CSV', async () => {
         expect(await exportCsv(await activeTopTab().getText(), 'No filters or sorts', 3)).toBe(
             'name,team,salary\n' +

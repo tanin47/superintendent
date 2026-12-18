@@ -240,6 +240,16 @@ describe('Workspace query', () => {
         )
     })
 
+    it('refuses to run more than one statement', async () => {
+        await newQuery()
+        await runQuery("SELECT firstname FROM normal; DELETE FROM normal")
+        await expect(queryTab().$('pre.text-error')).toHaveText('Only one query can run at a time. Run each query in its own tab.')
+
+        await newQuery()
+        await runQuery("SELECT firstname FROM normal WHERE firstname = 'Har;';")
+        await expect(queryTab().$('pre.text-error')).not.toBeExisting()
+    })
+
     it('edits the query and re-runs it into the same result', async () => {
         const name = await queryName()
         await expect(resultTab().$('[data-testid="result-edit"]')).toBeDisabled()

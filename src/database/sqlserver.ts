@@ -1,6 +1,7 @@
 import sql from 'mssql'
 import {reportError} from './errorReporting'
 import {buildInsertValues} from '../common/insert'
+import {ONE_QUERY_AT_A_TIME} from '../common/queryErrorHints'
 import {toColumnStats} from '../common/columnStats'
 import {buildPivotSql, toPivotGroups, type PivotBucket, type PivotDialect, type PivotGroups, type PivotMeasure, type PivotQuery} from '../common/pivot'
 import type {ColumnStats, ColumnType, DatabaseQueryResult, DatabaseSource, DatabaseTableInfo, Filter, FilterOp, InsertValues, QueryColumn, QueryRow, QueryRowId, Sort, SqlServerConnectionConfig, StatsColumn, TableRef} from '../common/types'
@@ -388,20 +389,54 @@ async function readRows(parent: Parent, statement: Statement, skip: number, maxR
   })
 }
 
-// SQL Server has no read-only session, so before a read-only query runs, its plan is checked to contain only SELECT
-// statements, which also rules out COMMIT, EXEC and dynamic SQL. It then runs in a transaction that is rolled back.
-async function checkReadOnly(transaction: sql.Transaction, text: string): Promise<void> {
+async function readPlans(transaction: sql.Transaction, text: string): Promise<string[]> {
   await request(transaction).batch('SET SHOWPLAN_XML ON')
-  let plans: string[]
   try {
     const result = await request(transaction).batch(text)
-    plans = (result.recordsets as unknown as Record<string, unknown>[][]).flatMap((recordset) => recordset.flatMap((row) => Object.values(row).map(String)))
-  } catch (error) {
-    if (errorNumber(error) !== SHOWPLAN_DENIED) throw error
-    throw new Error('Read-only queries on SQL Server need the SHOWPLAN permission, which checks that the query only reads data. Grant it with GRANT SHOWPLAN TO <user>.')
+    return (result.recordsets as unknown as Record<string, unknown>[][]).flatMap((recordset) => recordset.flatMap((row) => Object.values(row).map(String)))
   } finally {
     await request(transaction).batch('SET SHOWPLAN_XML OFF')
   }
+}
+
+// Only the statements directly under a batch count. A plan also nests the statements of a scalar function's body or of
+// an IF's branches, which belong to a single statement.
+function countStatements(plans: string[]): number {
+  let count = 0
+  for (const plan of plans) {
+    const open: string[] = []
+    for (const [, closing, name, selfClosing] of plan.matchAll(/<(\/?)([\w:]+)(?:\s+[\w:]+\s*=\s*(?:"[^"]*"|'[^']*'))*\s*(\/?)>/g)) {
+      if (closing) {
+        open.pop()
+        continue
+      }
+      if (name.startsWith('Stmt') && open.at(-1) === 'Statements' && open.at(-2) === 'Batch') count++
+      if (!selfClosing) open.push(name)
+    }
+  }
+  return count
+}
+
+// Counting the statements needs the SHOWPLAN permission. Without it, the query runs, and only its first result is shown.
+async function hasMoreStatements(pool: sql.ConnectionPool, text: string): Promise<boolean> {
+  try {
+    return await inTransaction(pool, async (transaction) => countStatements(await readPlans(transaction, text)) > 1, false)
+  } catch {
+    return false
+  }
+}
+
+// SQL Server has no read-only session, so before a read-only query runs, its plan is checked to contain only SELECT
+// statements, which also rules out COMMIT, EXEC and dynamic SQL. It then runs in a transaction that is rolled back.
+async function checkReadOnly(transaction: sql.Transaction, text: string): Promise<void> {
+  let plans: string[]
+  try {
+    plans = await readPlans(transaction, text)
+  } catch (error) {
+    if (errorNumber(error) !== SHOWPLAN_DENIED) throw error
+    throw new Error('Read-only queries on SQL Server need the SHOWPLAN permission, which checks that the query only reads data. Grant it with GRANT SHOWPLAN TO <user>.')
+  }
+  if (countStatements(plans) > 1) throw new Error(ONE_QUERY_AT_A_TIME)
   const writes = [...new Set(plans.flatMap((plan) => [...plan.matchAll(/StatementType="([^"]*)"/g)].map((match) => match[1])))]
     .filter((type) => !READ_ONLY_STATEMENTS.includes(type))
   if (writes.length > 0) throw new Error(`This query can't run here because the session is read-only. Only SELECT statements are allowed, but it has ${writes.join(', ')}.`)
@@ -468,7 +503,10 @@ export async function runQuery({connection, sql: text, filters = [], sorts = [],
         : start === 0 && result.columns.length > 0 ? await countRows(parent, buildCountStatement(text, filters, ordered)) : null
       return toResult(result.rows, result.columns, result.complete, count, null)
     }
-    if (!readOnly) return run(pool)
+    if (!readOnly) {
+      if (await hasMoreStatements(pool, text)) throw new Error(ONE_QUERY_AT_A_TIME)
+      return run(pool)
+    }
     return inTransaction(pool, async (transaction) => {
       await checkReadOnly(transaction, text)
       return run(transaction)
