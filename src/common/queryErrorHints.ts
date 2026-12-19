@@ -160,7 +160,17 @@ function textAsNumberHint(engine: HintEngine, sql: string, message: string, colu
   return null
 }
 
-export function queryErrorHint(engine: HintEngine, sql: string, message: string, tables: HintTable[]): string | null {
+export type HintKind = 'one-query' | 'missing-column' | 'text-as-number' | 'spaced-alias' | 'cross-source'
+export type QueryErrorHint = {kind: HintKind, text: string}
+
+function hinted(kind: HintKind, text: string | null): QueryErrorHint | null {
+  return text === null ? null : {kind, text}
+}
+
+export function queryErrorHint(engine: HintEngine, sql: string, message: string, tables: HintTable[]): QueryErrorHint | null {
   const columns = referencedColumns(sql, tables)
-  return multipleStatementsHint(engine, sql, message) ?? missingColumnHint(engine, sql, message, columns) ?? textAsNumberHint(engine, sql, message, columns) ?? spacedAliasHint(engine, sql, message)
+  return hinted('one-query', multipleStatementsHint(engine, sql, message))
+    ?? hinted('missing-column', missingColumnHint(engine, sql, message, columns))
+    ?? hinted('text-as-number', textAsNumberHint(engine, sql, message, columns))
+    ?? hinted('spaced-alias', spacedAliasHint(engine, sql, message))
 }

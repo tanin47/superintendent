@@ -452,8 +452,8 @@ app.whenReady().then(() => {
     databaseApiFor(event).runQuery(sql, replaceTableName, fromAgent !== false));
   handle('load-more', (event, table: string, filters: Filter[], sorts: Sort[], offset: number) =>
     databaseApiFor(event).loadMore(table, filters, sorts, offset));
-  handle('database-run-query', (event, connection: DatabaseConnection, sql: string, filters: Filter[], sorts: Sort[], offset: number, readOnly: boolean) =>
-    databaseApiFor(event).databaseRunQuery(connection, sql, filters, sorts, offset, readOnly !== false));
+  handle('database-run-query', (event, connection: DatabaseConnection, sql: string, filters: Filter[], sorts: Sort[], offset: number, readOnly: boolean, reportErrors: boolean) =>
+    databaseApiFor(event).databaseRunQuery(connection, sql, filters, sorts, offset, readOnly !== false, reportErrors !== false));
   handle('database-update-cell', (event, connection: DatabaseConnection, table: TableRef, column: string, rowId: QueryRowId, value: string | null) =>
     databaseApiFor(event).databaseUpdateCell(connection, table, column, rowId, value));
   handle('database-insert-row', (event, connection: DatabaseConnection, table: TableRef, values: InsertValues) =>

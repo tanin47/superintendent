@@ -208,18 +208,18 @@ type RemoteSource = { kind: 'query'; sql: string } | { kind: 'table'; sql: strin
 const remoteSources = new Map<string, RemoteSource>();
 
 // Only the user's Run button may write. Loading more rows, filtering, sorting and agents run the saved SQL again read-only.
-function fetchRemote(db: Database, source: RemoteSource, filters: Filter[], sorts: Sort[], offset: number, readOnly = true): Promise<DatabaseQueryResult> {
+function fetchRemote(db: Database, source: RemoteSource, filters: Filter[], sorts: Sort[], offset: number, readOnly = true, reportErrors = true): Promise<DatabaseQueryResult> {
   const connection = $state.snapshot(db.connection!);
   const request = source.kind === 'table'
     ? window.electron.databaseViewTable(connection, source.table, filters, sorts, offset)
-    : window.electron.databaseRunQuery(connection, source.sql, filters, sorts, offset, readOnly);
+    : window.electron.databaseRunQuery(connection, source.sql, filters, sorts, offset, readOnly, reportErrors);
   return request.catch((error: unknown) => {
     throw cleanIpcError(error);
   });
 }
 
-async function runRemote(db: Database, name: string, source: RemoteSource, filters: Filter[], sorts: Sort[], signal?: AbortSignal, readOnly = true): Promise<QueryResult> {
-  const result = await abortable(fetchRemote(db, source, filters, sorts, 0, readOnly), signal);
+async function runRemote(db: Database, name: string, source: RemoteSource, filters: Filter[], sorts: Sort[], signal?: AbortSignal, readOnly = true, reportErrors = true): Promise<QueryResult> {
+  const result = await abortable(fetchRemote(db, source, filters, sorts, 0, readOnly, reportErrors), signal);
   remoteSources.set(mockKey(db.name, name), source);
   return {
     name,
@@ -566,8 +566,8 @@ function sourceTableNames(database: string | null): string[] {
 }
 
 export class HintedError extends Error {
-  constructor(message: string, readonly hint: string) {
-    super(`${message}\n\n${hint}`);
+  constructor(readonly original: string, readonly hint: string) {
+    super(`${original}\n\n${hint}`);
   }
 }
 
@@ -607,7 +607,7 @@ function saveDatabaseQuery(db: Database, name: string, sql: string, columns: Col
   }
 }
 
-export async function runDatabaseQuery(database: string, sql: string, queryName: string | null, signal?: AbortSignal, readOnly = true): Promise<QueryResult> {
+export async function runDatabaseQuery(database: string, sql: string, queryName: string | null, signal?: AbortSignal, readOnly = true, reportErrors = true): Promise<QueryResult> {
   const db = findDatabase(database);
   if (!db) throw new Error(`Not connected to ${database}`);
 
@@ -615,7 +615,7 @@ export async function runDatabaseQuery(database: string, sql: string, queryName:
     const name = queryName ?? uniqueQueryName(db);
     let result: QueryResult;
     try {
-      result = await runRemote(db, name, { kind: 'query', sql }, [], [], signal, readOnly);
+      result = await runRemote(db, name, { kind: 'query', sql }, [], [], signal, readOnly, reportErrors);
     } catch (error) {
       const hint = signal?.aborted ? null : crossSourceHint(sql, database);
       if (!hint) throw error;
