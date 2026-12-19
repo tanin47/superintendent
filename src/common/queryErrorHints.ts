@@ -114,6 +114,80 @@ function spacedAliasHint(engine: HintEngine, sql: string, message: string): stri
   return `To name a column with spaces, put the name in double quotes: AS ${quoteColumn(engine, `${alias[1]} ${alias[2]}`)}.`
 }
 
+const CLAUSE_ORDER = ['WITH', 'SELECT', 'FROM', 'WHERE', 'GROUP BY', 'HAVING', 'QUALIFY', 'ORDER BY', 'LIMIT']
+const CLAUSE_WORDS: Record<string, string> = {WITH: 'WITH', SELECT: 'SELECT', FROM: 'FROM', WHERE: 'WHERE', GROUP: 'GROUP BY', HAVING: 'HAVING', QUALIFY: 'QUALIFY', ORDER: 'ORDER BY', LIMIT: 'LIMIT'}
+const NO_ALIAS_CLAUSES = new Set(['WHERE', 'GROUP BY', 'HAVING', 'QUALIFY', 'ORDER BY'])
+const SQL_TOKEN = /'(?:[^']|'')*'?|"(?:[^"]|"")*"?|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|[()]|[A-Za-z_]\w*/g
+
+function errorOffset(sql: string, message: string): number | null {
+  const match = /\nLINE (\d+): (\.\.\.)?([^\n]*)\n( *)\^/.exec(message)
+  if (match === null) return null
+  const lines = sql.split('\n')
+  const index = Number(match[1]) - 1
+  const line = lines[index]
+  if (line === undefined) return null
+  const column = match[4].length - `LINE ${match[1]}: `.length - (match[2]?.length ?? 0)
+  const start = match[2] ? line.indexOf(match[3].replace(/\.\.\.$/, '')) : 0
+  if (start < 0 || column < 0) return null
+  return lines.slice(0, index).reduce((sum, previous) => sum + previous.length + 1, 0) + start + column
+}
+
+function clausesBefore(sql: string, offset: number): {clauses: string[], previous: string | null} {
+  const stack: string[][] = [[]]
+  let previous: string | null = null
+  for (const [token] of sql.slice(0, offset).matchAll(SQL_TOKEN)) {
+    if (token.startsWith('--') || token.startsWith('/*')) continue
+    const word = token.toUpperCase()
+    if (token === '(') stack.push([])
+    else if (token === ')') { if (stack.length > 1) stack.pop() }
+    else if (word === 'UNION' || word === 'INTERSECT' || word === 'EXCEPT') stack[stack.length - 1] = []
+    else if (CLAUSE_WORDS[word] && !(word === 'FROM' && previous === 'DISTINCT')) stack[stack.length - 1].push(CLAUSE_WORDS[word])
+    previous = /^\w+$/.test(token) ? word : token
+  }
+  return {clauses: stack[stack.length - 1], previous}
+}
+
+function clauseHint(engine: HintEngine, sql: string, message: string): QueryErrorHint | null {
+  if (engine !== 'duckdb') return null
+  const token = /syntax error at or near "([^"]+)"/.exec(message)?.[1]
+  if (token === undefined) return null
+  const text = sql.trim()
+  const offset = errorOffset(text, message)
+  if (offset === null || text.slice(offset, offset + token.length).toLowerCase() !== token.toLowerCase()) return null
+  const {clauses, previous} = clausesBefore(text, offset)
+  if (clauses.length === 0) return null
+  const keyword = CLAUSE_WORDS[token.toUpperCase()]
+  if (previous === 'WITH' && clauses.length > 1) {
+    return {kind: 'clause-order', text: 'WITH has to be at the start of the query, before SELECT. If this is a second query, run it in its own tab.'}
+  }
+  if (keyword === 'SELECT' || keyword === 'WITH') {
+    return {kind: 'clause-order', text: `This ${keyword} starts a second query. Run each query in its own tab, or put the inner query in parentheses to use it as a subquery.`}
+  }
+  if (keyword !== undefined) {
+    if (clauses.includes(keyword)) {
+      return {kind: 'clause-order', text: keyword === 'WHERE'
+        ? 'A query has only one WHERE. To add another condition, use AND instead of a second WHERE.'
+        : `This query has a second ${keyword}. If it's another query, run it in its own tab.`}
+    }
+    const later = clauses.find((clause) => CLAUSE_ORDER.indexOf(clause) > CLAUSE_ORDER.indexOf(keyword))
+    if (later !== undefined) {
+      return {kind: 'clause-order', text: `${keyword} has to come before ${later}. The clauses go in this order: SELECT, FROM, WHERE, GROUP BY, HAVING, ORDER BY, LIMIT.`}
+    }
+    return null
+  }
+  const clause = clauses[clauses.length - 1]
+  if (NO_ALIAS_CLAUSES.has(clause) && (token.toUpperCase() === 'AS' || (previous === ')' && /^\w+$/.test(token)))) {
+    return {kind: 'alias-outside-select', text: `Column names (AS name) only work in the SELECT list, not in ${clause}. To show this as a column, move it into the SELECT list.`}
+  }
+  return null
+}
+
+function pythonHint(engine: HintEngine, sql: string, message: string): string | null {
+  if (engine !== 'duckdb' && engine !== 'postgresql') return null
+  if (!/syntax error at or near/.test(message)) return null
+  return /^\s*(?:import\s+\w+|from\s+[\w.]+\s+import\s|\w+\s*=\s*\w+\.\w+\()/m.test(sql) ? 'This looks like Python code. The query editor only runs SQL.' : null
+}
+
 function multipleStatementsHint(engine: HintEngine, sql: string, message: string): string | null {
   if (engine === 'postgresql' && /cannot insert multiple commands into a prepared statement/.test(message)) return ONE_QUERY_AT_A_TIME
   if (engine === 'snowflake' && /Actual statement count \d+ did not match the desired statement count/.test(message)) return ONE_QUERY_AT_A_TIME
@@ -160,7 +234,7 @@ function textAsNumberHint(engine: HintEngine, sql: string, message: string, colu
   return null
 }
 
-export type HintKind = 'one-query' | 'missing-column' | 'text-as-number' | 'spaced-alias' | 'cross-source'
+export type HintKind = 'one-query' | 'missing-column' | 'text-as-number' | 'python' | 'clause-order' | 'alias-outside-select' | 'spaced-alias' | 'cross-source'
 export type QueryErrorHint = {kind: HintKind, text: string}
 
 function hinted(kind: HintKind, text: string | null): QueryErrorHint | null {
@@ -172,5 +246,7 @@ export function queryErrorHint(engine: HintEngine, sql: string, message: string,
   return hinted('one-query', multipleStatementsHint(engine, sql, message))
     ?? hinted('missing-column', missingColumnHint(engine, sql, message, columns))
     ?? hinted('text-as-number', textAsNumberHint(engine, sql, message, columns))
+    ?? hinted('python', pythonHint(engine, sql, message))
+    ?? clauseHint(engine, sql, message)
     ?? hinted('spaced-alias', spacedAliasHint(engine, sql, message))
 }

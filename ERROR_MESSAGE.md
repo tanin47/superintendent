@@ -19,6 +19,15 @@ Each character is replaced by its class, one character for one code point:
 
 So word lengths, casing, digit counts, punctuation, quotes, parentheses, operators, `^^^` markers and line structure all survive. Stack frame paths starting with `app:///` or `node:` are not masked, so frames inside the app's own bundle are readable.
 
+## Grouping and tags
+
+Database errors (messages starting with `<Word> Error:` or `<Word> <Word> Error:`) are grouped by their first line with quoted text emptied, so `syntax error at or near "FROM"` and `syntax error at or near "WHERE"` land in the same issue. Open the issue's events to see each message.
+
+Errors from a query tab have two extra tags:
+
+- `hint`: the hint the user saw under the error: `one-query`, `missing-column`, `text-as-number`, `python`, `clause-order`, `alias-outside-select`, `spaced-alias`, `cross-source` or `none`. An error with `hint:none` is a candidate for a new hint.
+- `kind:user-query`: the database rejected the user's query, as opposed to an error in the app's own code.
+
 ## Internal column names
 
 The app adds hidden columns to tables and queries (`src/database/index.ts`), so they show up often in DuckDB errors. Recognize them by their masked shape:

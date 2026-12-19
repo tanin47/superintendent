@@ -219,6 +219,36 @@ describe('Workspace query', () => {
         await expect(queryTab().$('pre.text-error')).toHaveText(`To name a column with spaces, put the name in double quotes: AS "First Name".`)
     })
 
+    it('explains clauses in the wrong order without showing the hidden CREATE TABLE', async () => {
+        await newQuery()
+        await runQuery("SELECT * FROM normal ORDER BY firstname WHERE firstname = 'Joy'")
+        await expect(queryTab().$('pre.text-error')).toHaveText(
+            'WHERE has to come before ORDER BY. The clauses go in this order: SELECT, FROM, WHERE, GROUP BY, HAVING, ORDER BY, LIMIT.'
+        )
+        await queryTab().$('[data-testid="query-error-more"]').click()
+        const dialog = $('[data-testid="query-error-dialog"]')
+        await expect(dialog).toBeDisplayed()
+        const full = String(await dialog.$('textarea.text-error').getValue())
+        expect(full).toContain("LINE 1: SELECT * FROM normal ORDER BY firstname WHERE firstname = 'Joy'")
+        expect(full).not.toContain('CREATE TABLE')
+        await dialog.$('button=Close').click()
+        await expect(dialog).not.toBeExisting()
+    })
+
+    it('explains that a column name only works in the SELECT list', async () => {
+        await newQuery()
+        await runQuery('SELECT firstname FROM normal GROUP BY firstname, length(email) AS email_length')
+        await expect(queryTab().$('pre.text-error')).toHaveText(
+            'Column names (AS name) only work in the SELECT list, not in GROUP BY. To show this as a column, move it into the SELECT list.'
+        )
+    })
+
+    it('explains that Python code cannot run', async () => {
+        await newQuery()
+        await runQuery("df = pd.read_csv('normal.csv')")
+        await expect(queryTab().$('pre.text-error')).toHaveText('This looks like Python code. The query editor only runs SQL.')
+    })
+
     it('hides the row ids from the candidate columns of an error', async () => {
         await newQuery()
         await runQuery('SELECT * FROM normal a JOIN normal b ON a.firstname = b.firstname WHERE super')
