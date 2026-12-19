@@ -128,11 +128,11 @@ async function handleMethodCall(e: MessageEvent): Promise<void> {
   }
 }
 
-async function reply({id, method}: {id: number, method: string}, fn: () => Promise<unknown>): Promise<void> {
+async function reply({id, method, params}: {id: number, method: string, params?: {reportErrors?: boolean} | null}, fn: () => Promise<unknown>): Promise<void> {
   try {
     port!.postMessage({id, result: await fn()})
   } catch (error) {
-    reportError(`Failed to run ${method}`, error)
+    if (params?.reportErrors !== false) reportError(`Failed to run ${method}`, error)
     port!.postMessage({id, error: error instanceof Error ? error.message : String(error), details: errorDetails(error)})
   }
 }

@@ -54,8 +54,8 @@ const electron = {
   },
   databaseLoadTables: (connection: DatabaseConnection): Promise<DatabaseTableInfo[]> =>
     ipcRenderer.invoke('database-load-tables', connection),
-  databaseRunQuery: (connection: DatabaseConnection, sql: string, filters: Filter[], sorts: Sort[], offset: number, readOnly: boolean): Promise<DatabaseQueryResult> =>
-    ipcRenderer.invoke('database-run-query', connection, sql, filters, sorts, offset, readOnly),
+  databaseRunQuery: (connection: DatabaseConnection, sql: string, filters: Filter[], sorts: Sort[], offset: number, readOnly: boolean, reportErrors: boolean): Promise<DatabaseQueryResult> =>
+    ipcRenderer.invoke('database-run-query', connection, sql, filters, sorts, offset, readOnly, reportErrors),
   databaseUpdateCell: (connection: DatabaseConnection, table: TableRef, column: string, rowId: QueryRowId, value: string | null): Promise<QueryRow> =>
     ipcRenderer.invoke('database-update-cell', connection, table, column, rowId, value),
   databaseInsertRow: (connection: DatabaseConnection, table: TableRef, values: InsertValues): Promise<QueryRow> =>

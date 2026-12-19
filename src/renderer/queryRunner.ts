@@ -1,15 +1,15 @@
 import type { QueryResult } from '../common/types';
-import {reportError} from './errorReporting';
+import {isIpcError, reportError} from './errorReporting';
 import { markReported } from '../common/reportedErrors';
 import { cleanIpcError, crossSourceHint, findDatabase, HintedError, runDatabaseQuery } from './databaseStore.svelte';
 import { queries, saveQuery } from './queryStore.svelte';
 import { csvTables } from './tableStore.svelte';
-import { queryErrorHint, type HintTable } from '../common/queryErrorHints';
+import { queryErrorHint, type HintTable, type QueryErrorHint } from '../common/queryErrorHints';
 import { bottomTabs, type Tab } from './tabStore.svelte';
 import { sourceOf, track } from './tracking';
 import { recordRun, renameHistory } from './historyStore.svelte';
 
-function errorHint(sql: string, database: string | null, message: string): string | null {
+function errorHint(sql: string, database: string | null, message: string): QueryErrorHint | null {
   if (database === null) {
     const tables: HintTable[] = [...csvTables, ...queries].map((table) => ({ name: table.name, columns: [...table.columns] }));
     return queryErrorHint('duckdb', sql, message, tables);
@@ -32,7 +32,7 @@ export async function runTabQuery(tab: Tab, sql: string, activateResult = true, 
   try {
     const result = database === null
       ? await window.electron.runQuery(sql, name, fromAgent)
-      : await runDatabaseQuery(database, sql, name, controller.signal, fromAgent);
+      : await runDatabaseQuery(database, sql, name, controller.signal, fromAgent, false);
     track('execute_query', { source: sourceOf(database), rows: result.count, agent: fromAgent });
     const rows = !result.hasMore || result.count > result.rows.length ? result.count : null;
     recordRun(tab, { sql, database, queryName: result.name, rows, error: null, agent: fromAgent });
@@ -49,16 +49,18 @@ export async function runTabQuery(tab: Tab, sql: string, activateResult = true, 
     bottomTabs.find('result', result.name, database)!.flashes++;
     return result;
   } catch (error) {
-    reportError('Failed to run the query', error);
     if (controller.signal.aborted) {
       tab.error = 'Query canceled.';
     } else {
       const hinted = error instanceof HintedError ? error : null;
       const workspaceHint = database === null ? crossSourceHint(sql, null) : null;
       const message = cleanIpcError(error).message;
-      const extraHint = hinted ? null : (workspaceHint ?? errorHint(sql, database, message));
-      tab.error = extraHint ? `${message}\n\n${extraHint}` : message;
-      tab.errorHint = hinted?.hint ?? extraHint;
+      const extraHint = hinted ? null : (workspaceHint ? { kind: 'cross-source' as const, text: workspaceHint } : errorHint(sql, database, message));
+      tab.error = extraHint ? `${message}\n\n${extraHint.text}` : message;
+      tab.errorHint = hinted?.hint ?? extraHint?.text ?? null;
+      const hint = hinted ? 'cross-source' : (extraHint?.kind ?? 'none');
+      const reported = hinted || isIpcError(error) ? new Error(hinted?.original ?? message) : error;
+      reportError(database === null ? 'Failed to run runQuery' : 'Failed to run database.runQuery', reported, { hint });
     }
     const cleaned = markReported(cleanIpcError(new Error(tab.error)));
     const id = recordRun(tab, { sql, database, queryName: name, rows: null, error: cleaned.message, agent: fromAgent });
