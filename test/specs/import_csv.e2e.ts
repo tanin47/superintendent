@@ -211,4 +211,22 @@ describe('Import CSV', () => {
             rows: [['ก ไก่', 'ข ไข่', 'Neuchâteloise']],
         })
     })
+
+    it('import: latin1.csv', async () => {
+        await expectImported('latin1.csv', {}, { columns: ['name', 'city'], rows: [['José', 'München']] })
+    })
+
+    it('import: utf16.csv', async () => {
+        await expectImported('utf16.csv', {}, { columns: ['name', 'city'], rows: [['José', 'München']] })
+    })
+
+    it('explains that not_a_csv.csv is not a CSV', async () => {
+        await $('input[type="file"][accept=".csv,text/csv,.parquet"]').addValue(path.join(CSV_DIR, 'not_a_csv.csv'))
+        const dialog = $('dialog[open]')
+        await expect(dialog.$('h3')).toHaveText('Import files')
+        await dialog.$('button=Import').click()
+        await expect(dialog.$('textarea.text-error')).toHaveValue(expect.stringContaining(
+            "This file isn't a CSV. It looks like a spreadsheet, a compressed file or another binary file. Save or export it as CSV, then import that file."
+        ))
+    })
 })

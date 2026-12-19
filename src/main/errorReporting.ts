@@ -18,6 +18,8 @@ const REMOVED_INTEGRATIONS = new Set([
 ]);
 
 const KEPT_BREADCRUMB_CATEGORIES = new Set(['electron', 'child-process']);
+const DROPPED_BREADCRUMB_MESSAGES = new Set(['screen.display-metrics-changed']);
+const DATABASE_ERROR = /^[A-Z][a-z]+(?: [A-Z][a-z]+)? Error: /;
 
 export function maskText(text: string): string {
   return text.replace(/[A-Za-z0-9]|[^\x00-\x7F]/gu, (char) => {
@@ -33,7 +35,14 @@ function maskPath(path: string): string {
   return path.startsWith('app:///') || path.startsWith('node:') ? path : maskText(path);
 }
 
+function errorTemplate(message: string): string | null {
+  if (!DATABASE_ERROR.test(message)) return null;
+  return maskText(message.split('\n')[0].replace(/"(?:[^"]|"")*"/g, '""').replace(/'(?:[^']|'')*'/g, "''"));
+}
+
 function scrub(event: ErrorEvent): ErrorEvent {
+  const template = errorTemplate(event.exception?.values?.at(-1)?.value ?? '');
+  if (template !== null) event.fingerprint = [template];
   if (event.message) event.message = maskText(event.message);
   for (const exception of event.exception?.values ?? []) {
     if (exception.value) exception.value = maskText(exception.value);
@@ -43,7 +52,8 @@ function scrub(event: ErrorEvent): ErrorEvent {
       if (frame.abs_path) frame.abs_path = maskPath(frame.abs_path);
     }
   }
-  event.breadcrumbs = event.breadcrumbs?.filter((breadcrumb) => KEPT_BREADCRUMB_CATEGORIES.has(breadcrumb.category ?? ''));
+  event.breadcrumbs = event.breadcrumbs?.filter((breadcrumb) =>
+    KEPT_BREADCRUMB_CATEGORIES.has(breadcrumb.category ?? '') && !DROPPED_BREADCRUMB_MESSAGES.has(breadcrumb.message ?? ''));
   delete event.extra;
   delete event.request;
   delete event.user;

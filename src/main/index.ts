@@ -15,7 +15,7 @@ import {handle, initializeErrorReporting, reportError} from "./errorReporting";
 import {initializeTracking, track, trackCrashes, type TrackingProps} from "./tracking";
 import {checkForUpdatesFromMenu, initializeUpdater, updateRemindersSupported, updatesSupported} from "./updater";
 import {addWindow, allWindows, bringToFront, lastFocusedWindow, removeWindow, windowFor, type AppWindow} from "./windows";
-import {CSV_DELIMITERS, detectDelimiter, formatCsv, type CsvImportOptions} from "../common/csv";
+import {CSV_DELIMITERS, decodeSample, detectDelimiter, detectEncoding, formatCsv, type CsvImportOptions} from "../common/csv";
 import type {PivotQuery} from "../common/pivot";
 import type {MenuCommand} from "../preload";
 import type {ClipboardContent, CopySelection, CsvExportSource, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResultType, QueryRowId, Preferences, ProjectManifest, HistoryChange, SavedDatabase, Sort, SqliteConnectionConfig, StatsColumn} from "../common/types";
@@ -422,7 +422,9 @@ async function detectFileDelimiter(filePath: string): Promise<string | null> {
     try {
       const buffer = Buffer.alloc(64 * 1024);
       const {bytesRead} = await file.read(buffer, 0, buffer.length, 0);
-      return detectDelimiter(buffer.subarray(0, bytesRead).toString('utf8'));
+      const sample = buffer.subarray(0, bytesRead);
+      const encoding = detectEncoding(sample);
+      return encoding === null ? null : detectDelimiter(decodeSample(sample, encoding));
     } finally {
       await file.close();
     }

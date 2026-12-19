@@ -3,7 +3,7 @@ import {MessageEvent, MessagePortMain} from 'electron';
 import {errorDetails} from '../common/errorDetails'
 import {reportError} from './errorReporting'
 import {DuckDBAppender, DuckDBArrayType, DuckDBConnection, DuckDBInstance, DuckDBResultReader, DuckDBTimestampValue, DuckDBTypeId, timestampValue} from "@duckdb/node-api";
-import {CSV_DELIMITERS, delimiterLabel, isParquetFile, type CsvImportOptions} from "../common/csv";
+import {CSV_DELIMITERS, delimiterLabel, detectEncoding, isParquetFile, NOT_A_CSV, type CsvEncoding, type CsvImportOptions} from "../common/csv";
 import {redactSecrets} from "../common/redact";
 import * as fs from "node:fs";
 import {CsvError, Parser} from "csv-parse";
@@ -158,7 +158,8 @@ async function importCsv(options: CsvImportOptions): Promise<QueryResult> {
   const tableName = options.replaceTableName ?? await getUniqueTableName(sanitizeName(path.parse(options.path).name))
   if (isParquetFile(options.path)) return await importParquet(options.path, tableName, options.replaceTableName !== null)
 
-  const detectionResult = await detectColumns(options.path, options.withHeader, options.delimiter, options.autoDetectTypes)
+  const encoding = await detectFileEncoding(options.path)
+  const detectionResult = await detectColumns(options.path, options.withHeader, options.delimiter, options.autoDetectTypes, encoding)
   const columnsParam = `{${detectionResult.columns.map((c) => `'${c.name}': '${c.tpe}'`).join(', ')}}`
 
   const readCsvOptions = [
@@ -186,14 +187,36 @@ async function importCsv(options: CsvImportOptions): Promise<QueryResult> {
   }
 
   const create = options.replaceTableName !== null ? 'CREATE OR REPLACE TABLE' : 'CREATE TABLE'
-  const sql = `${create} ${quoteIdentifier(tableName)} AS SELECT *, ${SUPER_ID_SELECT} FROM read_csv(${readCsvOptions.join(', ')})`
-  await connection!.run(sql)
+  const importAs = (fileEncoding: CsvEncoding) =>
+    connection!.run(`${create} ${quoteIdentifier(tableName)} AS SELECT *, ${SUPER_ID_SELECT} FROM read_csv(${[...readCsvOptions, `encoding = '${fileEncoding}'`].join(', ')})`)
+  try {
+    await importAs(encoding)
+  } catch (error) {
+    // Only the start of the file is checked for its encoding, so text that isn't UTF-8 can still show up further down.
+    if (encoding !== 'utf-8' || !(error instanceof Error) || !error.message.includes('Invalid unicode')) throw error
+    await importAs('latin-1')
+  }
   await removeLastNullLine(tableName, detectionResult.columns)
   await detectAndChangeMoreColumns(tableName)
   if (options.autoDetectTypes) await convertThousandsSeparatedColumns(tableName)
 
   return await queryAllFromTable(tableName, 'csv', [], [])
 }
+
+async function detectFileEncoding(filePath: string): Promise<CsvEncoding> {
+  const file = await fs.promises.open(filePath, 'r')
+  try {
+    const buffer = Buffer.alloc(64 * 1024)
+    const {bytesRead} = await file.read(buffer, 0, buffer.length, 0)
+    const encoding = detectEncoding(buffer.subarray(0, bytesRead))
+    if (encoding === null) throw new Error(NOT_A_CSV)
+    return encoding
+  } finally {
+    await file.close()
+  }
+}
+
+const NODE_ENCODINGS: Record<CsvEncoding, BufferEncoding> = {'utf-8': 'utf8', 'utf-16': 'utf16le', 'latin-1': 'latin1'}
 
 async function importParquet(filePath: string, tableName: string, replace: boolean): Promise<QueryResult> {
   const source = `read_parquet(${quoteString(filePath)})`
@@ -379,6 +402,19 @@ function hideSuperIdCandidates(message: string): string {
   })
 }
 
+// DuckDB quotes the line around an error, so an error on the first line shows the CREATE TABLE that wraps the user's
+// query, or the end of it after "..." when the line is long. The user's line starts right after it.
+function hideCreatePrefix(message: string, prefix: string): string {
+  return message.replace(/\nLINE 1: (\.\.\.)?([^\n]*)\n( *)\^/, (match, ellipsis: string | undefined, text: string, spaces: string) => {
+    const hidden = ellipsis
+      ? Array.from({length: prefix.length - 1}, (_, index) => prefix.slice(index)).find((suffix) => text.startsWith(suffix))
+      : text.startsWith(prefix) ? prefix : undefined
+    const width = hidden === undefined ? 0 : hidden.length + (ellipsis?.length ?? 0)
+    if (hidden === undefined || spaces.length < width) return match
+    return `\nLINE 1: ${text.slice(hidden.length)}\n${spaces.slice(width)}^`
+  })
+}
+
 // Unparseable SQL counts as one statement so that running it reports the usual error.
 async function countStatements(sql: string): Promise<number> {
   try {
@@ -394,14 +430,14 @@ async function runQuery({sql,replaceTableName, fromAgent = false}: {sql: string,
   const count = await countStatements(statement)
   if (count > 1) throw new Error(ONE_QUERY_AT_A_TIME)
   const tableName = replaceTableName ?? await getUniqueTableName(getRandomName())
-  const create = replaceTableName !== null ? 'CREATE OR REPLACE TABLE' : 'CREATE TABLE'
+  const prefix = `${replaceTableName !== null ? 'CREATE OR REPLACE TABLE' : 'CREATE TABLE'} ${quoteIdentifier(tableName)} AS `
   try {
-    await connection!.run(`${create} ${quoteIdentifier(tableName)} AS ${statement}`)
+    await connection!.run(`${prefix}${statement}`)
   } catch (error) {
     if (error instanceof Error && error.message.includes('CREATE TABLE AS requires a SELECT clause')) {
       throw new Error('Only queries that return rows (e.g. SELECT, WITH, PIVOT, DESCRIBE) can run here. To change data, edit the cells in the table.')
     }
-    if (error instanceof Error) error.message = hideSuperIdCandidates(error.message)
+    if (error instanceof Error) error.message = hideCreatePrefix(hideSuperIdCandidates(error.message), prefix)
     throw error
   }
   await dropSuperIdColumns(tableName)
@@ -708,9 +744,9 @@ async function getUniqueTableName(base: string, num: number | null = null): Prom
   return sanitizedCandidate
 }
 
-async function detectColumns(filePath: string, withHeader: boolean, separator: string, autoDetect: boolean): Promise<ColumnDetectionResult> {
+async function detectColumns(filePath: string, withHeader: boolean, separator: string, autoDetect: boolean, encoding: CsvEncoding): Promise<ColumnDetectionResult> {
   const stream = fs
-    .createReadStream(filePath)
+    .createReadStream(filePath, {encoding: NODE_ENCODINGS[encoding]})
     .pipe(new Parser({
       bom: true,
       trim: true,
@@ -762,7 +798,7 @@ async function detectColumns(filePath: string, withHeader: boolean, separator: s
     try {
       // sample_size = -1 would scan the whole file and makes auto detection robust. It seems to add 10% of the run time of a 800MB file.
       const reader = await connection!.runAndReadAll(
-        `SELECT Columns, DateFormat, TimestampFormat FROM sniff_csv(${quoteString(filePath)}, sample_size = -1, delim = ${quoteString(separator)}, header = ${withHeader}, escape = '"', null_padding = true, strict_mode = false)`,
+        `SELECT Columns, DateFormat, TimestampFormat FROM sniff_csv(${quoteString(filePath)}, sample_size = -1, delim = ${quoteString(separator)}, header = ${withHeader}, escape = '"', null_padding = true, strict_mode = false, encoding = '${encoding}')`,
       )
       const sniffedRows = reader.getRowObjectsJS()
       types = (sniffedRows[0].Columns as any[]).map((c) => c.type)
