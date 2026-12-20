@@ -247,7 +247,7 @@ export function runScriptCli(name: string, args: string[], cwd: string, env: Rec
     child.once('exit', (code: number | null) => {
       clearTimeout(timer);
       if (code === 0) resolve(output);
-      else reject(new Error(errors.trim() || `${name} exited with code ${code}.`));
+      else reject(Object.assign(new Error(errors.trim() || `${name} exited with code ${code}.`), {stdout: output}));
     });
   });
 }

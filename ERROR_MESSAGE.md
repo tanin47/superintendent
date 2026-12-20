@@ -23,10 +23,11 @@ So word lengths, casing, digit counts, punctuation, quotes, parentheses, operato
 
 Database errors (messages starting with `<Word> Error:` or `<Word> <Word> Error:`) are grouped by their first line with quoted text emptied, so `syntax error at or near "FROM"` and `syntax error at or near "WHERE"` land in the same issue. Open the issue's events to see each message.
 
-Errors from a query tab have two extra tags:
+Errors from a query tab have extra tags:
 
 - `hint`: the hint the user saw under the error: `one-query`, `missing-column`, `text-as-number`, `python`, `clause-order`, `alias-outside-select`, `spaced-alias`, `cross-source` or `none`. An error with `hint:none` is a candidate for a new hint.
 - `kind:user-query`: the database rejected the user's query, as opposed to an error in the app's own code.
+- `agent`: `true` when an AI agent wrote and ran the query, `false` when the user ran it. An agent's mistakes rarely call for a hint, since the agent reads the error and retries.
 
 ## Internal column names
 

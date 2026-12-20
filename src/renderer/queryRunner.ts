@@ -61,7 +61,8 @@ export async function runTabQuery(tab: Tab, sql: string, activateResult = true, 
       const hint = hinted ? 'cross-source' : (extraHint?.kind ?? 'none');
       const fromDatabase = hinted !== null || isIpcError(error);
       const reported = fromDatabase ? new Error(hinted?.original ?? message) : error;
-      reportError(database === null ? 'Failed to run runQuery' : 'Failed to run database.runQuery', reported, fromDatabase ? { hint, kind: 'user-query' } : { hint });
+      const tags = { hint, agent: String(fromAgent) };
+      reportError(database === null ? 'Failed to run runQuery' : 'Failed to run database.runQuery', reported, fromDatabase ? { ...tags, kind: 'user-query' } : tags);
     }
     const cleaned = markReported(cleanIpcError(new Error(tab.error)));
     const id = recordRun(tab, { sql, database, queryName: name, rows: null, error: cleaned.message, agent: fromAgent });

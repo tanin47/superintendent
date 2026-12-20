@@ -26,7 +26,7 @@ export interface CliProcess {
 
 export function run(file: string, args: string[], env: NodeJS.ProcessEnv = process.env): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(file, args, {timeout: 15000, env, windowsHide: true}, (error, stdout) => (error ? reject(error) : resolve(stdout)));
+    execFile(file, args, {timeout: 15000, env, windowsHide: true}, (error, stdout) => (error ? reject(Object.assign(error, {stdout})) : resolve(stdout)));
   });
 }
 

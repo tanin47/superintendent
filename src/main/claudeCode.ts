@@ -115,7 +115,13 @@ async function account(): Promise<AgentAccount | null> {
   const env = await currentEnvironment();
   if (env.executable === null) return null;
   try {
-    const data = JSON.parse(await runCli(env.executable, ['auth', 'status', '--json'], childEnv(env)));
+    // `auth status` exits with 1 when signed out but still prints the status.
+    const output = await runCli(env.executable, ['auth', 'status', '--json'], childEnv(env)).catch((error: Error & {stdout?: string}) => {
+      if (error.stdout?.trim()) return error.stdout;
+      throw error;
+    });
+    const data = JSON.parse(output);
+    if (data.loggedIn === false) return null;
     const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
     return {email: text(data.email), organization: text(data.orgName), authMethod: text(data.authMethod)};
   } catch (error) {
