@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ReportErrorButton from './ReportErrorButton.svelte';
   import { tick, untrack } from 'svelte';
   import { reportError } from './errorReporting';
   import ClaudeSetup from './ClaudeSetup.svelte';
@@ -174,6 +175,7 @@
               <div class="flex items-start gap-2 rounded-box bg-error/10 px-3 py-2 text-error" data-testid="claude-error">
                 <i class="ph ph-warning-circle mt-0.5 text-base"></i>
                 <pre class="min-w-0 flex-1 font-sans whitespace-pre-wrap select-text">{item.text}</pre>
+                <ReportErrorButton source="Agent chat" error={item.text} class="btn btn-ghost btn-xs h-5 min-h-5 px-1.5 text-[0.6875rem] font-normal" />
               </div>
             {/if}
           {/if}

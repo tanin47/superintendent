@@ -7,7 +7,7 @@ export type DelimiterKind = 'importDelimiter' | 'exportDelimiter';
 
 const DEFAULT_DELIMITER = ',';
 
-export const preferences = $state<Preferences>({ importDelimiter: null, exportDelimiter: null, keymap: 'normal' });
+export const preferences = $state<Preferences>({ importDelimiter: null, exportDelimiter: null, keymap: 'normal', reportEmail: null });
 
 export function toDelimiter(value: string | null | undefined): string | null {
   return CSV_DELIMITERS.find((option) => option.value === value)?.value ?? null;
@@ -17,6 +17,7 @@ function applyPreferences(saved: Preferences): void {
   preferences.importDelimiter = toDelimiter(saved.importDelimiter);
   preferences.exportDelimiter = toDelimiter(saved.exportDelimiter);
   preferences.keymap = saved.keymap;
+  preferences.reportEmail = saved.reportEmail;
 }
 
 export function restorePreferences(): Promise<void> {
@@ -46,5 +47,11 @@ export function rememberDelimiter(kind: DelimiterKind, delimiter: string): void 
     markDirty();
   }
   preferences[kind] = delimiter;
+  persistPreferences();
+}
+
+export function rememberReportEmail(email: string | null): void {
+  if (preferences.reportEmail === email) return;
+  preferences.reportEmail = email;
   persistPreferences();
 }

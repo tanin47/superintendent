@@ -23,6 +23,8 @@
   import LeftPanel from './LeftPanel.svelte';
   import Tabs from './Tabs.svelte';
   import HistoryDialog from './HistoryDialog.svelte';
+  import ReportDialog from './ReportDialog.svelte';
+  import { closeReport, openFeedback, report } from './reportStore.svelte';
   import AppMenuButton from './AppMenuButton.svelte';
   import { shortcutLabel } from './shortcuts';
   import { startProject } from './projectFile.svelte';
@@ -116,6 +118,11 @@
     <div class="min-h-0 flex-1 overflow-auto">
       <LeftPanel />
     </div>
+    <div class="flex shrink-0 items-center border-t border-base-content/10 px-2 py-1">
+      <button class="btn btn-ghost btn-xs gap-1 font-normal opacity-70 hover:opacity-100" onclick={openFeedback} data-testid="send-feedback">
+        <i class="ph ph-chat-circle-text text-sm"></i>Send feedback
+      </button>
+    </div>
   </aside>
   {#if sidebarOpen}
     <div
@@ -200,4 +207,10 @@
 
 {#if historyOpen}
   <HistoryDialog onclose={() => (historyOpen = false)} />
+{/if}
+
+{#if report.pending}
+  {#key report.pending}
+    <ReportDialog source={report.pending.source} error={report.pending.error} onclose={closeReport} />
+  {/key}
 {/if}

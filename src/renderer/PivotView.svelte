@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ReportErrorButton from './ReportErrorButton.svelte';
   import { fitChart, type ChartConfig, type ChartValue } from '../common/chart';
   import {
     PIVOT_MAX_COLUMNS,
@@ -349,6 +350,7 @@
       {#if errorMessage !== null}
         <div class="absolute inset-0 flex items-center justify-center gap-2 p-6 text-center text-xs text-error" data-testid="pivot-error">
           <i class="ph ph-warning-circle text-base"></i>{errorMessage}
+          <ReportErrorButton source="Pivot" error={errorMessage} class="btn btn-ghost btn-xs h-5 min-h-5 px-1.5 text-[0.6875rem] font-normal" />
         </div>
       {:else if loading && table === null}
         <div class="absolute inset-0 flex items-center justify-center"><span class="loading loading-spinner loading-sm opacity-60"></span></div>

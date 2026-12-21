@@ -11,14 +11,14 @@ import {initializeAgents} from "./agentBackend";
 import {claudeCodeBackend} from "./claudeCode";
 import {codexBackend} from "./codex";
 import {handleSquirrelEvent} from "./squirrel";
-import {handle, initializeErrorReporting, reportError} from "./errorReporting";
+import {handle, initializeErrorReporting, reportError, sendErrorReport} from "./errorReporting";
 import {initializeTracking, track, trackCrashes, type TrackingProps} from "./tracking";
 import {checkForUpdatesFromMenu, initializeUpdater, updateRemindersSupported, updatesSupported} from "./updater";
 import {addWindow, allWindows, bringToFront, lastFocusedWindow, removeWindow, windowFor, type AppWindow} from "./windows";
 import {CSV_DELIMITERS, decodeSample, detectDelimiter, detectEncoding, formatCsv, type CsvImportOptions} from "../common/csv";
 import type {PivotQuery} from "../common/pivot";
 import type {MenuCommand} from "../preload";
-import type {ClipboardContent, CopySelection, CsvExportSource, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResultType, QueryRowId, Preferences, ProjectManifest, HistoryChange, SavedDatabase, Sort, SqliteConnectionConfig, StatsColumn} from "../common/types";
+import type {ClipboardContent, CopySelection, CsvExportSource, ErrorReport, Filter, InsertValues, DatabaseConnection, DatabaseSource, TableRef, QueryResultType, QueryRowId, Preferences, ProjectManifest, HistoryChange, SavedDatabase, Sort, SqliteConnectionConfig, StatsColumn} from "../common/types";
 import {PROJECT_EXTENSION} from "../common/types";
 
 initializeErrorReporting();
@@ -438,6 +438,7 @@ app.whenReady().then(() => {
   track('app_started');
   ipcMain.on('track', (_event, eventName: string, props?: TrackingProps) => track(eventName, props));
   handle('ping', () => 'pong');
+  ipcMain.handle('send-error-report', (_event, report: ErrorReport) => sendErrorReport(report));
   ipcMain.on('show-app-menu', (event, x: number, y: number) => {
     const window = BrowserWindow.fromWebContents(event.sender);
     if (window) Menu.getApplicationMenu()?.popup({window, x, y});

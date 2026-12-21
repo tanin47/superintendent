@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorBox from './ErrorBox.svelte';
   import { onMount, untrack } from 'svelte';
   import { reportError } from './errorReporting';
   import type {QueryResult} from "../common/types";
@@ -136,12 +137,7 @@
             </span>
           </div>
           {#if entry.error}
-            <textarea
-              class="textarea textarea-xs ml-6 h-24 w-auto resize-none overflow-auto whitespace-pre font-mono text-error"
-              wrap="off"
-              readonly
-              value={entry.error}
-            ></textarea>
+            <ErrorBox source="Import CSV" error={entry.error} class="ml-6" />
           {/if}
         </li>
       {/each}

@@ -29,6 +29,12 @@ Errors from a query tab have extra tags:
 - `kind:user-query`: the database rejected the user's query, as opposed to an error in the app's own code.
 - `agent`: `true` when an AI agent wrote and ran the query, `false` when the user ran it. An agent's mistakes rarely call for a hint, since the agent reads the error and retries.
 
+## User reports
+
+When a user clicks Report on an error and sends it, the event isn't masked. It has the tag `user-report:true`, the exception type `UserReport`, the user's email as the event's user if they gave one, and their optional message in the `report` context. Reports are grouped by the error's first line. Read the message as is; there's nothing to decode.
+
+Feedback from the sidebar's "Send feedback" button is also sent unmasked, as an info-level message event (not an exception) with the tags `user-report:true` and `source:Feedback`, the user's email as the event's user if they gave one, and their message as the event's message. The email is optional, so a report without a user is anonymous.
+
 ## Internal column names
 
 The app adds hidden columns to tables and queries (`src/database/index.ts`), so they show up often in DuckDB errors. Recognize them by their masked shape:

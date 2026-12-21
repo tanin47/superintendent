@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
+  import ReportErrorButton from './ReportErrorButton.svelte';
 
-  let { error, onclose }: { error: string; onclose: () => void } = $props();
+  let { source, error, onclose }: { source: string; error: string; onclose: () => void } = $props();
 
   const COPIED_DURATION_MS = 1500;
 
@@ -44,6 +45,7 @@
     <textarea class="textarea h-80 w-full resize-y font-mono text-xs whitespace-pre text-error" readonly value={error}></textarea>
 
     <div class="modal-action mt-0">
+      <ReportErrorButton {source} {error} class="btn btn-sm" />
       <button type="button" class="btn btn-sm" onclick={copy}>
         <i class="ph {copied ? 'ph-check text-success' : 'ph-copy'} text-base"></i>
         {copied ? 'Copied' : 'Copy'}

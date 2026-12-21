@@ -5,7 +5,7 @@ import type { McpStatus } from './common/mcp';
 import type { ChartRows } from './common/chart';
 import type { PivotGroups, PivotQuery } from './common/pivot';
 import type { Agent, AgentChatEvent, AgentChatOptions, AgentModel, AgentStatus, AgentUsage } from './common/agent';
-import type {ClipboardContent, ColumnStats, CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, SqliteConnectionConfig, DatabaseSource, TableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, StatsColumn, ProjectManifest, HistoryChange, HistoryEntry} from "./common/types";
+import type {ClipboardContent, ErrorReport, ColumnStats, CopySelection, CsvExportResult, CsvExportSource, DatabaseQueryResult, DatabaseTableInfo, Filter, InsertValues, DatabaseConnection, SqliteConnectionConfig, DatabaseSource, TableRef, Preferences, QueryResult, QueryResultType, QueryRow, QueryRowId, SavedDatabase, Sort, StatsColumn, ProjectManifest, HistoryChange, HistoryEntry} from "./common/types";
 
 export type MenuCommand = 'save' | 'save-as' | 'import-csv' | 'toggle-claude' | 'toggle-sidebar' | 'new-query';
 
@@ -20,6 +20,7 @@ const versions = {
 const electron = {
   platform: process.platform,
   getPreloadPath: (): string => ipcRenderer.sendSync('get-preload-path'),
+  sendErrorReport: (report: ErrorReport): Promise<void> => ipcRenderer.invoke('send-error-report', report),
   track: (eventName: string, props?: Record<string, string | number | boolean>): void => ipcRenderer.send('track', eventName, props),
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   importCsv: (options: CsvImportOptions): Promise<QueryResult> => ipcRenderer.invoke('import-csv', options),

@@ -213,6 +213,7 @@ export interface Preferences {
   importDelimiter: string | null
   exportDelimiter: string | null
   keymap: EditorKeymap
+  reportEmail: string | null
 }
 
 export const EDITOR_KEYMAPS = ['normal', 'vim', 'emacs'] as const
@@ -258,3 +259,10 @@ export type HistoryChange =
   | {kind: 'remove', scope: HistoryScope}
   | {kind: 'rename', scope: HistoryScope, queryName: string}
   | {kind: 'move-project', from: string | null, to: string}
+
+export interface ErrorReport {
+  source: string;
+  error: string | null;
+  email: string | null;
+  message: string;
+}
