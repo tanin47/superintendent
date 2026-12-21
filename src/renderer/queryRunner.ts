@@ -4,7 +4,7 @@ import { markReported } from '../common/reportedErrors';
 import { cleanIpcError, crossSourceHint, findDatabase, HintedError, runDatabaseQuery } from './databaseStore.svelte';
 import { queries, saveQuery } from './queryStore.svelte';
 import { csvTables } from './tableStore.svelte';
-import { queryErrorHint, type HintTable, type QueryErrorHint } from '../common/queryErrorHints';
+import { ONE_QUERY_AT_A_TIME, queryErrorHint, type HintTable, type QueryErrorHint } from '../common/queryErrorHints';
 import { bottomTabs, type Tab } from './tabStore.svelte';
 import { sourceOf, track } from './tracking';
 import { recordRun, renameHistory } from './historyStore.svelte';
@@ -53,8 +53,8 @@ export async function runTabQuery(tab: Tab, sql: string, activateResult = true, 
       tab.error = 'Query canceled.';
     } else {
       const hinted = error instanceof HintedError ? error : null;
-      const workspaceHint = database === null ? crossSourceHint(sql, null) : null;
       const message = cleanIpcError(error).message;
+      const workspaceHint = database === null && message !== ONE_QUERY_AT_A_TIME ? crossSourceHint(sql, null) : null;
       const extraHint = hinted ? null : (workspaceHint ? { kind: 'cross-source' as const, text: workspaceHint } : errorHint(sql, database, message));
       tab.error = extraHint ? `${message}\n\n${extraHint.text}` : message;
       tab.errorHint = hinted?.hint ?? extraHint?.text ?? null;

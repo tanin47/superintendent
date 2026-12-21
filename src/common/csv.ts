@@ -82,10 +82,16 @@ const BINARY_SIGNATURES = [
   [0x1f, 0x8b],
 ];
 
+const TEXT_CONTROL_CHARACTERS = new Set([0x09, 0x0a, 0x0c, 0x0d, 0x1a]);
+
+function controlCharacterCount(sample: Uint8Array): number {
+  return sample.reduce((count, byte) => (byte < 0x20 && !TEXT_CONTROL_CHARACTERS.has(byte) ? count + 1 : count), 0);
+}
+
 export function detectEncoding(sample: Uint8Array): CsvEncoding | null {
   if (sample[0] === 0xff && sample[1] === 0xfe) return 'utf-16';
   if (BINARY_SIGNATURES.some((signature) => signature.every((byte, index) => sample[index] === byte))) return null;
-  if (sample.includes(0)) return null;
+  if (sample.includes(0) || controlCharacterCount(sample) > Math.max(8, sample.length / 100)) return null;
   try {
     new TextDecoder('utf-8', { fatal: true }).decode(sample, { stream: true });
     return 'utf-8';

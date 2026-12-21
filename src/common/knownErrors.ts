@@ -2,8 +2,13 @@ const KNOWN_ERRORS: RegExp[] = [
   /^Canceled$/,
   /^timeout expired$/,
   /^The server requires a password\.$/,
-  /^connect ECONNREFUSED /,
+  /^connect (?:ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|ETIMEDOUT) /,
+  /^getaddrinfo (?:ENOTFOUND|EAI_AGAIN) /,
+  /^Access denied for user /,
+  /^role ".+" does not exist/,
+  /^file is not a database$/,
   /^The command is disabled and cannot be executed$/,
+  /^Only one query can run at a time\./,
 ]
 
 export function isKnownError(error: unknown): boolean {

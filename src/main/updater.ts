@@ -137,6 +137,12 @@ export function checkForUpdatesFromMenu(): void {
   }
 }
 
+const OFFLINE_ERROR_CODES = new Set(['-1001', '-1003', '-1004', '-1005', '-1009', '-1018', '-1020']);
+
+function isOfflineError(error: Error & {code?: unknown; domain?: unknown}): boolean {
+  return error.domain === 'NSURLErrorDomain' && OFFLINE_ERROR_CODES.has(String(error.code));
+}
+
 function updateErrorTags(error: Error & {code?: unknown; domain?: unknown}): Record<string, string> {
   const tags: Record<string, string> = {};
   if (error.code !== undefined) tags.code = String(error.code);
@@ -175,7 +181,8 @@ export function initializeUpdater(options: {beforeRestart: () => void}): void {
     void promptRestart();
   });
   autoUpdater.on('error', (error) => {
-    reportError('Failed to update', error, updateErrorTags(error));
+    if (isOfflineError(error)) console.error('Failed to update', error);
+    else reportError('Failed to update', error, updateErrorTags(error));
     const reported = manualCheck;
     if (state !== 'downloaded') state = 'idle';
     manualCheck = false;
