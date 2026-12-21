@@ -7,8 +7,8 @@ export const sentryPlugins = (): WebpackPluginInstance[] => {
     sentryWebpackPlugin({
       url: 'https://g.superintendent.app',
       authToken: process.env.SENTRY_AUTH_TOKEN,
-      org: process.env.SENTRY_ORG,
-      project: process.env.SENTRY_PROJECT,
+      org: 'tanin',
+      project: 'superintendent',
       telemetry: false,
       release: { inject: false, create: false, finalize: false },
     }),
