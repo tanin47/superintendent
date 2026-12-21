@@ -33,6 +33,8 @@ Errors from a query tab have extra tags:
 
 When a user clicks Report on an error and sends it, the event isn't masked. It has the tag `user-report:true`, the exception type `UserReport`, the user's email as the event's user, and their optional message in the `report` context. Reports are grouped by the error's first line. Read the message as is; there's nothing to decode.
 
+Feedback from the sidebar's "Send feedback" button is also sent unmasked, as an info-level message event (not an exception) with the tags `user-report:true` and `source:Feedback`, the user's email as the event's user, and their message as the event's message.
+
 ## Internal column names
 
 The app adds hidden columns to tables and queries (`src/database/index.ts`), so they show up often in DuckDB errors. Recognize them by their masked shape:

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { openErrorReport } from './errorReportStore.svelte';
+  import { openErrorReport } from './reportStore.svelte';
 
   let { source, error, class: className = 'btn btn-ghost btn-xs' }: { source: string; error: string; class?: string } = $props();
 </script>

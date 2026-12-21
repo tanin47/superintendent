@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { preferences, rememberReportEmail } from './preferencesStore.svelte';
 
-  let { source, error, onclose }: { source: string; error: string; onclose: () => void } = $props();
+  let { source, error, onclose }: { source: string; error: string | null; onclose: () => void } = $props();
 
   let dialog: HTMLDialogElement;
   let emailInput = $state<HTMLInputElement>();
@@ -50,7 +50,7 @@
     event.preventDefault();
     close();
   }}
-  data-testid="report-error-dialog"
+  data-testid="report-dialog"
 >
   <form
     class="modal-box flex max-w-xl flex-col gap-4"
@@ -60,31 +60,40 @@
     }}
   >
     <h3 class="flex items-center gap-2 text-lg font-semibold">
-      <i class="ph ph-paper-plane-tilt text-xl"></i>
-      Report this error
+      <i class="ph {error === null ? 'ph-chat-circle-text' : 'ph-paper-plane-tilt'} text-xl"></i>
+      {error === null ? 'Send feedback' : 'Report this error'}
     </h3>
 
     {#if sent}
-      <p class="text-sm" data-testid="report-error-sent">Thanks! The report was sent. We'll reply to {email.trim()} if we need more details.</p>
+      <p class="text-sm" data-testid="report-sent">Thanks! {error === null ? 'Your feedback was sent.' : 'The report was sent.'} We'll reply to {email.trim()} if we need more details.</p>
       <div class="modal-action mt-0">
         <button type="button" class="btn btn-sm btn-info" onclick={close}>Close</button>
       </div>
     {:else}
-      <textarea class="textarea textarea-xs h-32 w-full resize-y font-mono whitespace-pre text-error" readonly value={error}></textarea>
-      <p class="-mt-2 text-xs opacity-60">The report includes the full error above, unmasked, along with your email and message.</p>
+      {#if error !== null}
+        <textarea class="textarea textarea-xs h-32 w-full resize-y font-mono whitespace-pre text-error" readonly value={error}></textarea>
+        <p class="-mt-2 text-xs opacity-60">The report includes the full error above, unmasked, along with your email and message.</p>
+      {/if}
 
       <label class="flex flex-col gap-1.5">
         <span class="text-xs opacity-70">Email</span>
-        <input bind:this={emailInput} type="email" required class="input input-sm w-full" placeholder="you@example.com" bind:value={email} data-testid="report-error-email" />
+        <input bind:this={emailInput} type="email" required class="input input-sm w-full" placeholder="you@example.com" bind:value={email} data-testid="report-email" />
       </label>
 
       <label class="flex flex-col gap-1.5">
-        <span class="text-xs opacity-70">Message (optional)</span>
-        <textarea bind:this={messageInput} class="textarea textarea-sm h-24 w-full resize-y" placeholder="What were you trying to do?" bind:value={message} data-testid="report-error-message"></textarea>
+        <span class="text-xs opacity-70">{error === null ? 'Message' : 'Message (optional)'}</span>
+        <textarea
+          bind:this={messageInput}
+          class="textarea textarea-sm {error === null ? 'h-40' : 'h-24'} w-full resize-y"
+          placeholder={error === null ? 'What would you like to tell us?' : 'What were you trying to do?'}
+          required={error === null}
+          bind:value={message}
+          data-testid="report-message"
+        ></textarea>
       </label>
 
       {#if sendError}
-        <p class="text-xs text-error select-text" data-testid="report-error-failed">{sendError}</p>
+        <p class="text-xs text-error select-text" data-testid="report-failed">{sendError}</p>
       {/if}
 
       <div class="modal-action mt-0">
