@@ -1,4 +1,5 @@
-import { $, $$, expect } from '@wdio/globals'
+import { $, $$, browser, expect } from '@wdio/globals'
+import { Key } from 'webdriverio'
 import { restartApp } from '../pageobjects/workspace.ts'
 
 describe('Sidebar', () => {
@@ -44,6 +45,20 @@ describe('Sidebar', () => {
         await dialog.$('[data-testid="report-message"]').setValue('I love it')
         await dialog.$('button=Send').click()
         await expect(dialog.$('[data-testid="report-sent"]')).toHaveText(expect.stringContaining('Your feedback was sent.'))
+        await dialog.$('button=Close').click()
+        await expect(dialog).not.toBeExisting()
+    })
+
+    it('sends feedback without an email', async () => {
+        await $('[data-testid="send-feedback"]').click()
+        const dialog = $('[data-testid="report-dialog"]')
+        await dialog.$('[data-testid="report-email"]').click()
+        await browser.keys([process.platform === 'darwin' ? Key.Command : Key.Ctrl, 'a'])
+        await browser.keys(Key.Backspace)
+        await expect(dialog.$('[data-testid="report-email"]')).toHaveValue('')
+        await dialog.$('[data-testid="report-message"]').setValue('Anonymous idea')
+        await dialog.$('button=Send').click()
+        await expect(dialog.$('[data-testid="report-sent"]')).toHaveText('Thanks! Your feedback was sent.')
         await dialog.$('button=Close').click()
         await expect(dialog).not.toBeExisting()
     })

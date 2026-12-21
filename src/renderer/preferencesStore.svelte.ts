@@ -50,7 +50,7 @@ export function rememberDelimiter(kind: DelimiterKind, delimiter: string): void 
   persistPreferences();
 }
 
-export function rememberReportEmail(email: string): void {
+export function rememberReportEmail(email: string | null): void {
   if (preferences.reportEmail === email) return;
   preferences.reportEmail = email;
   persistPreferences();

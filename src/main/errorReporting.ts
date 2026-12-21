@@ -102,12 +102,13 @@ export function reportError(source: string, error: unknown, tags: Record<string,
 
 export async function sendErrorReport({source, error, email, message}: ErrorReport): Promise<void> {
   const tags = {source, [USER_REPORT_TAG]: 'true'};
+  const user = email === null ? undefined : {email};
   if (error === null) {
-    Sentry.captureMessage(message, {level: 'info', tags, user: {email}, fingerprint: [USER_REPORT_TAG, 'feedback', message]});
+    Sentry.captureMessage(message, {level: 'info', tags, user, fingerprint: [USER_REPORT_TAG, 'feedback', message]});
   } else {
     const reported = new Error(error);
     reported.name = 'UserReport';
-    Sentry.captureException(reported, {tags, user: {email}, contexts: {report: {message}}, fingerprint: [USER_REPORT_TAG, error.split('\n')[0]]});
+    Sentry.captureException(reported, {tags, user, contexts: {report: {message}}, fingerprint: [USER_REPORT_TAG, error.split('\n')[0]]});
   }
   if (!await Sentry.flush(FLUSH_TIMEOUT_MS)) throw new Error("Couldn't send the report. Check your internet connection and try again.");
 }

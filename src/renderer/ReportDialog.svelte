@@ -5,7 +5,6 @@
   let { source, error, onclose }: { source: string; error: string | null; onclose: () => void } = $props();
 
   let dialog: HTMLDialogElement;
-  let emailInput = $state<HTMLInputElement>();
   let messageInput = $state<HTMLTextAreaElement>();
   let email = $state(preferences.reportEmail ?? '');
   let message = $state('');
@@ -15,7 +14,7 @@
 
   onMount(() => {
     dialog.showModal();
-    (email === '' ? emailInput : messageInput)?.focus();
+    messageInput?.focus();
   });
 
   function close(): void {
@@ -31,9 +30,10 @@
   async function send(): Promise<void> {
     sending = true;
     sendError = null;
-    rememberReportEmail(email.trim());
+    const replyTo = email.trim() || null;
+    rememberReportEmail(replyTo);
     try {
-      await window.electron.sendErrorReport({ source, error, email: email.trim(), message: message.trim() });
+      await window.electron.sendErrorReport({ source, error, email: replyTo, message: message.trim() });
       sent = true;
     } catch (e) {
       sendError = errorText(e);
@@ -65,19 +65,19 @@
     </h3>
 
     {#if sent}
-      <p class="text-sm" data-testid="report-sent">Thanks! {error === null ? 'Your feedback was sent.' : 'The report was sent.'} We'll reply to {email.trim()} if we need more details.</p>
+      <p class="text-sm" data-testid="report-sent">Thanks! {error === null ? 'Your feedback was sent.' : 'The report was sent.'} {#if email.trim() !== ''}We'll reply to {email.trim()} if we need more details.{/if}</p>
       <div class="modal-action mt-0">
         <button type="button" class="btn btn-sm btn-info" onclick={close}>Close</button>
       </div>
     {:else}
       {#if error !== null}
         <textarea class="textarea textarea-xs h-32 w-full resize-y font-mono whitespace-pre text-error" readonly value={error}></textarea>
-        <p class="-mt-2 text-xs opacity-60">The report includes the full error above, unmasked, along with your email and message.</p>
+        <p class="-mt-2 text-xs opacity-60">The report includes the full error above, unmasked, along with your message and email if you add them.</p>
       {/if}
 
       <label class="flex flex-col gap-1.5">
-        <span class="text-xs opacity-70">Email</span>
-        <input bind:this={emailInput} type="email" required class="input input-sm w-full" placeholder="you@example.com" bind:value={email} data-testid="report-email" />
+        <span class="text-xs opacity-70">Email (optional, so we can reply)</span>
+        <input type="email" class="input input-sm w-full" placeholder="you@example.com" bind:value={email} data-testid="report-email" />
       </label>
 
       <label class="flex flex-col gap-1.5">

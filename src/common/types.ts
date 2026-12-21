@@ -263,6 +263,6 @@ export type HistoryChange =
 export interface ErrorReport {
   source: string;
   error: string | null;
-  email: string;
+  email: string | null;
   message: string;
 }
