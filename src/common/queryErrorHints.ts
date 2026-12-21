@@ -109,9 +109,18 @@ function spacedAliasHint(engine: HintEngine, sql: string, message: string): stri
   if (engine !== 'duckdb' && engine !== 'postgresql') return null
   const token = /syntax error at or near "(\w+)"/.exec(message)?.[1]
   if (token === undefined) return null
-  const alias = new RegExp(`\\bas\\s+(\\w+)\\s+(${escapeRegExp(token)})\\b`, 'i').exec(sql)
+  const alias = new RegExp(`\\bas\\s+(\\w+)\\s+(${escapeRegExp(token)})\\b(?!\\s*\\()`, 'i').exec(sql)
   if (alias === null) return null
   return `To name a column with spaces, put the name in double quotes: AS ${quoteColumn(engine, `${alias[1]} ${alias[2]}`)}.`
+}
+
+function missingCommaHint(engine: HintEngine, sql: string, message: string): string | null {
+  if (engine !== 'duckdb' && engine !== 'postgresql') return null
+  const token = /syntax error at or near "(\w+)"/.exec(message)?.[1]
+  if (token === undefined) return null
+  const call = new RegExp(`\\bas\\s+\\w+\\s+(${escapeRegExp(token)})\\s*\\(`, 'i').exec(sql)
+  if (call === null) return null
+  return `Is a comma missing before ${call[1]}? Separate the columns in the SELECT list with commas.`
 }
 
 const CLAUSE_ORDER = ['WITH', 'SELECT', 'FROM', 'WHERE', 'GROUP BY', 'HAVING', 'QUALIFY', 'ORDER BY', 'LIMIT']
@@ -234,7 +243,7 @@ function textAsNumberHint(engine: HintEngine, sql: string, message: string, colu
   return null
 }
 
-export type HintKind = 'one-query' | 'missing-column' | 'text-as-number' | 'python' | 'clause-order' | 'alias-outside-select' | 'spaced-alias' | 'cross-source'
+export type HintKind = 'one-query' | 'missing-column' | 'text-as-number' | 'python' | 'clause-order' | 'alias-outside-select' | 'spaced-alias' | 'missing-comma' | 'cross-source'
 export type QueryErrorHint = {kind: HintKind, text: string}
 
 function hinted(kind: HintKind, text: string | null): QueryErrorHint | null {
@@ -249,4 +258,5 @@ export function queryErrorHint(engine: HintEngine, sql: string, message: string,
     ?? hinted('python', pythonHint(engine, sql, message))
     ?? clauseHint(engine, sql, message)
     ?? hinted('spaced-alias', spacedAliasHint(engine, sql, message))
+    ?? hinted('missing-comma', missingCommaHint(engine, sql, message))
 }

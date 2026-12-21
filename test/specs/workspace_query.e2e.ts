@@ -219,6 +219,12 @@ describe('Workspace query', () => {
         await expect(queryTab().$('pre.text-error')).toHaveText(`To name a column with spaces, put the name in double quotes: AS "First Name".`)
     })
 
+    it('suggests a missing comma before a function after an alias', async () => {
+        await newQuery()
+        await runQuery('SELECT firstname AS name RANK() OVER (ORDER BY firstname DESC) FROM normal')
+        await expect(queryTab().$('pre.text-error')).toHaveText('Is a comma missing before RANK? Separate the columns in the SELECT list with commas.')
+    })
+
     it('explains clauses in the wrong order without showing the hidden CREATE TABLE', async () => {
         await newQuery()
         await runQuery("SELECT * FROM normal ORDER BY firstname WHERE firstname = 'Joy'")
