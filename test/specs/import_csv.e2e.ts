@@ -246,4 +246,14 @@ describe('Import CSV', () => {
             "This file isn't a CSV. It looks like a spreadsheet, a compressed file or another binary file. Save or export it as CSV, then import that file."
         ))
     })
+
+    it('explains that a binary file without NUL bytes is not a CSV', async () => {
+        await $('input[type="file"][accept=".csv,text/csv,.parquet"]').addValue(path.join(CSV_DIR, 'binary_no_nul.csv'))
+        const dialog = $('dialog[open]')
+        await expect(dialog.$('h3')).toHaveText('Import files')
+        await dialog.$('button=Import').click()
+        await expect(dialog.$('textarea.text-error')).toHaveValue(expect.stringContaining(
+            "This file isn't a CSV. It looks like a spreadsheet, a compressed file or another binary file. Save or export it as CSV, then import that file."
+        ))
+    })
 })

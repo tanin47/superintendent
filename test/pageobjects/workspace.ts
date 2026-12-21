@@ -241,8 +241,14 @@ export async function clickOpenProject(): Promise<void> {
 // app first, then change the files and start it again. With a fixed profile, chromedriver on macOS closes the app
 // gracefully instead of killing it, and a window with unsaved changes blocks that, so kill it by its profile.
 export async function restartApp(change: () => void = () => {}): Promise<void> {
-    if (process.platform !== 'win32') {
-        const pattern = `--user-data-dir=${userDataDir()}`
+    const pattern = `--user-data-dir=${userDataDir()}`
+    if (process.platform === 'win32') {
+        // The app holds a single-instance lock on Windows, so a new instance started before the old one exits quits right away.
+        const script = `$apps = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('${pattern.replaceAll("'", "''")}') }
+$apps | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+$apps | ForEach-Object { Wait-Process -Id $_.ProcessId -Timeout 10 -ErrorAction SilentlyContinue }`
+        spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script])
+    } else {
         spawnSync('pkill', ['-KILL', '-f', '--', pattern])
         await browser.waitUntil(() => spawnSync('pgrep', ['-f', '--', pattern]).status !== 0, { timeout: 10000, timeoutMsg: 'The app never exited' })
     }

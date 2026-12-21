@@ -10,6 +10,7 @@ import { markDirty } from './projectStore.svelte';
 import { deleteDatabaseCharts, renameDatabaseCharts } from './chartStore.svelte';
 import type { ChartRows } from '../common/chart';
 import type { PivotGroups, PivotQuery } from '../common/pivot';
+import { ONE_QUERY_AT_A_TIME } from '../common/queryErrorHints';
 
 export type { DatabaseEngine };
 
@@ -617,9 +618,10 @@ export async function runDatabaseQuery(database: string, sql: string, queryName:
     try {
       result = await runRemote(db, name, { kind: 'query', sql }, [], [], signal, readOnly, reportErrors);
     } catch (error) {
-      const hint = signal?.aborted ? null : crossSourceHint(sql, database);
+      const message = error instanceof Error ? error.message : String(error);
+      const hint = signal?.aborted || cleanIpcError(error).message === ONE_QUERY_AT_A_TIME ? null : crossSourceHint(sql, database);
       if (!hint) throw error;
-      const hinted = new HintedError(error instanceof Error ? error.message : String(error), hint);
+      const hinted = new HintedError(message, hint);
       throw isReported(error) ? markReported(hinted) : hinted;
     }
     saveDatabaseQuery(db, name, sql, result.columns.map((column) => ({ name: column.name, tpe: column.tpe })));
