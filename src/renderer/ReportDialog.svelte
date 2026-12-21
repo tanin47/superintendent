@@ -81,11 +81,11 @@
       </label>
 
       <label class="flex flex-col gap-1.5">
-        <span class="text-xs opacity-70">{error === null ? 'Message' : 'Message (optional)'}</span>
+        <span class="text-xs opacity-70">{error === null ? 'What problem did you run into? What could we improve to make your work easier?' : 'Message (optional)'}</span>
         <textarea
           bind:this={messageInput}
           class="textarea textarea-sm {error === null ? 'h-40' : 'h-24'} w-full resize-y"
-          placeholder={error === null ? 'What would you like to tell us?' : 'What were you trying to do?'}
+          placeholder={error === null ? 'e.g. Importing a large CSV is slow, or I wish I could…' : 'What were you trying to do?'}
           required={error === null}
           bind:value={message}
           data-testid="report-message"
