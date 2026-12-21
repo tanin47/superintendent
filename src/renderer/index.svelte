@@ -23,6 +23,8 @@
   import LeftPanel from './LeftPanel.svelte';
   import Tabs from './Tabs.svelte';
   import HistoryDialog from './HistoryDialog.svelte';
+  import ReportErrorDialog from './ReportErrorDialog.svelte';
+  import { closeErrorReport, errorReport } from './errorReportStore.svelte';
   import AppMenuButton from './AppMenuButton.svelte';
   import { shortcutLabel } from './shortcuts';
   import { startProject } from './projectFile.svelte';
@@ -200,4 +202,10 @@
 
 {#if historyOpen}
   <HistoryDialog onclose={() => (historyOpen = false)} />
+{/if}
+
+{#if errorReport.pending}
+  {#key errorReport.pending}
+    <ReportErrorDialog source={errorReport.pending.source} error={errorReport.pending.error} onclose={closeErrorReport} />
+  {/key}
 {/if}

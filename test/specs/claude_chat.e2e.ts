@@ -94,7 +94,7 @@ describe('Claude chat', () => {
     it('shows errors from Claude Code', async () => {
         await openChat()
         await ask('fail')
-        await expect($('[data-testid="claude-error"]')).toHaveText('Something broke.')
+        await expect($('[data-testid="claude-error"] pre')).toHaveText('Something broke.')
     })
 
     it('asks to log in again when the login expired', async () => {

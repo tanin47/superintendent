@@ -171,6 +171,23 @@ describe('Import CSV', () => {
         ))
     })
 
+    it('reports an import error from the import dialog', async () => {
+        await $('input[type="file"][accept=".csv,text/csv,.parquet"]').addValue(path.join(CSV_DIR, 'quoted_semicolon.csv'))
+        const dialog = await $('dialog[open]')
+        await dialog.$('select.select-sm').selectByVisibleText('Comma (,)')
+        await dialog.$('button=Import').click()
+        await dialog.$('[data-testid="report-error"]').click()
+        const report = $('[data-testid="report-error-dialog"]')
+        await expect(report.$('textarea.text-error')).toHaveValue(expect.stringContaining("Couldn't read the first line of the file"))
+        await report.$('[data-testid="report-error-email"]').setValue('someone@example.com')
+        await report.$('button=Send').click()
+        await expect(report.$('[data-testid="report-error-sent"]')).toBeDisplayed()
+        await report.$('button=Close').click()
+        await expect(report).not.toBeExisting()
+        await expect(dialog).toBeDisplayed()
+        await expect(dialog.$('textarea.text-error')).toBeDisplayed()
+    })
+
     it('import: semicolon.csv', async () => {
         await expectImported('semicolon.csv', { delimiter: 'Semicolon (;)' }, { columns: QUOTE_HEADER, rows: quoteRows(';') })
     })

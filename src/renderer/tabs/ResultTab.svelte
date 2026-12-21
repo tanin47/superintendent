@@ -1,4 +1,5 @@
 <script lang="ts">
+import ReportErrorButton from '../ReportErrorButton.svelte';
 import VirtualTable, {type Item} from "svelte-virtual-table-by-tanin";
 import {reportError} from "../errorReporting";
 import {onDestroy, tick} from "svelte";
@@ -737,6 +738,7 @@ function handleResize(event: MouseEvent) {
     {/if}
     {#if errorMessage}
       <span class="min-w-0 truncate text-error" title={errorMessage}>{errorMessage}</span>
+      <ReportErrorButton source="Result tab" error={errorMessage} class="btn btn-ghost btn-xs h-5 min-h-5 px-1.5 text-[0.6875rem] font-normal" />
     {/if}
     <div class="ml-auto -mr-2 flex min-w-0 items-center gap-1">
       {#if view === 'table' && !pivoted}

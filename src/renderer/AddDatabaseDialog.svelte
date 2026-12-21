@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorBox from './ErrorBox.svelte';
   import { onMount, tick } from 'svelte';
   import { reportError } from './errorReporting';
   import {
@@ -489,12 +490,7 @@
       {/if}
 
       {#if errorMessage}
-        <textarea
-          class="textarea textarea-xs h-24 w-full resize-none overflow-auto whitespace-pre font-mono text-error"
-          wrap="off"
-          readonly
-          value={errorMessage}
-        ></textarea>
+        <ErrorBox source="Add a database" error={errorMessage} />
       {/if}
 
       <div class="modal-action mt-0 items-center">

@@ -3,6 +3,7 @@ import type {ErrorEvent} from '@sentry/electron/main';
 import {app, ipcMain, type IpcMainInvokeEvent} from 'electron';
 import {isKnownError} from '../common/knownErrors';
 import {isReported, markReported} from '../common/reportedErrors';
+import type {ErrorReport} from '../common/types';
 
 declare const SENTRY_ENVIRONMENT: string;
 
@@ -20,6 +21,8 @@ const REMOVED_INTEGRATIONS = new Set([
 const KEPT_BREADCRUMB_CATEGORIES = new Set(['electron', 'child-process']);
 const DROPPED_BREADCRUMB_MESSAGES = new Set(['screen.display-metrics-changed']);
 const DATABASE_ERROR = /^[A-Z][a-z]+(?: [A-Z][a-z]+)? Error: /;
+const USER_REPORT_TAG = 'user-report';
+const FLUSH_TIMEOUT_MS = 10000;
 
 export function maskText(text: string): string {
   return text.replace(/[A-Za-z0-9]|[^\x00-\x7F]/gu, (char) => {
@@ -40,23 +43,29 @@ function errorTemplate(message: string): string | null {
   return maskText(message.split('\n')[0].replace(/"(?:[^"]|"")*"/g, '""').replace(/'(?:[^']|'')*'/g, "''"));
 }
 
-function scrub(event: ErrorEvent): ErrorEvent {
+function mask(event: ErrorEvent): void {
   const template = errorTemplate(event.exception?.values?.at(-1)?.value ?? '');
   if (template !== null) event.fingerprint = [template];
   if (event.message) event.message = maskText(event.message);
   for (const exception of event.exception?.values ?? []) {
     if (exception.value) exception.value = maskText(exception.value);
     for (const frame of exception.stacktrace?.frames ?? []) {
-      delete frame.vars;
       if (frame.filename) frame.filename = maskPath(frame.filename);
       if (frame.abs_path) frame.abs_path = maskPath(frame.abs_path);
     }
+  }
+  delete event.user;
+}
+
+function scrub(event: ErrorEvent): ErrorEvent {
+  if (event.tags?.[USER_REPORT_TAG] !== 'true') mask(event);
+  for (const exception of event.exception?.values ?? []) {
+    for (const frame of exception.stacktrace?.frames ?? []) delete frame.vars;
   }
   event.breadcrumbs = event.breadcrumbs?.filter((breadcrumb) =>
     KEPT_BREADCRUMB_CATEGORIES.has(breadcrumb.category ?? '') && !DROPPED_BREADCRUMB_MESSAGES.has(breadcrumb.message ?? ''));
   delete event.extra;
   delete event.request;
-  delete event.user;
   delete event.server_name;
   return event;
 }
@@ -89,6 +98,18 @@ export function reportError(source: string, error: unknown, tags: Record<string,
   if (isKnownError(error) || isReported(error)) return;
   Sentry.captureException(error, {tags: {...tags, source}});
   markReported(error);
+}
+
+export async function sendErrorReport({source, error, email, message}: ErrorReport): Promise<void> {
+  const reported = new Error(error);
+  reported.name = 'UserReport';
+  Sentry.captureException(reported, {
+    tags: {source, [USER_REPORT_TAG]: 'true'},
+    user: {email},
+    contexts: {report: {message}},
+    fingerprint: [USER_REPORT_TAG, error.split('\n')[0]],
+  });
+  if (!await Sentry.flush(FLUSH_TIMEOUT_MS)) throw new Error("Couldn't send the report. Check your internet connection and try again.");
 }
 
 export function handle(channel: string, listener: (event: IpcMainInvokeEvent, ...args: any[]) => unknown): void {

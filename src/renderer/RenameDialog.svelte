@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ErrorBox from './ErrorBox.svelte';
   import { onMount, untrack } from 'svelte';
   import { reportError } from './errorReporting';
   import LoadingLabel from './LoadingLabel.svelte';
@@ -76,12 +77,7 @@
     <input bind:this={input} class="input input-sm w-full" bind:value={newName} disabled={renaming} />
 
     {#if errorMessage}
-      <textarea
-        class="textarea textarea-xs h-24 w-full resize-none overflow-auto whitespace-pre font-mono text-error"
-        wrap="off"
-        readonly
-        value={errorMessage}
-      ></textarea>
+      <ErrorBox source="Rename" error={errorMessage} />
     {/if}
 
     <div class="modal-action mt-0">

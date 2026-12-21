@@ -66,7 +66,7 @@ describe('Codex chat', () => {
     it('shows errors from Codex', async () => {
         await openCodex()
         await ask('fail')
-        await expect($('[data-testid="claude-error"]')).toHaveText('Something broke.')
+        await expect($('[data-testid="claude-error"] pre')).toHaveText('Something broke.')
         await expect($$('[data-testid="claude-error"]')).toBeElementsArrayOfSize(1)
     })
 

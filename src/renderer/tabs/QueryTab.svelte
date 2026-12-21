@@ -24,6 +24,7 @@
   import HistoryList from '../HistoryList.svelte';
   import ConfirmDialog from '../ConfirmDialog.svelte';
   import QueryErrorDialog from '../QueryErrorDialog.svelte';
+  import ReportErrorButton from '../ReportErrorButton.svelte';
   import { removeHistory, tabHistory, tabHistoryScope } from '../historyStore.svelte';
   import type { HistoryEntry } from '../../common/types';
 
@@ -418,6 +419,7 @@
           <i class="ph ph-arrows-out-simple text-sm"></i>View full error
         </button>
       {/if}
+      <ReportErrorButton source="Query tab" error={tab.error} class="btn btn-xs btn-ghost" />
     </div>
   {/if}
   <div bind:this={container} class="isolate min-h-0 flex-1"></div>
@@ -434,7 +436,7 @@
 {/if}
 
 {#if viewingError && tab.error}
-  <QueryErrorDialog error={tab.error} onclose={() => (viewingError = false)} />
+  <QueryErrorDialog source="Query tab" error={tab.error} onclose={() => (viewingError = false)} />
 {/if}
 
 {#if naming}

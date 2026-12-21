@@ -235,6 +235,27 @@ describe('Workspace query', () => {
         await expect(dialog).not.toBeExisting()
     })
 
+    it('reports an error with an email and a message and remembers the email', async () => {
+        await newQuery()
+        await runQuery('SELECT * FROM normal WHERE')
+        await queryTab().$('[data-testid="report-error"]').click()
+        const dialog = $('[data-testid="report-error-dialog"]')
+        await expect(dialog).toBeDisplayed()
+        expect(String(await dialog.$('textarea.text-error').getValue())).toContain('Parser Error')
+        await dialog.$('[data-testid="report-error-email"]').setValue('someone@example.com')
+        await dialog.$('[data-testid="report-error-message"]').setValue('It broke')
+        await dialog.$('button=Send').click()
+        await expect(dialog.$('[data-testid="report-error-sent"]')).toHaveText(expect.stringContaining('someone@example.com'))
+        await dialog.$('button=Close').click()
+        await expect(dialog).not.toBeExisting()
+
+        await queryTab().$('[data-testid="report-error"]').click()
+        await expect(dialog.$('[data-testid="report-error-email"]')).toHaveValue('someone@example.com')
+        await expect(dialog.$('[data-testid="report-error-message"]')).toHaveValue('')
+        await dialog.$('button=Cancel').click()
+        await expect(dialog).not.toBeExisting()
+    })
+
     it('explains that a column name only works in the SELECT list', async () => {
         await newQuery()
         await runQuery('SELECT firstname FROM normal GROUP BY firstname, length(email) AS email_length')

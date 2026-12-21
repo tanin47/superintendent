@@ -4,7 +4,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import {EDITOR_KEYMAPS, type EditorKeymap, type Preferences} from '../common/types';
 
-const EMPTY: Preferences = {importDelimiter: null, exportDelimiter: null, keymap: 'normal'};
+const EMPTY: Preferences = {importDelimiter: null, exportDelimiter: null, keymap: 'normal', reportEmail: null};
 
 function filePath(): string {
   // End-to-end tests run in parallel, so each worker passes its own file.
@@ -33,7 +33,7 @@ export function savePreferences(preferences: Preferences): Promise<void> {
 export async function loadPreferences(): Promise<Preferences> {
   try {
     const content = JSON.parse(await fs.readFile(filePath(), 'utf8'));
-    return {importDelimiter: content.importDelimiter ?? null, exportDelimiter: content.exportDelimiter ?? null, keymap: toKeymap(content)};
+    return {importDelimiter: content.importDelimiter ?? null, exportDelimiter: content.exportDelimiter ?? null, keymap: toKeymap(content), reportEmail: typeof content.reportEmail === 'string' ? content.reportEmail : null};
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') reportError('Failed to read the preferences', error);
     return EMPTY;

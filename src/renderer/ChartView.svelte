@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ReportErrorButton from './ReportErrorButton.svelte';
   import { onDestroy, type Snippet } from 'svelte';
   import * as echarts from 'echarts/core';
   import { BarChart, LineChart, PieChart, ScatterChart } from 'echarts/charts';
@@ -236,6 +237,7 @@
     {:else if shownError !== null}
       <div class="absolute inset-0 flex items-center justify-center gap-2 p-6 text-center text-xs text-error" data-testid="chart-error">
         <i class="ph ph-warning-circle text-base"></i>{shownError}
+        <ReportErrorButton source="Chart" error={shownError} class="btn btn-ghost btn-xs h-5 min-h-5 px-1.5 text-[0.6875rem] font-normal" />
       </div>
     {:else if shownLoading && built === null}
       <div class="absolute inset-0 flex items-center justify-center"><span class="loading loading-spinner loading-sm opacity-60"></span></div>
