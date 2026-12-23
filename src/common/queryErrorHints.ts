@@ -109,9 +109,84 @@ function spacedAliasHint(engine: HintEngine, sql: string, message: string): stri
   if (engine !== 'duckdb' && engine !== 'postgresql') return null
   const token = /syntax error at or near "(\w+)"/.exec(message)?.[1]
   if (token === undefined) return null
-  const alias = new RegExp(`\\bas\\s+(\\w+)\\s+(${escapeRegExp(token)})\\b`, 'i').exec(sql)
+  const alias = new RegExp(`\\bas\\s+(\\w+)\\s+(${escapeRegExp(token)})\\b(?!\\s*\\()`, 'i').exec(sql)
   if (alias === null) return null
   return `To name a column with spaces, put the name in double quotes: AS ${quoteColumn(engine, `${alias[1]} ${alias[2]}`)}.`
+}
+
+function missingCommaHint(engine: HintEngine, sql: string, message: string): string | null {
+  if (engine !== 'duckdb' && engine !== 'postgresql') return null
+  const token = /syntax error at or near "(\w+|\()"/.exec(message)?.[1]
+  if (token === undefined) return null
+  if (token === '(') {
+    if (engine !== 'duckdb') return null
+    const text = sql.trim()
+    const offset = errorOffset(text, message)
+    if (offset === null || text[offset] !== '(') return null
+    const call = /(?<![\w"'`.])(\w+)\s+(\w+)\s*$/.exec(text.slice(0, offset))
+    if (call === null || isKeyword(call[1]) || isKeyword(call[2])) return null
+    return `Is a comma missing before ${call[2]}? Separate the columns in the SELECT list with commas.`
+  }
+  const call = new RegExp(`\\bas\\s+\\w+\\s+(${escapeRegExp(token)})\\s*\\(`, 'i').exec(sql)
+  if (call === null) return null
+  return `Is a comma missing before ${call[1]}? Separate the columns in the SELECT list with commas.`
+}
+
+const KEYWORDS = new Set([
+  'ALL', 'AND', 'ANY', 'AS', 'ASC', 'BETWEEN', 'BY', 'CASE', 'CAST', 'CROSS', 'DESC', 'DISTINCT', 'ELSE', 'END', 'EXCEPT', 'EXISTS', 'FILTER', 'FROM', 'FULL',
+  'GROUP', 'HAVING', 'ILIKE', 'IN', 'INNER', 'INTERSECT', 'INTERVAL', 'IS', 'JOIN', 'LEFT', 'LIKE', 'LIMIT', 'NOT', 'NULL', 'OFFSET', 'ON', 'OR', 'ORDER',
+  'OUTER', 'OVER', 'PARTITION', 'QUALIFY', 'RIGHT', 'SELECT', 'THEN', 'UNION', 'USING', 'WHEN', 'WHERE', 'WINDOW', 'WITH',
+])
+
+function isKeyword(word: string): boolean {
+  return KEYWORDS.has(word.toUpperCase())
+}
+
+function errorToken(engine: HintEngine, sql: string, message: string): {text: string, offset: number, token: string} | null {
+  if (engine !== 'duckdb') return null
+  const token = /syntax error at or near "(\w+)"/.exec(message)?.[1]
+  if (token === undefined) return null
+  const text = sql.trim()
+  const offset = errorOffset(text, message)
+  if (offset === null || text.slice(offset, offset + token.length).toLowerCase() !== token.toLowerCase()) return null
+  return {text, offset, token: text.slice(offset, offset + token.length)}
+}
+
+function spacedColumnHint(engine: HintEngine, sql: string, message: string, columns: string[]): QueryErrorHint | null {
+  const error = errorToken(engine, sql, message)
+  if (error === null) return null
+  const before = /(?<![\w"'`.])((?:\w+\s+){1,3})$/.exec(error.text.slice(0, error.offset))?.[1].trim().split(/\s+/) ?? []
+  const after = /^(?:\s+\w+(?![\w"'`.(])){0,3}/.exec(error.text.slice(error.offset + error.token.length))![0].trim().split(/\s+/).filter(Boolean)
+  for (let size = before.length + 1 + after.length; size >= 2; size--) {
+    for (let start = Math.max(0, before.length + 1 - size); start <= before.length && start + size <= before.length + 1 + after.length; start++) {
+      const words = [...before, error.token, ...after].slice(start, start + size)
+      const column = columns.find((candidate) => normalize(candidate) === normalize(words.join('')))
+      if (column !== undefined) return {kind: 'spaced-column', text: `There's no column ${words.join(' ')}. Did you mean ${displayColumn(engine, column)}?`}
+    }
+  }
+  const previous = before.at(-1)
+  if (previous === undefined || isKeyword(previous) || isKeyword(error.token)) return null
+  const compared = /(?:=|<>|!=|<=|>=|<|>|\blike|\bilike)\s*(\w+)\s+$/i.test(error.text.slice(0, error.offset))
+  const stop = after.findIndex(isKeyword)
+  const rest = stop === -1 ? after : after.slice(0, stop)
+  const name = [previous, error.token, ...(compared ? rest : [])].join(' ')
+  return compared
+    ? {kind: 'unquoted-text', text: `To compare with the text ${name}, put it in single quotes: '${name.replaceAll("'", "''")}'.`}
+    : {kind: 'spaced-column', text: `To refer to a column with spaces, put the name in double quotes: ${quoteColumn(engine, name)}.`}
+}
+
+function literalColumnHint(engine: HintEngine, sql: string, message: string, columns: string[]): string | null {
+  if (engine !== 'duckdb') return null
+  if (!/ORDER BY non-integer literal has no effect/.test(message)) return null
+  const text = sql.trim()
+  const offset = errorOffset(text, message)
+  if (offset === null) return null
+  const literal = /^'((?:[^']|'')*)'/.exec(text.slice(offset))?.[1].replaceAll("''", "'")
+  if (literal === undefined) return null
+  const column = columns.find((candidate) => candidate.toLowerCase() === literal.toLowerCase())
+    ?? columns.find((candidate) => normalize(candidate) === normalize(literal))
+    ?? literal
+  return `'${literal.replaceAll("'", "''")}' is text, not a column, because it's in single quotes. To sort by the column, use ${quoteColumn(engine, column)}.`
 }
 
 const CLAUSE_ORDER = ['WITH', 'SELECT', 'FROM', 'WHERE', 'GROUP BY', 'HAVING', 'QUALIFY', 'ORDER BY', 'LIMIT']
@@ -234,7 +309,7 @@ function textAsNumberHint(engine: HintEngine, sql: string, message: string, colu
   return null
 }
 
-export type HintKind = 'one-query' | 'missing-column' | 'text-as-number' | 'python' | 'clause-order' | 'alias-outside-select' | 'spaced-alias' | 'cross-source'
+export type HintKind = 'one-query' | 'missing-column' | 'text-as-number' | 'python' | 'clause-order' | 'alias-outside-select' | 'spaced-alias' | 'missing-comma' | 'spaced-column' | 'unquoted-text' | 'text-as-column' | 'cross-source'
 export type QueryErrorHint = {kind: HintKind, text: string}
 
 function hinted(kind: HintKind, text: string | null): QueryErrorHint | null {
@@ -246,7 +321,10 @@ export function queryErrorHint(engine: HintEngine, sql: string, message: string,
   return hinted('one-query', multipleStatementsHint(engine, sql, message))
     ?? hinted('missing-column', missingColumnHint(engine, sql, message, columns))
     ?? hinted('text-as-number', textAsNumberHint(engine, sql, message, columns))
+    ?? hinted('text-as-column', literalColumnHint(engine, sql, message, columns))
     ?? hinted('python', pythonHint(engine, sql, message))
     ?? clauseHint(engine, sql, message)
     ?? hinted('spaced-alias', spacedAliasHint(engine, sql, message))
+    ?? hinted('missing-comma', missingCommaHint(engine, sql, message))
+    ?? spacedColumnHint(engine, sql, message, columns)
 }

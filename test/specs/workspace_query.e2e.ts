@@ -219,6 +219,40 @@ describe('Workspace query', () => {
         await expect(queryTab().$('pre.text-error')).toHaveText(`To name a column with spaces, put the name in double quotes: AS "First Name".`)
     })
 
+    it('suggests a missing comma before a function after an alias', async () => {
+        await newQuery()
+        await runQuery('SELECT firstname AS name RANK() OVER (ORDER BY firstname DESC) FROM normal')
+        await expect(queryTab().$('pre.text-error')).toHaveText('Is a comma missing before RANK? Separate the columns in the SELECT list with commas.')
+    })
+
+    it('suggests a missing comma before a function after a column', async () => {
+        await newQuery()
+        await runQuery('SELECT firstname, email length(email) FROM normal')
+        await expect(queryTab().$('pre.text-error')).toHaveText('Is a comma missing before length? Separate the columns in the SELECT list with commas.')
+    })
+
+    it('suggests the column when its name is written with spaces', async () => {
+        await newQuery()
+        await runQuery('SELECT firstname AS first_name, length(email) AS email_length FROM normal', 'people')
+        await runQuery('SELECT upper(first name) FROM people')
+        await expect(queryTab().$('pre.text-error')).toHaveText(`There's no column first name. Did you mean first_name?`)
+
+        await runQuery('SELECT sum(email length / 2) FROM people')
+        await expect(queryTab().$('pre.text-error')).toHaveText(`There's no column email length. Did you mean email_length?`)
+    })
+
+    it('suggests single quotes when text with spaces is compared without quotes', async () => {
+        await newQuery()
+        await runQuery('SELECT * FROM normal WHERE firstname = Joy Smith Jr ORDER BY firstname')
+        await expect(queryTab().$('pre.text-error')).toHaveText(`To compare with the text Joy Smith Jr, put it in single quotes: 'Joy Smith Jr'.`)
+    })
+
+    it('hints double quotes when ORDER BY has a column name in single quotes', async () => {
+        await newQuery()
+        await runQuery("SELECT firstname FROM normal ORDER BY 'firstname'")
+        await expect(queryTab().$('pre.text-error')).toHaveText(`'firstname' is text, not a column, because it's in single quotes. To sort by the column, use "firstname".`)
+    })
+
     it('explains clauses in the wrong order without showing the hidden CREATE TABLE', async () => {
         await newQuery()
         await runQuery("SELECT * FROM normal ORDER BY firstname WHERE firstname = 'Joy'")
