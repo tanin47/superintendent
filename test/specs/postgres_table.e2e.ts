@@ -273,3 +273,32 @@ describe('PostgreSQL table', () => {
         await expect($('div[title^="users\\A Downloaded from test_pg.users"]')).toBeExisting()
     })
 })
+
+describe('PostgreSQL tables in the main schema', () => {
+    beforeEach(async () => {
+        await seed()
+        await withPostgres(async (client) => {
+            await client.query('DROP SCHEMA IF EXISTS main CASCADE')
+            await client.query('CREATE SCHEMA main')
+            await client.query('CREATE TABLE main.users (nickname text)')
+            await client.query(`INSERT INTO main.users VALUES ('harry')`)
+        })
+        await addPostgres(DATABASE)
+    })
+
+    afterEach(async () => {
+        await restartFresh()
+    })
+
+    afterAll(async () => {
+        await withPostgres((client) => client.query('DROP SCHEMA IF EXISTS main CASCADE; DROP TABLE IF EXISTS users, logs, events'))
+    })
+
+    it('shows a table that has the same name as one in public with its schema', async () => {
+        await openDatabaseTable(DATABASE, 'main.users')
+        await expectTable({ columns: ['nickname'], rows: [['harry']] })
+
+        await openDatabaseTable(DATABASE, 'users')
+        await expectTable({ columns: COLUMNS, rows: [HAR, JOY, ANN] })
+    })
+})
