@@ -85,7 +85,12 @@ async function callTool(name) {
 }
 
 async function reply(text) {
-    if (text === 'hang') return
+    if (text === 'hang') {
+        emit({ type: 'stream_event', event: { type: 'message_start' } })
+        emit({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } } })
+        emit({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Thinking' } } })
+        return
+    }
     if (text === 'fail') {
         emit({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'Something broke.' })
         return

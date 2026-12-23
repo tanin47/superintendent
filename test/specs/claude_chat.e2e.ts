@@ -69,13 +69,14 @@ describe('Claude chat', () => {
     it('stops a reply and continues the same conversation', async () => {
         await openChat()
         await ask('hang')
+        await expect(assistantMessages()[0]).toHaveText('Thinking')
         await expect($('[data-testid="claude-stop"]')).toBeDisplayed()
         await $('[data-testid="claude-stop"]').click()
         await expect($('[data-testid="claude-running"]')).not.toBeExisting()
         await expect($('[data-testid="claude-error"]')).not.toBeExisting()
 
         await ask('again')
-        await expect(assistantMessages()[0]).toHaveText('Echo (resumed fake-session): again')
+        await expect(assistantMessages()[1]).toHaveText('Echo (resumed fake-session): again')
     })
 
     it('renders markdown and escapes raw HTML', async () => {
