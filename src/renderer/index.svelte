@@ -24,6 +24,7 @@
   import Tabs from './Tabs.svelte';
   import HistoryDialog from './HistoryDialog.svelte';
   import ReportDialog from './ReportDialog.svelte';
+  import StarReminder from './StarReminder.svelte';
   import { closeReport, openFeedback, report } from './reportStore.svelte';
   import AppMenuButton from './AppMenuButton.svelte';
   import { shortcutLabel } from './shortcuts';
@@ -204,6 +205,8 @@
     </aside>
   {/if}
 </div>
+
+<StarReminder />
 
 {#if historyOpen}
   <HistoryDialog onclose={() => (historyOpen = false)} />

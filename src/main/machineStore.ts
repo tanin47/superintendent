@@ -8,9 +8,13 @@ type Connection = {[key: string]: unknown};
 
 type StoredValues = {[key: string]: unknown};
 
-type MachineFile = {version: 1, openProjects: string[], recentProjects: string[], projectBookmarks: {[path: string]: string}, databases: {[id: string]: StoredValues}, updateReminder?: UpdateReminder, agentScriptBookmark?: string};
+type MachineFile = {version: 1, openProjects: string[], recentProjects: string[], projectBookmarks: {[path: string]: string}, databases: {[id: string]: StoredValues}, updateReminder?: UpdateReminder, agentScriptBookmark?: string, usage?: Usage, starReminderDismissed?: boolean};
 
 export type UpdateReminder = {version: string, at: number};
+
+type Usage = {days: number, lastDay: string};
+
+const STAR_REMINDER_DAYS = 3;
 
 // Passwords and SQLite bookmarks belong to this computer, so project files leave them out and this file keeps them.
 function machineFilePath(): string {
@@ -105,6 +109,12 @@ function readUpdateReminder(value: unknown): UpdateReminder | undefined {
   return typeof version === 'string' && typeof at === 'number' ? {version, at} : undefined;
 }
 
+function readUsage(value: unknown): Usage | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const {days, lastDay} = value as {days?: unknown, lastDay?: unknown};
+  return typeof days === 'number' && typeof lastDay === 'string' ? {days, lastDay} : undefined;
+}
+
 async function readMachineFile(): Promise<MachineFile> {
   try {
     const content = JSON.parse(await fs.readFile(machineFilePath(), 'utf8'));
@@ -116,6 +126,8 @@ async function readMachineFile(): Promise<MachineFile> {
       databases: content.databases ?? {},
       updateReminder: readUpdateReminder(content.updateReminder),
       agentScriptBookmark: typeof content.agentScriptBookmark === 'string' ? content.agentScriptBookmark : undefined,
+      usage: readUsage(content.usage),
+      starReminderDismissed: content.starReminderDismissed === true,
     };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') reportError('Failed to read the machine settings', error);
@@ -262,4 +274,25 @@ function accessBookmarks(databases: SavedDatabase[]): void {
   for (const {connection} of databases) {
     if (isSqliteConnection(connection)) accessBookmark(connection);
   }
+}
+
+function localDay(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+export async function noteUsageAndCheckStarReminder(): Promise<boolean> {
+  const today = localDay(new Date());
+  let show = false;
+  await updateMachineFile((file) => {
+    const usage = file.usage?.lastDay === today ? file.usage : {days: (file.usage?.days ?? 0) + 1, lastDay: today};
+    file.usage = usage;
+    show = !file.starReminderDismissed && usage.days >= STAR_REMINDER_DAYS;
+  });
+  return show;
+}
+
+export function dismissStarReminder(): Promise<void> {
+  return updateMachineFile((file) => {
+    file.starReminderDismissed = true;
+  });
 }
