@@ -169,7 +169,8 @@ function defaultSchemas(connection: DatabaseConnection): string[] {
   if (isSnowflakeConnection(connection)) return [(connection.schema || 'PUBLIC').toUpperCase()];
   if (isMysqlConnection(connection)) return connection.database ? [connection.database] : [];
   if (isSqlServerConnection(connection)) return ['dbo'];
-  return ['public', 'main'];
+  if (isSqliteConnection(connection)) return ['main'];
+  return ['public'];
 }
 
 function toDatabaseTables(tables: DatabaseTableInfo[], connection: DatabaseConnection): DatabaseTable[] {
