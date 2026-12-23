@@ -3,7 +3,7 @@ import {existsSync, statSync} from 'node:fs';
 import {open, writeFile} from 'node:fs/promises';
 import * as path from 'node:path';
 import {DatabaseApi} from "./databaseApi";
-import {accessBookmark, accessProjectBookmarks, fillDatabaseSecrets, loadOpenProjects, loadRecentProjects, saveOpenProjects, saveProjectBookmark, saveRecentProjects, storeDatabaseSecrets, stripDatabaseSecrets} from "./machineStore";
+import {accessBookmark, accessProjectBookmarks, dismissStarReminder, fillDatabaseSecrets, noteUsageAndCheckStarReminder, loadOpenProjects, loadRecentProjects, saveOpenProjects, saveProjectBookmark, saveRecentProjects, storeDatabaseSecrets, stripDatabaseSecrets} from "./machineStore";
 import {loadPreferences, savePreferences} from "./preferences";
 import {changeHistory, loadHistory} from "./history";
 import {initializeMcpServer} from "./mcpServer";
@@ -570,6 +570,13 @@ app.whenReady().then(() => {
     await savePreferences(preferences);
     for (const entry of allWindows()) {
       if (entry.webContents !== event.sender && !entry.webContents.isDestroyed()) entry.webContents.send('preferences-changed', preferences);
+    }
+  });
+  handle('check-star-reminder', () => noteUsageAndCheckStarReminder());
+  handle('dismiss-star-reminder', async (event) => {
+    await dismissStarReminder();
+    for (const entry of allWindows()) {
+      if (entry.webContents !== event.sender && !entry.webContents.isDestroyed()) entry.webContents.send('star-reminder-dismissed');
     }
   });
   handle('load-history', () => loadHistory());

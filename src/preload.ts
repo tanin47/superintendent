@@ -46,6 +46,13 @@ const electron = {
     ipcRenderer.on('preferences-changed', listener);
     return () => ipcRenderer.off('preferences-changed', listener);
   },
+  checkStarReminder: (): Promise<boolean> => ipcRenderer.invoke('check-star-reminder'),
+  dismissStarReminder: (): Promise<void> => ipcRenderer.invoke('dismiss-star-reminder'),
+  onStarReminderDismissed: (callback: () => void): (() => void) => {
+    const listener = (): void => callback();
+    ipcRenderer.on('star-reminder-dismissed', listener);
+    return () => ipcRenderer.off('star-reminder-dismissed', listener);
+  },
   loadHistory: (): Promise<HistoryEntry[]> => ipcRenderer.invoke('load-history'),
   changeHistory: (change: HistoryChange): Promise<void> => ipcRenderer.invoke('change-history', change),
   onHistoryChanged: (callback: (change: HistoryChange) => void): (() => void) => {
