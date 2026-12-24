@@ -289,8 +289,13 @@ function missingColumnHint(engine: HintEngine, sql: string, message: string, col
   return `There's no column ${quoteColumn(engine, missing)}. The available columns are: ${listed}${more}.`
 }
 
-function textAsNumberHint(engine: HintEngine, sql: string, message: string, columns: string[]): string | null {
+function selectAliases(sql: string): string[] {
+  return [...sql.matchAll(/\bas\s+(?:"((?:[^"]|"")+)"|(\w+))/gi)].map((match) => match[1]?.replaceAll('""', '"') ?? match[2])
+}
+
+function textAsNumberHint(engine: HintEngine, sql: string, message: string, tableColumns: string[]): string | null {
   if (!TEXT_AS_NUMBER_PATTERNS[engine].some((pattern) => pattern.test(message))) return null
+  const columns = [...new Set([...tableColumns, ...selectAliases(sql)])]
   const literals = [...sql.matchAll(/'((?:[^']|'')*)'/g)].map((match) => match[1].replaceAll("''", "'"))
   const named = [...new Set(literals)].flatMap((literal) => {
     const column = columns.find((candidate) => candidate.toLowerCase() === literal.toLowerCase())
@@ -309,7 +314,42 @@ function textAsNumberHint(engine: HintEngine, sql: string, message: string, colu
   return null
 }
 
-export type HintKind = 'one-query' | 'missing-column' | 'text-as-number' | 'python' | 'clause-order' | 'alias-outside-select' | 'spaced-alias' | 'missing-comma' | 'spaced-column' | 'unquoted-text' | 'text-as-column' | 'cross-source'
+function groupByHint(engine: HintEngine, sql: string, message: string): string | null {
+  if (engine !== 'duckdb') return null
+  const name = /column "((?:[^"]|"")+)" must appear in the GROUP BY clause or must be part of an aggregate function/.exec(message)?.[1].replaceAll('""', '"')
+  if (name === undefined) return null
+  const column = displayColumn(engine, name)
+  const lists = [...sql.matchAll(/\bgroup\s+by\s+([\s\S]+?)\s*(?=\b(?:having|qualify|window|order\s+by|limit|offset)\b|\)|;|$)/gi)].map((match) => match[1].replace(/\s+/g, ' '))
+  if (lists.length === 0) {
+    return `Add GROUP BY ALL to get one row per ${column}. It groups by every column in the SELECT list that isn't an aggregate, and goes after FROM and WHERE.`
+  }
+  if (lists.length > 1) return `Add ${column} to the GROUP BY list, or wrap it in an aggregate like max(${column}).`
+  return `Add ${column} to GROUP BY: GROUP BY ${lists[0]}, ${column}. Or, to keep the current groups, wrap it in an aggregate like max(${column}).`
+}
+
+function missingFromHint(engine: HintEngine, message: string, tables: HintTable[]): string | null {
+  if (engine !== 'duckdb') return null
+  const name = /Referenced column "((?:[^"]|"")+)" was not found because the FROM clause is missing/.exec(message)?.[1].replaceAll('""', '"')
+  if (name === undefined) return null
+  const column = displayColumn(engine, name)
+  const matches = tables.filter((table) => table.columns.some((candidate) => candidate.toLowerCase() === name.toLowerCase())).map((table) => displayColumn(engine, table.name))
+  if (matches.length === 1) return `This query has no FROM. Add FROM ${matches[0]} after the SELECT list to read ${column} from it.`
+  if (matches.length > 1) return `This query has no FROM. Add FROM and the table to read ${column} from after the SELECT list, like FROM ${matches.slice(0, 3).join(' or FROM ')}.`
+  return `This query has no FROM. Add FROM and the table to read ${column} from after the SELECT list.`
+}
+
+function extraCommaHint(engine: HintEngine, sql: string, message: string): string | null {
+  if (engine !== 'duckdb' || !/syntax error at or near ","/.test(message)) return null
+  const text = sql.trim()
+  const offset = errorOffset(text, message)
+  if (offset === null || text[offset] !== ',') return null
+  const before = text.slice(0, offset).trimEnd()
+  if (before.endsWith(',')) return 'There are two commas in a row. Remove one, or add the missing column between them.'
+  const keyword = /\b(select|distinct)$/i.exec(before)?.[1]
+  return keyword === undefined ? null : `Remove the comma after ${keyword.toUpperCase()}. The first column goes right after it.`
+}
+
+export type HintKind = 'one-query' | 'missing-column' | 'text-as-number' | 'python' | 'clause-order' | 'alias-outside-select' | 'spaced-alias' | 'missing-comma' | 'spaced-column' | 'unquoted-text' | 'text-as-column' | 'group-by' | 'missing-from' | 'extra-comma' | 'cross-source'
 export type QueryErrorHint = {kind: HintKind, text: string}
 
 function hinted(kind: HintKind, text: string | null): QueryErrorHint | null {
@@ -322,6 +362,9 @@ export function queryErrorHint(engine: HintEngine, sql: string, message: string,
     ?? hinted('missing-column', missingColumnHint(engine, sql, message, columns))
     ?? hinted('text-as-number', textAsNumberHint(engine, sql, message, columns))
     ?? hinted('text-as-column', literalColumnHint(engine, sql, message, columns))
+    ?? hinted('group-by', groupByHint(engine, sql, message))
+    ?? hinted('missing-from', missingFromHint(engine, message, tables))
+    ?? hinted('extra-comma', extraCommaHint(engine, sql, message))
     ?? hinted('python', pythonHint(engine, sql, message))
     ?? clauseHint(engine, sql, message)
     ?? hinted('spaced-alias', spacedAliasHint(engine, sql, message))
