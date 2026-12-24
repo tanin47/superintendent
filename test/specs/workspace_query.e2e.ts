@@ -253,6 +253,50 @@ describe('Workspace query', () => {
         await expect(queryTab().$('pre.text-error')).toHaveText(`'firstname' is text, not a column, because it's in single quotes. To sort by the column, use "firstname".`)
     })
 
+    it('hints double quotes when a name from the SELECT list is in single quotes', async () => {
+        await newQuery()
+        await runQuery(`SELECT firstname, count(*) AS "row count" FROM normal GROUP BY firstname HAVING 'row count' >= 1`)
+        await expect(queryTab().$('pre.text-error')).toHaveText(`'row count' is text, not a column, because it's in single quotes. Use "row count" to refer to the column.`)
+
+        await runQuery('SELECT firstname, count(*) AS "row count" FROM normal GROUP BY firstname HAVING "row count" >= 1 ORDER BY firstname')
+        await expectTable({ columns: ['firstname', 'row count'], rows: [['Har', '1'], ['Joy', '1']] })
+    })
+
+    it('suggests the GROUP BY for a column that is not grouped', async () => {
+        await newQuery()
+        await runQuery('SELECT firstname, email, count(*) FROM normal GROUP BY firstname')
+        await expect(queryTab().$('pre.text-error')).toHaveText(
+            'Add email to GROUP BY: GROUP BY firstname, email. Or, to keep the current groups, wrap it in an aggregate like max(email).'
+        )
+
+        await runQuery('SELECT firstname, count(*) AS n FROM normal')
+        await expect(queryTab().$('pre.text-error')).toHaveText(
+            `Add GROUP BY ALL to get one row per firstname. It groups by every column in the SELECT list that isn't an aggregate, and goes after FROM and WHERE.`
+        )
+
+        await runQuery('SELECT firstname, count(*) AS n FROM normal GROUP BY ALL ORDER BY firstname')
+        await expectTable({ columns: ['firstname', 'n'], rows: [['Har', '1'], ['Joy', '1']] })
+    })
+
+    it('suggests the table when FROM is missing', async () => {
+        await newQuery()
+        await runQuery('SELECT firstname AS first_name FROM normal', 'people')
+        await runQuery('SELECT first_name, count(*)')
+        await expect(queryTab().$('pre.text-error')).toHaveText('This query has no FROM. Add FROM people after the SELECT list to read first_name from it.')
+
+        await runQuery('SELECT nickname')
+        await expect(queryTab().$('pre.text-error')).toHaveText('This query has no FROM. Add FROM and the table to read nickname from after the SELECT list.')
+    })
+
+    it('points out an extra comma in the SELECT list', async () => {
+        await newQuery()
+        await runQuery('SELECT, firstname FROM normal')
+        await expect(queryTab().$('pre.text-error')).toHaveText('Remove the comma after SELECT. The first column goes right after it.')
+
+        await runQuery('SELECT firstname,, email FROM normal')
+        await expect(queryTab().$('pre.text-error')).toHaveText('There are two commas in a row. Remove one, or add the missing column between them.')
+    })
+
     it('explains clauses in the wrong order without showing the hidden CREATE TABLE', async () => {
         await newQuery()
         await runQuery("SELECT * FROM normal ORDER BY firstname WHERE firstname = 'Joy'")
