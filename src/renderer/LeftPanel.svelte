@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ErrorBox from './ErrorBox.svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { reportError } from './errorReporting';
   import CsvImportDialog from './CsvImportDialog.svelte';
@@ -7,6 +6,7 @@
   import AddDatabaseDialog from './AddDatabaseDialog.svelte';
   import UnsavedChangesDialog from './UnsavedChangesDialog.svelte';
   import { project, projectName } from './projectStore.svelte';
+  import { openErrorReport } from './reportStore.svelte';
   import { isProjectFile, openProject, saveProject } from './projectFile.svelte';
   import type { MenuCommand } from '../preload';
   import { shortcutLabel } from './shortcuts';
@@ -92,7 +92,6 @@
 
   const busyItems = new SvelteSet<string>();
   let latestOpen: string | null = null;
-  let actionError = $state<string | null>(null);
 
   function itemKey(item: Item): string {
     return JSON.stringify([item.kind, item.database, item.name]);
@@ -113,12 +112,11 @@
     const key = itemKey(item);
     if (busyItems.has(key)) return;
     busyItems.add(key);
-    actionError = null;
     try {
       await action();
     } catch (error) {
       reportError('Failed to run an item action', error);
-      actionError = error instanceof Error ? error.message : String(error);
+      openErrorReport('Sidebar', error instanceof Error ? error.message : String(error));
     } finally {
       busyItems.delete(key);
     }
@@ -256,12 +254,11 @@
   async function runSaveProject(saveAs: boolean): Promise<boolean> {
     if (projectBusy !== null) return false;
     projectBusy = 'saving';
-    actionError = null;
     try {
       return await saveProject(saveAs);
     } catch (error) {
       reportError('Failed to save the project', error);
-      actionError = error instanceof Error ? error.message : String(error);
+      openErrorReport('Sidebar', error instanceof Error ? error.message : String(error));
       return false;
     } finally {
       projectBusy = null;
@@ -275,12 +272,11 @@
     csvPathsAfterOpen = [];
     if (path === null || projectBusy !== null) return;
     projectBusy = 'opening';
-    actionError = null;
     try {
       await openProject(path);
     } catch (error) {
       reportError('Failed to open the project', error);
-      actionError = error instanceof Error ? error.message : String(error);
+      openErrorReport('Sidebar', error instanceof Error ? error.message : String(error));
     } finally {
       projectBusy = null;
     }
@@ -633,16 +629,6 @@
       csvPathsAfterOpen = [];
     }}
   />
-{/if}
-
-{#if actionError}
-  <div class="fixed bottom-3 left-3 z-50 flex w-80 items-start gap-2 rounded-box bg-base-300 p-3 text-xs shadow-lg">
-    <i class="ph ph-warning-circle shrink-0 text-base text-error"></i>
-    <ErrorBox source="Sidebar" error={actionError} height="h-20" class="min-w-0 flex-1" />
-    <button class="flex size-5 shrink-0 cursor-pointer items-center justify-center opacity-60 hover:opacity-100" onclick={() => (actionError = null)}>
-      <i class="ph ph-x text-sm"></i>
-    </button>
-  </div>
 {/if}
 
 {#if draggingFiles > 0}

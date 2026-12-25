@@ -330,7 +330,7 @@ describe('Workspace query', () => {
         await queryTab().$('[data-testid="report-error"]').click()
         await expect(dialog.$('[data-testid="report-email"]')).toHaveValue('someone@example.com')
         await expect(dialog.$('[data-testid="report-message"]')).toHaveValue('')
-        await dialog.$('button=Cancel').click()
+        await dialog.$('button=Close').click()
         await expect(dialog).not.toBeExisting()
     })
 
