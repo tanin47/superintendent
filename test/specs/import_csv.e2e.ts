@@ -1,7 +1,7 @@
 import { $, $$, expect } from '@wdio/globals'
 import path from 'node:path'
 import { CSV_DIR } from '../paths.ts'
-import { importCsv, readTable, restartApp, type ImportOptions, type Table } from '../pageobjects/workspace.ts'
+import { expectTable, importCsv, readTable, restartApp, runQuery, type ImportOptions, type Table } from '../pageobjects/workspace.ts'
 
 async function expectImported(file: string, options: ImportOptions, expected: Table): Promise<void> {
     await importCsv(file, options)
@@ -231,6 +231,20 @@ describe('Import CSV', () => {
 
     it('import: latin1.csv', async () => {
         await expectImported('latin1.csv', {}, { columns: ['name', 'city'], rows: [['José', 'München']] })
+    })
+
+    it('import: gb18030.csv', async () => {
+        await expectImported('gb18030.csv', {}, { columns: ['name', 'city'], rows: [['张伟', '北京']] })
+    })
+
+    it('import: gb18030_late.csv with Chinese text after the first 64 KB', async () => {
+        await importCsv('gb18030_late.csv', {})
+        await runQuery("SELECT name, city FROM gb18030_late WHERE name <> 'Har'")
+        await expectTable({ columns: ['name', 'city'], rows: [['张伟', '北京']] })
+    })
+
+    it('import: latin1_like_gb18030.csv as Latin-1', async () => {
+        await expectImported('latin1_like_gb18030.csv', {}, { columns: ['name', 'city'], rows: [['Müller', 'Zürich']] })
     })
 
     it('import: utf16.csv', async () => {
