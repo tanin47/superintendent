@@ -3,9 +3,11 @@ import {MessageEvent, MessagePortMain} from 'electron';
 import {errorDetails} from '../common/errorDetails'
 import {reportError} from './errorReporting'
 import {DuckDBAppender, DuckDBArrayType, DuckDBConnection, DuckDBInstance, DuckDBResultReader, DuckDBTimestampValue, DuckDBTypeId, timestampValue} from "@duckdb/node-api";
-import {CSV_DELIMITERS, delimiterLabel, detectEncoding, isParquetFile, NOT_A_CSV, type CsvEncoding, type CsvImportOptions} from "../common/csv";
+import {CSV_DELIMITERS, delimiterLabel, detectEncoding, gb18030Pairs, isParquetFile, looksLikeChinese, NOT_A_CSV, type CsvEncoding, type CsvImportOptions} from "../common/csv";
 import {redactSecrets} from "../common/redact";
 import * as fs from "node:fs";
+import {once} from "node:events";
+import {finished} from "node:stream/promises";
 import {CsvError, Parser} from "csv-parse";
 import {checkAgentQuery} from "./agentQuery";
 import {ONE_QUERY_AT_A_TIME} from "../common/queryErrorHints";
@@ -159,6 +161,55 @@ async function importCsv(options: CsvImportOptions): Promise<QueryResult> {
   if (isParquetFile(options.path)) return await importParquet(options.path, tableName, options.replaceTableName !== null)
 
   const encoding = await detectFileEncoding(options.path)
+  try {
+    return await importCsvAs(options, tableName, encoding)
+  } catch (error) {
+    // Only the start of the file is checked for its encoding, so text that isn't UTF-8 can still show up further down.
+    if (encoding !== 'utf-8' || !isInvalidUnicodeError(error)) throw error
+    return await importCsvAs(options, tableName, 'gb18030')
+  }
+}
+
+function isInvalidUnicodeError(error: unknown): boolean {
+  return error instanceof Error && error.message.includes('Invalid unicode')
+}
+
+// DuckDB can't read GB18030, so the file is converted to UTF-8 first. A file that isn't GB18030 is read as Latin-1.
+async function importCsvAs(options: CsvImportOptions, tableName: string, encoding: CsvEncoding): Promise<QueryResult> {
+  if (encoding !== 'gb18030') return await importCsvFile(options, tableName, encoding)
+  const utf8Path = temporaryPath(options.path, 'utf8.csv')
+  try {
+    if (!await convertGb18030ToUtf8(options.path, utf8Path)) return await importCsvFile(options, tableName, 'latin-1')
+    return await importCsvFile({...options, path: utf8Path}, tableName, 'utf-8')
+  } finally {
+    await fs.promises.rm(utf8Path, {force: true})
+  }
+}
+
+async function convertGb18030ToUtf8(source: string, target: string): Promise<boolean> {
+  const decoder = new TextDecoder('gb18030', {fatal: true})
+  const output = fs.createWriteStream(target)
+  const pairs = {total: 0, common: 0}
+  try {
+    for await (const chunk of fs.createReadStream(source, {highWaterMark: 1024 * 1024})) {
+      const bytes = chunk as Buffer
+      const chunkPairs = gb18030Pairs(bytes)
+      pairs.total += chunkPairs.total
+      pairs.common += chunkPairs.common
+      if (!output.write(decoder.decode(bytes, {stream: true}))) await once(output, 'drain')
+    }
+    output.write(decoder.decode())
+    return looksLikeChinese(pairs)
+  } catch (error) {
+    if (error instanceof TypeError) return false
+    throw error
+  } finally {
+    output.end()
+    await finished(output)
+  }
+}
+
+async function importCsvFile(options: CsvImportOptions, tableName: string, encoding: DuckDbEncoding): Promise<QueryResult> {
   const detectionResult = await detectColumns(options.path, options.withHeader, options.delimiter, options.autoDetectTypes, encoding)
   const columnsParam = `{${detectionResult.columns.map((c) => `'${c.name}': '${c.tpe}'`).join(', ')}}`
 
@@ -187,15 +238,7 @@ async function importCsv(options: CsvImportOptions): Promise<QueryResult> {
   }
 
   const create = options.replaceTableName !== null ? 'CREATE OR REPLACE TABLE' : 'CREATE TABLE'
-  const importAs = (fileEncoding: CsvEncoding) =>
-    connection!.run(`${create} ${quoteIdentifier(tableName)} AS SELECT *, ${SUPER_ID_SELECT} FROM read_csv(${[...readCsvOptions, `encoding = '${fileEncoding}'`].join(', ')})`)
-  try {
-    await importAs(encoding)
-  } catch (error) {
-    // Only the start of the file is checked for its encoding, so text that isn't UTF-8 can still show up further down.
-    if (encoding !== 'utf-8' || !(error instanceof Error) || !error.message.includes('Invalid unicode')) throw error
-    await importAs('latin-1')
-  }
+  await connection!.run(`${create} ${quoteIdentifier(tableName)} AS SELECT *, ${SUPER_ID_SELECT} FROM read_csv(${[...readCsvOptions, `encoding = '${encoding}'`].join(', ')})`)
   await removeLastNullLine(tableName, detectionResult.columns)
   await detectAndChangeMoreColumns(tableName)
   if (options.autoDetectTypes) await convertThousandsSeparatedColumns(tableName)
@@ -216,7 +259,9 @@ async function detectFileEncoding(filePath: string): Promise<CsvEncoding> {
   }
 }
 
-const NODE_ENCODINGS: Record<CsvEncoding, BufferEncoding> = {'utf-8': 'utf8', 'utf-16': 'utf16le', 'latin-1': 'latin1'}
+type DuckDbEncoding = Exclude<CsvEncoding, 'gb18030'>
+
+const NODE_ENCODINGS: Record<DuckDbEncoding, BufferEncoding> = {'utf-8': 'utf8', 'utf-16': 'utf16le', 'latin-1': 'latin1'}
 
 async function importParquet(filePath: string, tableName: string, replace: boolean): Promise<QueryResult> {
   const source = `read_parquet(${quoteString(filePath)})`
@@ -746,7 +791,7 @@ async function getUniqueTableName(base: string, num: number | null = null): Prom
   return sanitizedCandidate
 }
 
-async function detectColumns(filePath: string, withHeader: boolean, separator: string, autoDetect: boolean, encoding: CsvEncoding): Promise<ColumnDetectionResult> {
+async function detectColumns(filePath: string, withHeader: boolean, separator: string, autoDetect: boolean, encoding: DuckDbEncoding): Promise<ColumnDetectionResult> {
   const stream = fs
     .createReadStream(filePath, {encoding: NODE_ENCODINGS[encoding]})
     .pipe(new Parser({
@@ -807,6 +852,7 @@ async function detectColumns(filePath: string, withHeader: boolean, separator: s
       dateFormat = (sniffedRows[0].DateFormat as string | null) ?? ''
       timestampFormat = (sniffedRows[0].TimestampFormat as string | null) ?? ''
     } catch (error) {
+      if (encoding === 'utf-8' && isInvalidUnicodeError(error)) throw error
       reportError('Failed to detect the column types', error)
       types = columnNames.map(() => 'varchar')
     }

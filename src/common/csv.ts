@@ -71,7 +71,7 @@ export function formatCsv(rows: string[][], delimiter: string): string {
   return rows.map((row) => row.map(field).join(delimiter)).join('\n') + '\n';
 }
 
-export type CsvEncoding = 'utf-8' | 'utf-16' | 'latin-1';
+export type CsvEncoding = 'utf-8' | 'utf-16' | 'gb18030' | 'latin-1';
 
 export const NOT_A_CSV = "This file isn't a CSV. It looks like a spreadsheet, a compressed file or another binary file. Save or export it as CSV, then import that file.";
 
@@ -92,14 +92,48 @@ export function detectEncoding(sample: Uint8Array): CsvEncoding | null {
   if (sample[0] === 0xff && sample[1] === 0xfe) return 'utf-16';
   if (BINARY_SIGNATURES.some((signature) => signature.every((byte, index) => sample[index] === byte))) return null;
   if (sample.includes(0) || controlCharacterCount(sample) > Math.max(8, sample.length / 100)) return null;
+  if (decodes('utf-8', sample)) return 'utf-8';
+  if (decodes('gb18030', sample) && looksLikeChinese(gb18030Pairs(sample))) return 'gb18030';
+  return 'latin-1';
+}
+
+function decodes(encoding: string, sample: Uint8Array): boolean {
   try {
-    new TextDecoder('utf-8', { fatal: true }).decode(sample, { stream: true });
-    return 'utf-8';
+    new TextDecoder(encoding, { fatal: true }).decode(sample, { stream: true });
+    return true;
   } catch {
-    return 'latin-1';
+    return false;
   }
 }
 
+export interface Gb18030Pairs {
+  total: number;
+  common: number;
+}
+
+// Latin-1 text often decodes as GB18030 too, because an accented letter followed by an ASCII letter is a valid
+// two-byte character. Chinese text mostly uses the GB2312 range, where both bytes are 0xA1 or above.
+export function gb18030Pairs(bytes: Uint8Array): Gb18030Pairs {
+  let total = 0;
+  let common = 0;
+  for (let i = 0; i < bytes.length; ) {
+    if (bytes[i] < 0x80) {
+      i += 1;
+    } else if (bytes[i + 1] >= 0x30 && bytes[i + 1] <= 0x39) {
+      i += 4;
+    } else {
+      total += 1;
+      if (bytes[i] >= 0xa1 && bytes[i + 1] >= 0xa1) common += 1;
+      i += 2;
+    }
+  }
+  return { total, common };
+}
+
+export function looksLikeChinese(pairs: Gb18030Pairs): boolean {
+  return pairs.total > 0 && pairs.common >= pairs.total * 0.8;
+}
+
 export function decodeSample(sample: Uint8Array, encoding: CsvEncoding): string {
-  return new TextDecoder(encoding === 'utf-16' ? 'utf-16le' : encoding === 'latin-1' ? 'latin1' : 'utf-8').decode(sample);
+  return new TextDecoder(encoding === 'utf-16' ? 'utf-16le' : encoding === 'latin-1' ? 'latin1' : encoding).decode(sample);
 }
