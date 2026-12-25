@@ -97,7 +97,7 @@
       {/if}
 
       <div class="modal-action mt-0">
-        <button type="button" class="btn btn-sm" onclick={close}>Cancel</button>
+        <button type="button" class="btn btn-sm" onclick={close}>{error === null ? 'Cancel' : 'Close'}</button>
         <button type="submit" class="btn btn-sm btn-info" disabled={sending}>
           {#if sending}
             <span class="loading loading-spinner loading-xs"></span>Sending

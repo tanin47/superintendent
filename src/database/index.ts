@@ -281,9 +281,8 @@ async function loadProject({path: filePath}: {path: string}): Promise<ProjectMan
   await connection!.run(`DETACH DATABASE IF EXISTS ${ws}`)
   try {
     await connection!.run(`ATTACH ${quoteString(filePath)} AS ${ws} (READ_ONLY)`)
-  } catch (error) {
-    reportError('Failed to attach the project file', error)
-    throw new Error(`${filePath} isn't a Superintendent project file.`)
+  } catch {
+    throw invalidProjectError(filePath)
   }
   try {
     const manifest = await readProjectManifest(filePath)
@@ -312,6 +311,10 @@ async function loadProject({path: filePath}: {path: string}): Promise<ProjectMan
   }
 }
 
+function invalidProjectError(filePath: string): Error {
+  return new Error(`${filePath} was saved by an older version of Superintendent, which isn't supported anymore. Open it in the older Superintendent, then move its queries and CSVs over by hand.`)
+}
+
 async function workspaceTableSelect(name: string, isTable: boolean): Promise<string> {
   if (!isTable) return '*'
   if (await hasColumn(WORKSPACE_ALIAS, name, SUPER_ID_COLUMN)) return `* EXCLUDE (${quoteIdentifier(SUPER_ID_COLUMN)}), ${quoteIdentifier(SUPER_ID_COLUMN)}`
@@ -323,12 +326,11 @@ async function readProjectManifest(filePath: string): Promise<ProjectManifest> {
   try {
     const reader = await connection!.runAndReadAll(`SELECT manifest FROM ${quoteIdentifier(WORKSPACE_ALIAS)}.${WORKSPACE_SCHEMA}.manifest`)
     manifest = JSON.parse(String(reader.getRows()[0][0]))
-  } catch (error) {
-    reportError('Failed to read the project manifest', error)
-    throw new Error(`${filePath} isn't a Superintendent project file.`)
+  } catch {
+    throw invalidProjectError(filePath)
   }
   if (typeof manifest.version !== 'number' || !Array.isArray(manifest.tables) || !Array.isArray(manifest.queries)) {
-    throw new Error(`${filePath} isn't a Superintendent project file.`)
+    throw invalidProjectError(filePath)
   }
   if (manifest.version > PROJECT_FILE_VERSION) {
     throw new Error(`${filePath} was saved by a newer version of Superintendent. Please update Superintendent to open it.`)

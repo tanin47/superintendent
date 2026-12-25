@@ -149,7 +149,25 @@ describe('Reopening a project that fails to load', () => {
         await expect(projectName()).toHaveText('UNTITLED')
         await expect(projectDirty()).not.toBeExisting()
         await expect(workspaceItem('normal')).not.toBeExisting()
+        await expect($('[data-testid="report-dialog"] textarea.text-error')).toHaveValue(expect.stringContaining('was saved by an older version of Superintendent'))
         await browser.waitUntil(() => JSON.parse(fs.readFileSync(machineFile(), 'utf8')).openProjects.length === 0, { timeoutMsg: 'The broken project was never forgotten' })
+    })
+})
+
+describe('Opening a project from an older version', () => {
+    afterEach(async () => {
+        fs.rmSync(projectFile(), { force: true })
+        await restartFresh()
+    })
+
+    it('says the older version has to be used to move it over', async () => {
+        fs.mkdirSync(path.dirname(projectFile()), { recursive: true })
+        fs.writeFileSync(projectFile(), 'SQLite format 3\u0000 an older project file')
+
+        await clickOpenProject()
+
+        await expect($('[data-testid="report-dialog"] textarea.text-error')).toHaveValue(`${projectFile()} was saved by an older version of Superintendent, which isn't supported anymore. Open it in the older Superintendent, then move its queries and CSVs over by hand.`)
+        await expect(projectName()).toHaveText('UNTITLED')
     })
 })
 

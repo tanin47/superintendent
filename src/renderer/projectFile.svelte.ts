@@ -1,12 +1,13 @@
 import { PROJECT_EXTENSION, PROJECT_FILE_VERSION, type ProjectManifest } from '../common/types';
 import { reportError } from './errorReporting';
-import { findDatabase, replaceDatabases, savedDatabases } from './databaseStore.svelte';
+import { cleanIpcError, findDatabase, replaceDatabases, savedDatabases } from './databaseStore.svelte';
 import { queries } from './queryStore.svelte';
 import { bottomTabs, topTabs } from './tabStore.svelte';
 import { csvTables } from './tableStore.svelte';
 import { project, projectName } from './projectStore.svelte';
 import { toDelimiter } from './preferencesStore.svelte';
 import { moveProjectHistory } from './historyStore.svelte';
+import { openErrorReport } from './reportStore.svelte';
 import { charts } from './chartStore.svelte';
 
 function isSavedResult(database: string | null, name: string): boolean {
@@ -66,7 +67,9 @@ export function isProjectFile(path: string): boolean {
 }
 
 async function loadProject(path: string): Promise<void> {
-  const manifest = await window.electron.loadProject(path);
+  const manifest = await window.electron.loadProject(path).catch((error: unknown) => {
+    throw cleanIpcError(error);
+  });
 
   for (const tab of [...topTabs.tabs]) {
     if (tab.kind === 'query' && tab.queryName !== null) topTabs.close(tab.id);
@@ -106,6 +109,7 @@ export function startProject(): Promise<void> {
       await loadProject(path);
     } catch (error) {
       reportError('Failed to reopen a project', error);
+      openErrorReport('Sidebar', error instanceof Error ? error.message : String(error));
     }
   })().finally(() => {
     project.started = true;

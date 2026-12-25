@@ -9,6 +9,7 @@ const KNOWN_ERRORS: RegExp[] = [
   /^file is not a database$/,
   /^The command is disabled and cannot be executed$/,
   /^Only one query can run at a time\./,
+  / was saved by an older version of Superintendent, /,
 ]
 
 export function isKnownError(error: unknown): boolean {
